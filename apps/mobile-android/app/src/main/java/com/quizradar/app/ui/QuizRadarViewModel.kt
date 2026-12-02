@@ -800,8 +800,8 @@ class QuizRadarViewModel(
         fallback: com.quizradar.app.ui.share.SharedEventDraft,
     ): com.quizradar.app.ui.share.SharedEventDraft {
         val obj = org.json.JSONObject(rawJson)
-        fun optClean(key: String): String =
-            if (obj.isNull(key)) "" else obj.optString(key, "").trim()
+
+        fun optClean(key: String): String = if (obj.isNull(key)) "" else obj.optString(key, "").trim()
 
         val title = optClean("title").ifEmpty { fallback.title }
         val courseId = optClean("course_id").ifEmpty { null } ?: fallback.courseId

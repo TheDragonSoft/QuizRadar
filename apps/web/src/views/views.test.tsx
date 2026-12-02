@@ -432,11 +432,16 @@ describe("Web UI Views & Assessment Detail (Phase 09 Full Behavior)", () => {
     useAppStore.setState({ data: sampleState });
     render(<TasksView />);
     fireEvent.click(screen.getByRole("button", { name: /all assessments/i }));
+
+    // The fixture's dates are fixed (Oct 2026), so the default 30-day
+    // "Upcoming & Recent" window would eventually hide them as wall-clock time
+    // moves on. Assert the ledger itself from the archive window instead.
+    fireEvent.click(screen.getByRole("button", { name: /all history/i }));
     expect(screen.getByTestId("timeline-row-a-cse241-q1")).toBeInTheDocument();
 
     // Time horizon buttons
     expect(screen.getByRole("button", { name: /upcoming & recent/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /all history/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /upcoming only/i })).toBeInTheDocument();
 
     // Filter by type
     const typeSelect = screen.getByLabelText("Filter by assessment type");

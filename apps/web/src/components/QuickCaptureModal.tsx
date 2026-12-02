@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ClipboardPaste,
   FileImage,
@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "../state/store";
 import type { Assessment } from "../state/types";
-import { readSyllabusFiles } from "../lib/syllabusDocuments";
+import { readSyllabusDocuments } from "../lib/syllabusDocuments";
 
 interface QuickCaptureModalProps {
   modalId: string;
@@ -30,7 +30,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ props, onC
   const parseSharedAnnouncement = useAppStore((s) => s.parseSharedAnnouncement);
   const extractAnnouncementMedia = useAppStore((s) => s.extractAnnouncementMedia);
   const upsertAssessment = useAppStore((s) => s.upsertAssessment);
-  const showToast = useAppStore((s) => s.showToast);
+  const addToast = useAppStore((s) => s.addToast);
   const courses = useAppStore((s) => s.data.schedule?.courses ?? []);
 
   const [mode, setMode] = useState<"text" | "media">("text");
@@ -50,16 +50,16 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ props, onC
   const [endTime, setEndTime] = useState("");
   const [room, setRoom] = useState("");
 
-  const populateDraft = (parsed: Assessment) => {
+  const populateDraft = useCallback((parsed: Assessment) => {
     setDraft(parsed);
     setTitle(parsed.title ?? "");
     setCourseId(parsed.courseId ?? parsed.course_id ?? "");
     setAssessmentType(parsed.assessmentType ?? parsed.assessment_type ?? "Class Quiz");
-    setDateIso(parsed.dateIso ?? parsed.date ?? "");
+    setDateIso(parsed.dateIso ?? "");
     setStartTime(parsed.startTime ?? parsed.start_time ?? "");
     setEndTime(parsed.endTime ?? parsed.end_time ?? "");
     setRoom(parsed.room ?? "");
-  };
+  }, []);
 
   const handleParseText = async () => {
     const trimmed = messageText.trim();
@@ -79,29 +79,33 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ props, onC
     }
   };
 
-  const handleFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files);
-    if (list.length === 0) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const docs = await readSyllabusFiles(list.slice(0, 1));
-      if (docs.length === 0) {
-        setError("Select a PNG, JPG, WebP screenshot, or PDF announcement.");
-        return;
+  const handleFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const list = Array.from(files);
+      if (list.length === 0) return;
+      setBusy(true);
+      setError(null);
+      try {
+        const docs = await readSyllabusDocuments(list.slice(0, 1));
+        if (docs.length === 0) {
+          setError("Select a PNG, JPG, WebP screenshot, or PDF announcement.");
+          return;
+        }
+        const parsed = await extractAnnouncementMedia(docs[0]);
+        populateDraft(parsed);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
       }
-      const parsed = await extractAnnouncementMedia(docs[0]);
-      populateDraft(parsed);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    },
+    [extractAnnouncementMedia, populateDraft],
+  );
 
   // Support Ctrl+V pasting a screenshot directly into the modal.
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
+      if (busy) return;
       const items = event.clipboardData?.items;
       if (!items) return;
       for (const item of Array.from(items)) {
@@ -118,7 +122,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ props, onC
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  });
+  }, [busy, handleFiles]);
 
   const handleSaveToRadar = async () => {
     if (!draft) return;
@@ -142,7 +146,6 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ props, onC
         course_name: matchedCourse?.name ?? draft.course_name ?? null,
         assessmentType,
         assessment_type: assessmentType,
-        date: dateIso.trim() || null,
         dateIso: dateIso.trim() || null,
         startTime: startTime.trim() || null,
         start_time: startTime.trim() || null,
@@ -151,7 +154,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ props, onC
         room: room.trim() || null,
       };
       await upsertAssessment(next);
-      showToast(`Added "${cleanTitle}" to your radar`, "success");
+      addToast({ type: "success", message: `Added "${cleanTitle}" to your radar` });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -302,10 +305,8 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ props, onC
               <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden="true" />
               Resolved Preview — Review & Add to Radar
             </span>
-            {(draft.aiInferenceNote ?? draft.ai_inference_note) && (
-              <span className="text-[11px] text-text-muted">
-                {draft.aiInferenceNote ?? draft.ai_inference_note}
-              </span>
+            {draft.aiInferenceNote && (
+              <span className="text-[11px] text-text-muted">{draft.aiInferenceNote}</span>
             )}
           </div>
 

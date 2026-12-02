@@ -1198,7 +1198,7 @@ export async function extractAnnouncementFromDocumentBrowser(
   doc: SyllabusDocumentInput,
   schedule: ScheduleData,
   refDateIso: string,
-  auth: BrowserAiAuth | string,
+  auth: BrowserAiAuth | string | null,
 ): Promise<ExtractedAnnouncementJson> {
   const trimmedData = (doc.dataUrl ?? "").trim();
   if (!trimmedData) {
@@ -1240,7 +1240,8 @@ export async function extractAnnouncementFromDocumentBrowser(
     generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
   };
 
-  const { json } = await postGeminiJsonLadder(auth, payload, "");
+  const resolvedAuth = resolveBrowserAuth(auth);
+  const { json } = await postGeminiJsonLadder(resolvedAuth, payload, "");
   const obj = (Array.isArray(json) ? json[0] : json) as Record<string, unknown> | null;
   if (!obj || typeof obj !== "object") {
     throw new Error("Could not read an announcement from that file.");

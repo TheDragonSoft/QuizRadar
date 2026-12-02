@@ -800,13 +800,14 @@ class QuizRadarViewModel(
         fallback: com.quizradar.app.ui.share.SharedEventDraft,
     ): com.quizradar.app.ui.share.SharedEventDraft {
         val obj = org.json.JSONObject(rawJson)
-        val title = obj.optString("title", "").trim().ifEmpty { fallback.title }
-        val courseId =
-            obj.optString("course_id", "").trim().ifEmpty { null }
-                ?: fallback.courseId
+        fun optClean(key: String): String =
+            if (obj.isNull(key)) "" else obj.optString(key, "").trim()
+
+        val title = optClean("title").ifEmpty { fallback.title }
+        val courseId = optClean("course_id").ifEmpty { null } ?: fallback.courseId
         val dateStr =
-            obj.optString("date_iso", "").trim().ifEmpty {
-                obj.optString("date", "").trim()
+            optClean("date_iso").ifEmpty {
+                optClean("date")
             }
         val date =
             if (dateStr.isNotEmpty()) {
@@ -818,10 +819,10 @@ class QuizRadarViewModel(
             } else {
                 fallback.dateIso
             }
-        val startTime = obj.optString("start_time", "").trim().ifEmpty { null } ?: fallback.startTime
-        val endTime = obj.optString("end_time", "").trim().ifEmpty { null } ?: fallback.endTime
-        val note = obj.optString("ai_inference_note", "").trim()
-        val room = obj.optString("room", "").trim()
+        val startTime = optClean("start_time").ifEmpty { null } ?: fallback.startTime
+        val endTime = optClean("end_time").ifEmpty { null } ?: fallback.endTime
+        val note = optClean("ai_inference_note")
+        val room = optClean("room")
         val notesParts =
             buildList {
                 if (room.isNotEmpty()) add("Room: $room")

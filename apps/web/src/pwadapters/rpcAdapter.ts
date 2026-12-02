@@ -1986,13 +1986,13 @@ export async function pwaRpcHandler<T>(fn: string, args?: Record<string, unknown
       const wasm = await getWasmEngine();
       const subject = typeof args?.subject === "string" ? args.subject : "";
       const text = typeof args?.text === "string" ? args.text : "";
-      const schedule = await loadScheduleFromIdb();
+      const schedule = await loadScheduleData();
       const rustSchedule = toRustSchedulePayload(schedule).schedule;
       const raw = wasm.parse_shared_announcement(
         subject,
         text,
         JSON.stringify(rustSchedule),
-        todayIso(),
+        getLocalDateString(),
       );
       return aliasDeep(JSON.parse(raw)) as T;
     }
@@ -2008,8 +2008,8 @@ export async function pwaRpcHandler<T>(fn: string, args?: Record<string, unknown
       if (!document) {
         throw new Error("Select or paste a screenshot or PDF first.");
       }
-      const schedule = await loadScheduleFromIdb();
-      const refDate = todayIso();
+      const schedule = await loadScheduleData();
+      const refDate = getLocalDateString();
       const auth = await resolveBrowserAiAuth();
       try {
         const extracted = await extractAnnouncementFromDocumentBrowser(

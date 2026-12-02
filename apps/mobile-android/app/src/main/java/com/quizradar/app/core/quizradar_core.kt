@@ -1567,7 +1567,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_quizradar_core_checksum_method_nativestore_export_sync_payload() != 17642.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_quizradar_core_checksum_method_nativestore_extract_announcement_from_document_json() != 49120.toShort()) {
+    if (lib.uniffi_quizradar_core_checksum_method_nativestore_extract_announcement_from_document_json() != 20341.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_quizradar_core_checksum_method_nativestore_extract_syllabus_from_document() != 50438.toShort()) {
@@ -2178,7 +2178,7 @@ public interface NativeStoreInterface {
     
     /**
      * Consent-gated extraction of a single academic announcement from a shared
-     * screenshot (`image/*`) or PDF notice (`application/pdf`), anchored
+     * screenshot (PNG, JPEG, or WebP) or PDF notice (`application/pdf`), anchored
      * against the student's saved timetable.
      */
     suspend fun `extractAnnouncementFromDocumentJson`(`documentB64`: kotlin.String, `mime`: kotlin.String, `apiKey`: kotlin.String): kotlin.String
@@ -2770,7 +2770,7 @@ open class NativeStore: Disposable, AutoCloseable, NativeStoreInterface {
     
     /**
      * Consent-gated extraction of a single academic announcement from a shared
-     * screenshot (`image/*`) or PDF notice (`application/pdf`), anchored
+     * screenshot (PNG, JPEG, or WebP) or PDF notice (`application/pdf`), anchored
      * against the student's saved timetable.
      */
     @Throws(QuizRadarFfiException::class)

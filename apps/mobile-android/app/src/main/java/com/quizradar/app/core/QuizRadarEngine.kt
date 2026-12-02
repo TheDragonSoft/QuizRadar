@@ -247,7 +247,7 @@ class QuizRadarEngine(
         subject: String,
         text: String,
     ): String {
-        return withContext(ioDispatcher) {
+        return onCore {
             store.parseSharedAnnouncementJson(subject, text)
         }
     }

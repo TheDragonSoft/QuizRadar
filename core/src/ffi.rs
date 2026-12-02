@@ -1602,7 +1602,7 @@ impl NativeStore {
     }
 
     /// Consent-gated extraction of a single academic announcement from a shared
-    /// screenshot (`image/*`) or PDF notice (`application/pdf`), anchored
+    /// screenshot (PNG, JPEG, or WebP) or PDF notice (`application/pdf`), anchored
     /// against the student's saved timetable.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn extract_announcement_from_document_json(

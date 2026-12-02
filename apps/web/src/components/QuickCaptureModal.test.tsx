@@ -42,7 +42,6 @@ describe("QuickCaptureModal (Stage 2 PR 3 — WhatsApp/Telegram/Discord ingest)"
       courseName: "Digital Systems",
       title: "Quiz 2",
       assessmentType: "Class Quiz",
-      date: "2026-11-10",
       dateIso: "2026-11-10",
       startTime: "14:00",
       endTime: "15:30",
@@ -50,6 +49,7 @@ describe("QuickCaptureModal (Stage 2 PR 3 — WhatsApp/Telegram/Discord ingest)"
       topics: ["Flip-Flops"],
       warnings: [],
       aiInferenceNote: "Estimated (local heuristic): next Tuesday tutorial",
+      source: "Forwarded Message",
       isUpcoming: true,
       urgencyLevel: "upcoming",
       priorityScore: 50,
@@ -57,13 +57,13 @@ describe("QuickCaptureModal (Stage 2 PR 3 — WhatsApp/Telegram/Discord ingest)"
 
     const parseSharedAnnouncement = vi.fn().mockResolvedValue(resolved);
     const upsertAssessment = vi.fn().mockResolvedValue(undefined);
-    const showToast = vi.fn();
+    const addToast = vi.fn();
     const onClose = vi.fn();
 
     useAppStore.setState({
       parseSharedAnnouncement,
       upsertAssessment,
-      showToast,
+      addToast,
     });
 
     const { container } = render(<QuickCaptureModal modalId="quick-capture" onClose={onClose} />);
@@ -92,6 +92,101 @@ describe("QuickCaptureModal (Stage 2 PR 3 — WhatsApp/Telegram/Discord ingest)"
     await waitFor(() => {
       expect(upsertAssessment).toHaveBeenCalledTimes(1);
     });
+    expect(addToast).toHaveBeenCalledWith({
+      type: "success",
+      message: 'Added "Quiz 2" to your radar',
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles parse errors, media tab file upload, clipboard paste, and empty title validation", async () => {
+    const resolved: Assessment = {
+      id: "share-media-1",
+      courseId: "ECE210",
+      courseName: "Digital Systems",
+      title: "Midterm Review",
+      assessmentType: "Midterm Exam",
+      dateIso: "2026-11-18",
+      startTime: "10:00",
+      endTime: "11:30",
+      room: "Hall A",
+      topics: ["State Machines"],
+      warnings: [],
+      aiInferenceNote: "Extracted from Shared Screenshot",
+      source: "Shared Screenshot",
+      isUpcoming: true,
+      urgencyLevel: "upcoming",
+      priorityScore: 70,
+    };
+
+    const parseSharedAnnouncement = vi.fn().mockRejectedValueOnce(new Error("Could not parse"));
+    const extractAnnouncementMedia = vi.fn().mockResolvedValue(resolved);
+    const upsertAssessment = vi.fn().mockRejectedValueOnce(new Error("Save failed"));
+    const addToast = vi.fn();
+    const onClose = vi.fn();
+
+    const baseData = JSON.parse(JSON.stringify(initialFullState)) as GetStatePayload;
+    baseData.schedule = {
+      semester: "Fall 2026",
+      courses: [{ id: "ECE210", name: "Digital Systems", color: "#1a73e8", aliases: [] }],
+      slots: [],
+    };
+
+    useAppStore.setState({
+      data: baseData,
+      parseSharedAnnouncement,
+      extractAnnouncementMedia,
+      upsertAssessment,
+      addToast,
+    });
+
+    render(<QuickCaptureModal modalId="quick-capture" onClose={onClose} />);
+
+    // Trigger parse error in text mode
+    fireEvent.change(screen.getByLabelText(/Announcement text/i), {
+      target: { value: "Some garbled announcement" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Resolve Against Timetable/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not parse");
+
+    // Switch to media tab and back
+    fireEvent.click(screen.getByRole("tab", { name: /Screenshot \/ PDF/i }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Paste an image via Ctrl+V
+    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], "notice.png", {
+      type: "image/png",
+    });
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: {
+        items: [
+          {
+            type: "image/png",
+            getAsFile: () => pngFile,
+          },
+        ],
+      },
+    });
+    window.dispatchEvent(pasteEvent);
+
+    await waitFor(() => {
+      expect(extractAnnouncementMedia).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByDisplayValue("Midterm Review")).toBeInTheDocument();
+
+    // Clearing title triggers validation error
+    fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: /Add to Radar/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Give this assessment a title/i);
+
+    // Restoring title and failing save surfaces error
+    fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: "Midterm Review" } });
+    fireEvent.click(screen.getByRole("button", { name: /Add to Radar/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Save failed");
+
+    // Cancel closes modal
+    fireEvent.click(screen.getByRole("button", { name: /Cancel/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

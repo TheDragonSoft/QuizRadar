@@ -678,6 +678,10 @@ const androidApkQr = buildQrSvgData(PLATFORM_DOWNLOADS.android.primaryUrl);
     border: 1px solid var(--surface-border);
   }
 
+  :global(html[data-device="mobile"]) .dl-qr-box {
+    display: none;
+  }
+
   .dl-qr-svg {
     width: 96px;
     height: 96px;

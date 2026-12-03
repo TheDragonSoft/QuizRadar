@@ -159,24 +159,24 @@ const isHeroOverlay = currentPage === "home" || currentPage === "download";
 
       <nav class="nav-mobile-links" aria-label="Mobile navigation">
         <a href={`${homeHref}#views`} class="mobile-nav-link">
-          <span>App Views</span>
-          <span class="mobile-nav-desc">Dashboard, Week Calendar, Roadmap, GPA, Flashcards</span>
+          <span>App Spotlights</span>
+          <span class="mobile-nav-desc">Next-Up, 3-Day Grid, Readiness, GPA, Focus &amp; Attendance</span>
         </a>
         <a href={`${homeHref}#suite`} class="mobile-nav-link">
-          <span>Study Suite</span>
-          <span class="mobile-nav-desc">Study Cushion, Week A/B parity, print cram sheets</span>
+          <span>Widgets &amp; Exam Week</span>
+          <span class="mobile-nav-desc">4×2 &amp; 2×1 Glance widgets, T-3h lock-screen timer &amp; syllabus sheet</span>
         </a>
         <a href={`${homeHref}#sources`} class="mobile-nav-link">
           <span>Privacy &amp; Sources</span>
-          <span class="mobile-nav-desc">Zero-server flow across Gmail, Teams, Moodle &amp; Canvas</span>
+          <span class="mobile-nav-desc">On-device Keystore across Gmail, Teams, Moodle &amp; Canvas</span>
         </a>
         <a href={`${homeHref}#android`} class="mobile-nav-link">
-          <span>Android App</span>
-          <span class="mobile-nav-desc">4×2 &amp; 2×1 Glance widgets, attendance &amp; LAN QR sync</span>
+          <span>Desktop Companion</span>
+          <span class="mobile-nav-desc">Pair with Windows, macOS &amp; Linux over local Wi-Fi QR</span>
         </a>
         <a href={`${homeHref}#faq`} class="mobile-nav-link">
           <span>FAQ</span>
-          <span class="mobile-nav-desc">Privacy guarantees, offline core &amp; device sync</span>
+          <span class="mobile-nav-desc">Privacy guarantees, offline engine &amp; laptop sync</span>
         </a>
       </nav>
 
@@ -217,6 +217,19 @@ const isHeroOverlay = currentPage === "home" || currentPage === "download";
   };
   window.addEventListener("scroll", syncScrollState, { passive: true });
   syncScrollState();
+
+  // Keep `data-device` responsive if a desktop browser resizes across 768px (real phones stay locked to "mobile")
+  const navUa = (navigator.userAgent || "").toLowerCase();
+  const isNativePhoneUa =
+    navUa.includes("android") || navUa.includes("iphone") || navUa.includes("ipod");
+  const syncDeviceView = () => {
+    const nextDevice = isNativePhoneUa || window.innerWidth <= 768 ? "mobile" : "desktop";
+    if (document.documentElement.dataset.device !== nextDevice) {
+      document.documentElement.dataset.device = nextDevice;
+    }
+  };
+  window.addEventListener("resize", syncDeviceView, { passive: true });
+  syncDeviceView();
 
   const currentTheme = (): ObservatoryTheme => {
     const t = document.documentElement.dataset.theme;

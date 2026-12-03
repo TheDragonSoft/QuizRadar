@@ -38,7 +38,10 @@ interface Props {
     | "sliders"
     | "printer"
     | "keyboard"
-    | "qr";
+    | "qr"
+    | "monitor"
+    | "expand"
+    | "share";
   size?: number;
   animated?: boolean;
   uid?: string;
@@ -779,6 +782,67 @@ const sweepId = `qrBrandSweep-${safeUid}`;
       <rect x="14" y="3" width="7" height="7" rx="1" />
       <rect x="3" y="14" width="7" height="7" rx="1" />
       <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 21h1M21 14v1" />
+    </svg>
+  )
+}
+
+{
+  name === "monitor" && (
+    <svg
+      class={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2" y="3" width="20" height="14" rx="2.5" />
+      <path d="M8 21h8M12 17v4" />
+    </svg>
+  )
+}
+
+{
+  name === "expand" && (
+    <svg
+      class={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+    </svg>
+  )
+}
+
+{
+  name === "share" && (
+    <svg
+      class={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98" />
     </svg>
   )
 }

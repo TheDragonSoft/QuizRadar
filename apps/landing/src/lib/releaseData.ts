@@ -438,6 +438,146 @@ export const INGESTION_SOURCES: IngestionSource[] = [
   },
 ];
 
+export interface AndroidSpotlightView {
+  id: string;
+  tabLabel: string;
+  badge: string;
+  caption: string;
+  highlights: string[];
+  darkSrc: string;
+  lightSrc: string;
+  amoledSrc: string;
+  fullDarkSrc: string;
+  fullLightSrc: string;
+  fullAmoledSrc: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+export const ANDROID_SPOTLIGHT_VIEWS: AndroidSpotlightView[] = [
+  {
+    id: "dashboard",
+    tabLabel: "Next-Up & Conflicts",
+    badge: "Up next · Today",
+    caption:
+      "Pins your closest exam in the celestial Next-Up hero with honest room tracking (“—” when unannounced) and flags nearby clusters right below with one-tap study-block scheduling.",
+    highlights: [
+      "Unannounced exam rooms render honestly as “—” — never guessed",
+      "Inline Exam Conflict alert schedules free study blocks in one tap",
+    ],
+    darkSrc: "/screenshots/android-spot-dashboard-dark.webp",
+    lightSrc: "/screenshots/android-spot-dashboard-light.webp",
+    amoledSrc: "/screenshots/android-spot-dashboard-amoled.webp",
+    fullDarkSrc: "/screenshots/android-dashboard-dark.webp",
+    fullLightSrc: "/screenshots/android-dashboard-light.webp",
+    fullAmoledSrc: "/screenshots/android-dashboard-amoled.webp",
+    width: 1080,
+    height: 858,
+    alt: "QuizRadar Android Dashboard spotlight showing the starry Next-Up hero for Problem Set 4: Maxwell Equations (Room: —) and the 1 Exam Conflict warning card with Schedule Study Blocks and Review Conflicts actions.",
+  },
+  {
+    id: "calendar",
+    tabLabel: "3-Day Timetable",
+    badge: "Day · 3-Day · Week",
+    caption:
+      "Glance across your next three days of lectures, labs, and study drills with amber-highlighted quiz slots tuned for one-handed phone scanning.",
+    highlights: [
+      "Switch smoothly between Day Agenda, 3-Day Grid, and full Week views",
+      "Color-coded courses keep quizzes visually distinct from regular lectures",
+    ],
+    darkSrc: "/screenshots/android-spot-calendar-dark.webp",
+    lightSrc: "/screenshots/android-spot-calendar-light.webp",
+    amoledSrc: "/screenshots/android-spot-calendar-amoled.webp",
+    fullDarkSrc: "/screenshots/android-calendar-dark.webp",
+    fullLightSrc: "/screenshots/android-calendar-light.webp",
+    fullAmoledSrc: "/screenshots/android-calendar-amoled.webp",
+    width: 1080,
+    height: 1083,
+    alt: "QuizRadar Android 3-Day timetable grid spotlight showing Day/3-Day/Week toggle, Monday through Wednesday headers, Algorithms & Complexity Lecture, amber-highlighted Class Quiz 1, Linear Algebra II Lecture, and DP Problem Drill.",
+  },
+  {
+    id: "tasks",
+    tabLabel: "Exam Readiness",
+    badge: "Topic Mastery",
+    caption:
+      "Track topic-by-topic preparation progress across every upcoming exam and see the exact next syllabus topic to tackle first.",
+    highlights: [
+      "Live mastery progress bars update instantly as you check off topics",
+      "Highlights the next pending syllabus topic directly on each card",
+    ],
+    darkSrc: "/screenshots/android-spot-tasks-dark.webp",
+    lightSrc: "/screenshots/android-spot-tasks-light.webp",
+    amoledSrc: "/screenshots/android-spot-tasks-amoled.webp",
+    fullDarkSrc: "/screenshots/android-tasks-dark.webp",
+    fullLightSrc: "/screenshots/android-tasks-light.webp",
+    fullAmoledSrc: "/screenshots/android-tasks-amoled.webp",
+    width: 1080,
+    height: 915,
+    alt: "QuizRadar Android Exam Readiness spotlight showing mastery progress cards for Problem Set 4: Maxwell Equations and Class Quiz 1: Graph & DP at 33% mastered.",
+  },
+  {
+    id: "grades",
+    tabLabel: "Grades & GPA",
+    badge: "4 International Scales",
+    caption:
+      "Switch instantly between US 4.0, ECTS, UK Honours, and Percentage scales with credit-weighted GPA stored locally in SQLite and honest “—” placeholders for ungraded courses.",
+    highlights: [
+      "One-tap switching across US 4.0, ECTS, UK Honours & Percentage",
+      "Ungraded courses show “—” instead of fabricating a fake zero",
+    ],
+    darkSrc: "/screenshots/android-spot-grades-dark.webp",
+    lightSrc: "/screenshots/android-spot-grades-light.webp",
+    amoledSrc: "/screenshots/android-spot-grades-amoled.webp",
+    fullDarkSrc: "/screenshots/android-grades-dark.webp",
+    fullLightSrc: "/screenshots/android-grades-light.webp",
+    fullAmoledSrc: "/screenshots/android-grades-amoled.webp",
+    width: 1080,
+    height: 1097,
+    alt: "QuizRadar Android Grade Center spotlight showing US 4.0, ECTS, UK Honours, and Percentage scale pills above the credit-weighted 3.00 GPA summary card.",
+  },
+  {
+    id: "focus",
+    tabLabel: "Focus Timer",
+    badge: "Pomodoro · 100% Offline",
+    caption:
+      "Launch 25-minute deep focus blocks, 5-minute short breaks, or 15-minute long breaks right inside QuizRadar alongside offline Leitner flashcards and practice drills.",
+    highlights: [
+      "Distraction-free circular countdown built for AMOLED & dark rooms",
+      "Pairs with Review tab for offline flashcards and exam practice questions",
+    ],
+    darkSrc: "/screenshots/android-spot-focus-dark.webp",
+    lightSrc: "/screenshots/android-spot-focus-light.webp",
+    amoledSrc: "/screenshots/android-spot-focus-amoled.webp",
+    fullDarkSrc: "/screenshots/android-focus-dark.webp",
+    fullLightSrc: "/screenshots/android-focus-light.webp",
+    fullAmoledSrc: "/screenshots/android-focus-amoled.webp",
+    width: 1080,
+    height: 1212,
+    alt: "QuizRadar Android Pomodoro Timer spotlight showing Focus 25m, Short 5m, and Long 15m presets with the circular 25:00 focus countdown ring and play controls.",
+  },
+  {
+    id: "agenda",
+    tabLabel: "Agenda & Attendance",
+    badge: "1-Tap Attendance",
+    caption:
+      "Walk through today’s classes, study drills, and due assignments in chronological order — marking Present or Absent right on each lecture row.",
+    highlights: [
+      "One-tap Present / Absent attendance pills directly on each lecture",
+      "Due assignments stand out in subtle red right inside your daily feed",
+    ],
+    darkSrc: "/screenshots/android-spot-agenda-dark.webp",
+    lightSrc: "/screenshots/android-spot-agenda-light.webp",
+    amoledSrc: "/screenshots/android-spot-agenda-amoled.webp",
+    fullDarkSrc: "/screenshots/android-agenda-dark.webp",
+    fullLightSrc: "/screenshots/android-agenda-light.webp",
+    fullAmoledSrc: "/screenshots/android-agenda-amoled.webp",
+    width: 1080,
+    height: 1093,
+    alt: "QuizRadar Android Day Agenda spotlight showing Monday, Nov 2 classes with Absent and Mark present one-tap attendance pills alongside the Problem Set 4 assignment card.",
+  },
+];
+
 export interface AndroidScreenTab {
   id: string;
   label: string;
@@ -493,7 +633,7 @@ export const ANDROID_SCREENS: AndroidScreenTab[] = [
 
 export interface SuiteFeatureItem {
   id: string;
-  icon: "clock" | "layers" | "sliders" | "printer" | "keyboard";
+  icon: "clock" | "layers" | "sliders" | "printer" | "keyboard" | "zap" | "share" | "check";
   title: string;
   body: string;
   badge?: string;
@@ -529,6 +669,39 @@ export const SUITE_FEATURES: SuiteFeatureItem[] = [
     icon: "keyboard",
     title: "Keyboard-First Desktop Navigation",
     body: "Jump between views, jump to today, add an event, or pause your Pomodoro without leaving the keyboard.",
+  },
+];
+
+export const MOBILE_SUITE_FEATURES: SuiteFeatureItem[] = [
+  {
+    id: "glance",
+    icon: "zap",
+    title: "4×2 & 2×1 Home-Screen Glance Widgets",
+    body: "See today’s lectures, rooms, and your closest exam countdown right on your Android home screen — themed to match Obsidian, Solar, or AMOLED.",
+  },
+  {
+    id: "chronometer",
+    icon: "clock",
+    title: "T-3h Lock-Screen Exam Chronometer",
+    body: "Starting three hours before exam time, a quiet ongoing notification pins your live countdown and room code straight to your lock screen.",
+  },
+  {
+    id: "share-sheet",
+    icon: "share",
+    title: "WhatsApp & Telegram Share-Sheet Quick Add",
+    body: "When a TA drops a last-minute quiz update in a class group chat, share the message directly into QuizRadar to capture the deadline in one tap.",
+  },
+  {
+    id: "attendance",
+    icon: "check",
+    title: "One-Tap Attendance & Absence Limits",
+    body: "Mark Present, Absent, or Excused right on each lecture row in Agenda view — with early warnings before you cross a course absence limit.",
+  },
+  {
+    id: "parity-mobile",
+    icon: "layers",
+    title: "Week A / Week B Labs & Study Cushion",
+    body: "Handles alternating bi-weekly labs automatically and checks required study hours against your real open time between lectures — 100% offline.",
   },
 ];
 

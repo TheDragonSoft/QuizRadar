@@ -47,7 +47,10 @@ const termsHref = withBase(base, "/terms/");
         <a href={`${homeHref}#views`}>App Views</a>
         <a href={`${homeHref}#suite`}>Study Suite</a>
         <a href={`${homeHref}#sources`}>Privacy &amp; Sources</a>
-        <a href={`${homeHref}#android`}>Android Companion</a>
+        <a href={`${homeHref}#android`}>
+          <span class="only-desktop-view">Android Companion</span>
+          <span class="only-mobile-view">Desktop Companion</span>
+        </a>
         <a href={`${homeHref}#faq`}>FAQ</a>
       </nav>
 

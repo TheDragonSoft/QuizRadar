@@ -4,10 +4,12 @@ import BrandIcon from "../components/BrandIcon.astro";
 import CelestialSky from "../components/CelestialSky.astro";
 import {
   ANDROID_SCREENS,
+  ANDROID_SPOTLIGHT_VIEWS,
   APP_VERSION,
   FAQ_ITEMS,
   GITHUB_REPO_URL,
   INGESTION_SOURCES,
+  MOBILE_SUITE_FEATURES,
   PLATFORM_DOWNLOADS,
   PRODUCT_VIEWS,
   RESOLVER_SCENARIOS,
@@ -44,10 +46,15 @@ function splitHighlight(text: string, highlight: string) {
       <div class="hero-copy">
         <h1 class="hero-title">Turn messy class announcements into a calm semester radar.</h1>
 
-        <p class="hero-sub">
+        <p class="hero-sub only-desktop-view">
           QuizRadar checks Gmail, Microsoft Teams, Moodle, Google Classroom, and Canvas directly on
           your device — anchoring fuzzy professor dates to your enrolled timetable with zero servers
           and zero accounts.
+        </p>
+        <p class="hero-sub only-mobile-view">
+          QuizRadar checks Gmail, Teams, Moodle, Classroom, and Canvas right on your phone —
+          anchoring fuzzy professor dates to your timetable with Glance home-screen widgets and zero
+          servers.
         </p>
 
         <div class="hero-actions">
@@ -86,7 +93,10 @@ function splitHighlight(text: string, highlight: string) {
           <li>
             <BrandIcon name="check" size={14} />
             <a href={downloadHref} class="hero-platforms-link tabular">
-              v{APP_VERSION} · Windows, macOS, Linux, Android &amp; Web
+              <span class="only-desktop-view"
+                >v{APP_VERSION} · Windows, macOS, Linux, Android &amp; Web</span
+              >
+              <span class="only-mobile-view">v{APP_VERSION} · Android 8.0+ · Pairs with Desktop</span>
             </a>
           </li>
         </ul>
@@ -177,205 +187,539 @@ function splitHighlight(text: string, highlight: string) {
   </section>
 
   <!-- =====================================================================
-       2. REAL 2x RETINA PRODUCT STAGE (`#views`) — 6 VIEWS × 3 THEMES
+       2. DEVICE-AWARE PRODUCT STAGE (`#views`) — DESKTOP VIEWS vs PHONE SPOTLIGHTS
        ===================================================================== -->
   <section id="views" class="band views-band">
     <div class="container">
-      <div class="editorial-head">
-        <h2 class="section-title">One calm workspace for your entire semester.</h2>
-        <p class="section-lead">
-          Every screen below is captured directly from QuizRadar v{APP_VERSION}. Preview{" "}
-          <strong>Obsidian</strong>, <strong>Solar</strong>, and <strong>AMOLED</strong> live across
-          all six views.
-        </p>
-      </div>
+      <!-- DESKTOP EXPERIENCE: Full 6-View Desktop Workspace -->
+      <div class="only-desktop-view">
+        <div class="editorial-head">
+          <h2 class="section-title">One calm workspace for your entire semester.</h2>
+          <p class="section-lead">
+            Every screen below is captured directly from QuizRadar v{APP_VERSION}. Preview{" "}
+            <strong>Obsidian</strong>, <strong>Solar</strong>, and <strong>AMOLED</strong> live
+            across all six views.
+          </p>
+        </div>
 
-      <div class="stage-shell">
-        <div class="stage-bar">
-          <div
-            class="stage-tablist"
-            role="tablist"
-            aria-orientation="horizontal"
-            aria-label="QuizRadar desktop application views"
-          >
+        <div class="stage-shell">
+          <div class="stage-bar">
+            <div
+              class="stage-tablist"
+              role="tablist"
+              aria-orientation="horizontal"
+              aria-label="QuizRadar desktop application views"
+            >
+              {
+                PRODUCT_VIEWS.map((view, idx) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    id={`view-tab-${view.id}`}
+                    aria-selected={idx === 0 ? "true" : "false"}
+                    aria-controls={`view-panel-${view.id}`}
+                    tabindex={idx === 0 ? 0 : -1}
+                    class:list={["stage-tab", { "is-active": idx === 0 }]}
+                    data-view-tab={view.id}
+                  >
+                    {view.tabLabel}
+                  </button>
+                ))
+              }
+            </div>
+
+            <div class="stage-theme-bar" role="group" aria-label="Preview screenshot theme">
+              <button
+                type="button"
+                class="stage-theme-btn is-active"
+                data-set-theme="obsidian"
+                aria-pressed="true"
+                aria-label="Preview Obsidian dark theme"
+              >
+                <BrandIcon name="moon" size={13} />
+                <span>Obsidian</span>
+              </button>
+              <button
+                type="button"
+                class="stage-theme-btn"
+                data-set-theme="solar"
+                aria-pressed="false"
+                aria-label="Preview Solar light theme"
+              >
+                <BrandIcon name="sun" size={13} />
+                <span>Solar</span>
+              </button>
+              <button
+                type="button"
+                class="stage-theme-btn"
+                data-set-theme="amoled-nebula"
+                aria-pressed="false"
+                aria-label="Preview AMOLED black theme"
+              >
+                <BrandIcon name="eclipse" size={13} />
+                <span>AMOLED</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="stage-panels">
             {
               PRODUCT_VIEWS.map((view, idx) => (
-                <button
-                  type="button"
-                  role="tab"
-                  id={`view-tab-${view.id}`}
-                  aria-selected={idx === 0 ? "true" : "false"}
-                  aria-controls={`view-panel-${view.id}`}
-                  tabindex={idx === 0 ? 0 : -1}
-                  class:list={["stage-tab", { "is-active": idx === 0 }]}
-                  data-view-tab={view.id}
+                <div
+                  role="tabpanel"
+                  id={`view-panel-${view.id}`}
+                  aria-labelledby={`view-tab-${view.id}`}
+                  hidden={idx !== 0}
+                  class="stage-panel"
+                  data-view-panel={view.id}
                 >
-                  {view.tabLabel}
-                </button>
+                  <div class="stage-caption-row">
+                    <div class="stage-caption-main">
+                      <span class="stage-badge tabular">{view.badge}</span>
+                      <p class="stage-caption-text">{view.caption}</p>
+                    </div>
+                    <ul class="stage-highlights">
+                      {view.highlights.map((hl) => (
+                        <li>
+                          <BrandIcon name="check" size={14} />
+                          <span>{hl}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div class="stage-frame">
+                    <img
+                      class="screenshot-outline stage-img"
+                      data-theme-img
+                      src={withBase(base, view.darkSrc)}
+                      data-src-dark={withBase(base, view.darkSrc)}
+                      data-src-light={withBase(base, view.lightSrc)}
+                      data-src-amoled={withBase(base, view.amoledSrc)}
+                      alt={view.alt}
+                      width="2640"
+                      height="1650"
+                      loading={idx === 0 ? "eager" : "lazy"}
+                      fetchpriority={idx === 0 ? "high" : undefined}
+                      decoding="async"
+                    />
+                  </div>
+                </div>
               ))
             }
           </div>
-
-          <!-- Inline 3-Theme Observatory Preview Switcher right on the stage -->
-          <div class="stage-theme-bar" role="group" aria-label="Preview screenshot theme">
-            <button
-              type="button"
-              class="stage-theme-btn is-active"
-              data-set-theme="obsidian"
-              aria-pressed="true"
-              aria-label="Preview Obsidian dark theme"
-            >
-              <BrandIcon name="moon" size={13} />
-              <span>Obsidian</span>
-            </button>
-            <button
-              type="button"
-              class="stage-theme-btn"
-              data-set-theme="solar"
-              aria-pressed="false"
-              aria-label="Preview Solar light theme"
-            >
-              <BrandIcon name="sun" size={13} />
-              <span>Solar</span>
-            </button>
-            <button
-              type="button"
-              class="stage-theme-btn"
-              data-set-theme="amoled-nebula"
-              aria-pressed="false"
-              aria-label="Preview AMOLED black theme"
-            >
-              <BrandIcon name="eclipse" size={13} />
-              <span>AMOLED</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="stage-panels">
-          {
-            PRODUCT_VIEWS.map((view, idx) => (
-              <div
-                role="tabpanel"
-                id={`view-panel-${view.id}`}
-                aria-labelledby={`view-tab-${view.id}`}
-                hidden={idx !== 0}
-                class="stage-panel"
-                data-view-panel={view.id}
-              >
-                <div class="stage-caption-row">
-                  <div class="stage-caption-main">
-                    <span class="stage-badge tabular">{view.badge}</span>
-                    <p class="stage-caption-text">{view.caption}</p>
-                  </div>
-                  <ul class="stage-highlights">
-                    {view.highlights.map((hl) => (
-                      <li>
-                        <BrandIcon name="check" size={14} />
-                        <span>{hl}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div class="stage-frame">
-                  <img
-                    class="screenshot-outline stage-img"
-                    data-theme-img
-                    src={withBase(base, view.darkSrc)}
-                    data-src-dark={withBase(base, view.darkSrc)}
-                    data-src-light={withBase(base, view.lightSrc)}
-                    data-src-amoled={withBase(base, view.amoledSrc)}
-                    alt={view.alt}
-                    width="2640"
-                    height="1650"
-                    loading={idx === 0 ? "eager" : "lazy"}
-                    fetchpriority={idx === 0 ? "high" : undefined}
-                    decoding="async"
-                  />
-                </div>
-              </div>
-            ))
-          }
         </div>
       </div>
+
+      <!-- PHONE EXPERIENCE: Pure Android Jetpack Compose Feature Spotlights (zero desktop clutter) -->
+      <div class="only-mobile-view">
+        <div class="editorial-head">
+          <h2 class="section-title">Built for glancing between lectures.</h2>
+          <p class="section-lead">
+            Real Jetpack Compose screens from QuizRadar v{APP_VERSION} — tap any card or switch{" "}
+            <strong>Obsidian</strong>, <strong>Solar</strong>, and <strong>AMOLED</strong> live.
+          </p>
+        </div>
+
+        <div class="stage-shell">
+          <div class="stage-bar">
+            <div
+              class="stage-tablist"
+              role="tablist"
+              aria-orientation="horizontal"
+              aria-label="QuizRadar Android feature spotlights"
+            >
+              {
+                ANDROID_SPOTLIGHT_VIEWS.map((spot, idx) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    id={`spot-tab-${spot.id}`}
+                    aria-selected={idx === 0 ? "true" : "false"}
+                    aria-controls={`spot-panel-${spot.id}`}
+                    tabindex={idx === 0 ? 0 : -1}
+                    class:list={["stage-tab", { "is-active": idx === 0 }]}
+                    data-spot-tab={spot.id}
+                  >
+                    {spot.tabLabel}
+                  </button>
+                ))
+              }
+            </div>
+
+            <div class="stage-theme-bar" role="group" aria-label="Preview Android theme">
+              <button
+                type="button"
+                class="stage-theme-btn is-active"
+                data-set-theme="obsidian"
+                aria-pressed="true"
+                aria-label="Preview Obsidian dark theme"
+              >
+                <BrandIcon name="moon" size={13} />
+                <span>Obsidian</span>
+              </button>
+              <button
+                type="button"
+                class="stage-theme-btn"
+                data-set-theme="solar"
+                aria-pressed="false"
+                aria-label="Preview Solar light theme"
+              >
+                <BrandIcon name="sun" size={13} />
+                <span>Solar</span>
+              </button>
+              <button
+                type="button"
+                class="stage-theme-btn"
+                data-set-theme="amoled-nebula"
+                aria-pressed="false"
+                aria-label="Preview AMOLED black theme"
+              >
+                <BrandIcon name="eclipse" size={13} />
+                <span>AMOLED</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="stage-panels">
+            {
+              ANDROID_SPOTLIGHT_VIEWS.map((spot, idx) => (
+                <div
+                  role="tabpanel"
+                  id={`spot-panel-${spot.id}`}
+                  aria-labelledby={`spot-tab-${spot.id}`}
+                  hidden={idx !== 0}
+                  class="stage-panel android-spot-panel"
+                  data-spot-panel={spot.id}
+                >
+                  <div class="android-spot-grid">
+                    <div class="android-spot-stage">
+                      <img
+                        class="screenshot-outline android-spot-img"
+                        data-theme-img
+                        src={withBase(base, spot.darkSrc)}
+                        data-src-dark={withBase(base, spot.darkSrc)}
+                        data-src-light={withBase(base, spot.lightSrc)}
+                        data-src-amoled={withBase(base, spot.amoledSrc)}
+                        alt={spot.alt}
+                        width={spot.width}
+                        height={spot.height}
+                        loading={idx === 0 ? "eager" : "lazy"}
+                        decoding="async"
+                      />
+                    </div>
+
+                    <div class="android-spot-copy">
+                      <span class="stage-badge tabular">{spot.badge}</span>
+                      <h3 class="android-spot-title">{spot.tabLabel}</h3>
+                      <p class="stage-caption-text">{spot.caption}</p>
+                      <ul class="stage-highlights">
+                        {spot.highlights.map((hl) => (
+                          <li>
+                            <BrandIcon name="check" size={14} />
+                            <span>{hl}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div class="android-spot-actions">
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          data-open-full-screen
+                          data-full-title={`QuizRadar — ${spot.tabLabel}`}
+                          data-full-dark={withBase(base, spot.fullDarkSrc)}
+                          data-full-light={withBase(base, spot.fullLightSrc)}
+                          data-full-amoled={withBase(base, spot.fullAmoledSrc)}
+                          data-full-alt={spot.alt}
+                        >
+                          <BrandIcon name="expand" size={14} />
+                          <span>Full screen</span>
+                        </button>
+                        <a href={`${downloadHref}#android`} class="btn btn-primary btn-sm">
+                          <BrandIcon name="download" size={15} />
+                          <span>Get Android APK</span>
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- Native HTML Dialog Lightbox for inspecting any full uncropped Android screen -->
+      <dialog
+        class="spotlight-dialog"
+        id="spotlight-full-dialog"
+        aria-labelledby="spotlight-dialog-title"
+      >
+        <div class="spotlight-dialog-card">
+          <div class="spotlight-dialog-head">
+            <span id="spotlight-dialog-title" class="spotlight-dialog-title">Full Screen View</span>
+            <button
+              type="button"
+              class="spotlight-dialog-close"
+              id="spotlight-dialog-close"
+              aria-label="Close full screen preview"
+            >
+              <BrandIcon name="x" size={18} />
+            </button>
+          </div>
+          <div class="spotlight-dialog-body">
+            <img
+              id="spotlight-dialog-img"
+              class="spotlight-dialog-img"
+              data-theme-img
+              src={withBase(base, ANDROID_SPOTLIGHT_VIEWS[0].fullDarkSrc)}
+              data-src-dark={withBase(base, ANDROID_SPOTLIGHT_VIEWS[0].fullDarkSrc)}
+              data-src-light={withBase(base, ANDROID_SPOTLIGHT_VIEWS[0].fullLightSrc)}
+              data-src-amoled={withBase(base, ANDROID_SPOTLIGHT_VIEWS[0].fullAmoledSrc)}
+              alt=""
+              width="1233"
+              height="2673"
+            />
+          </div>
+        </div>
+      </dialog>
     </div>
   </section>
 
   <!-- =====================================================================
-       3. EXAM-WEEK ACADEMIC SUITE (`#suite`, TINTED BAND — UN-CROPPED)
+       3. DEVICE-AWARE EXAM-WEEK SUITE (`#suite`, TINTED BAND)
        ===================================================================== -->
   <section id="suite" class="band band-tinted">
     <div class="container">
-      <div class="editorial-head">
-        <h2 class="section-title">Built for real exam weeks, not toy to-do lists.</h2>
-        <p class="section-lead">
-          Open any assessment to tick off syllabus topics, launch a Pomodoro focus block, drill
-          practice questions offline, and calculate the exact score you need for your target grade.
-        </p>
-      </div>
+      <!-- DESKTOP EXAM SUITE -->
+      <div class="only-desktop-view">
+        <div class="editorial-head">
+          <h2 class="section-title">Built for real exam weeks, not toy to-do lists.</h2>
+          <p class="section-lead">
+            Open any assessment to tick off syllabus topics, launch a Pomodoro focus block, drill
+            practice questions offline, and calculate the exact score you need for your target
+            grade.
+          </p>
+        </div>
 
-      <div class="suite-split">
-        <!-- Tightly framed full Assessment Detail sheet showing all actions & What-If calculator -->
-        <figure class="suite-visual">
-          <div class="suite-shot-frame">
-            <img
-              class="screenshot-outline suite-img"
-              data-theme-img
-              src={withBase(base, "/screenshots/app-detail-dark.webp")}
-              data-src-dark={withBase(base, "/screenshots/app-detail-dark.webp")}
-              data-src-light={withBase(base, "/screenshots/app-detail-light.webp")}
-              data-src-amoled={withBase(base, "/screenshots/app-detail-amoled.webp")}
-              alt="QuizRadar Assessment Detail sheet showing Date and Room CS Lab 3, checkable Syllabus Topics with Pomodoro timers, Deterministic Planner note, Google Calendar and .ics export, Practice Quiz button, and Grade Recording & What-If calculator."
-              width="1720"
-              height="1948"
-              loading="eager"
-              decoding="async"
-            />
-          </div>
-          <figcaption class="suite-figcaption">
-            Every assessment sheet keeps the resolved time &amp; room, checkable syllabus topics,
-            per-topic Pomodoro launcher, Practice Quiz drill, one-click <code>.ics</code> export,
-            and Grade What-If calculator in one place.
-          </figcaption>
-        </figure>
+        <div class="suite-split">
+          <!-- Tightly framed full Desktop Assessment Detail sheet -->
+          <figure class="suite-visual">
+            <div class="suite-shot-frame">
+              <img
+                class="screenshot-outline suite-img"
+                data-theme-img
+                src={withBase(base, "/screenshots/app-detail-dark.webp")}
+                data-src-dark={withBase(base, "/screenshots/app-detail-dark.webp")}
+                data-src-light={withBase(base, "/screenshots/app-detail-light.webp")}
+                data-src-amoled={withBase(base, "/screenshots/app-detail-amoled.webp")}
+                alt="QuizRadar Assessment Detail sheet showing Date and Room CS Lab 3, checkable Syllabus Topics with Pomodoro timers, Deterministic Planner note, Google Calendar and .ics export, Practice Quiz button, and Grade Recording & What-If calculator."
+                width="1720"
+                height="1948"
+                loading="eager"
+                decoding="async"
+              />
+            </div>
+            <figcaption class="suite-figcaption">
+              Every assessment sheet keeps the resolved time &amp; room, checkable syllabus topics,
+              per-topic Pomodoro launcher, Practice Quiz drill, one-click <code>.ics</code> export,
+              and Grade What-If calculator in one place.
+            </figcaption>
+          </figure>
 
-        <!-- Structured hairline editorial ledger -->
-        <div class="suite-ledger">
-          {
-            SUITE_FEATURES.map((feat, idx) => (
-              <div class="suite-row">
-                <div class="suite-row-marker">
-                  <span class="suite-row-num tabular">0{idx + 1}</span>
-                  <div class="suite-row-icon">
-                    <BrandIcon name={feat.icon} size={17} />
+          <!-- Structured hairline desktop editorial ledger -->
+          <div class="suite-ledger">
+            {
+              SUITE_FEATURES.map((feat, idx) => (
+                <div class="suite-row">
+                  <div class="suite-row-marker">
+                    <span class="suite-row-num tabular">0{idx + 1}</span>
+                    <div class="suite-row-icon">
+                      <BrandIcon name={feat.icon} size={17} />
+                    </div>
+                  </div>
+                  <div class="suite-row-copy">
+                    <h3>{feat.title}</h3>
+                    <p>{feat.body}</p>
+                    {feat.id === "shortcuts" && (
+                      <div class="shortcut-bar" aria-label="Desktop keyboard shortcuts">
+                        <span>
+                          <kbd class="keycap">1</kbd>–<kbd class="keycap">4</kbd> Views
+                        </span>
+                        <span>
+                          <kbd class="keycap">T</kbd> Today
+                        </span>
+                        <span>
+                          <kbd class="keycap">N</kbd> New event
+                        </span>
+                        <span>
+                          <kbd class="keycap">Space</kbd> Pomodoro
+                        </span>
+                        <span>
+                          <kbd class="keycap">/</kbd> Search
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
-                <div class="suite-row-copy">
-                  <h3>{feat.title}</h3>
-                  <p>{feat.body}</p>
-                  {feat.id === "shortcuts" && (
-                    <div class="shortcut-bar" aria-label="Desktop keyboard shortcuts">
-                      <span>
-                        <kbd class="keycap">1</kbd>–<kbd class="keycap">4</kbd> Views
-                      </span>
-                      <span>
-                        <kbd class="keycap">T</kbd> Today
-                      </span>
-                      <span>
-                        <kbd class="keycap">N</kbd> New event
-                      </span>
-                      <span>
-                        <kbd class="keycap">Space</kbd> Pomodoro
-                      </span>
-                      <span>
-                        <kbd class="keycap">/</kbd> Search
-                      </span>
-                    </div>
-                  )}
-                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- PHONE EXAM SUITE: Home-Screen Glance Widgets + T-3h Chronometer + Android Detail Sheet -->
+      <div class="only-mobile-view">
+        <div class="editorial-head">
+          <h2 class="section-title">Your home screen, lock screen, and syllabus — working together.</h2>
+          <p class="section-lead">
+            Check today’s lectures from your home screen, stay on time with a T-3h lock-screen exam
+            countdown, and tick off syllabus topics between classes.
+          </p>
+        </div>
+
+        <div class="mobile-suite-stack">
+          <!-- Interactive 4x2 / 2x1 Home-Screen Glance Widget Switcher -->
+          <div class="widget-showcase mobile-widget-showcase">
+            <div class="widget-switch-bar">
+              <span class="widget-switch-label">Home-Screen Glance Widgets</span>
+              <div class="widget-pills" role="tablist" aria-label="Home-screen widget sizes">
+                <button
+                  type="button"
+                  role="tab"
+                  id="m-widget-tab-4x2"
+                  aria-selected="true"
+                  aria-controls="m-widget-panel-4x2"
+                  tabindex={0}
+                  class="widget-pill is-active"
+                  data-mwidget-tab="4x2"
+                >
+                  4×2 Today’s Schedule
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="m-widget-tab-2x1"
+                  aria-selected="false"
+                  aria-controls="m-widget-panel-2x1"
+                  tabindex={-1}
+                  class="widget-pill"
+                  data-mwidget-tab="2x1"
+                >
+                  2×1 Exam Countdown
+                </button>
               </div>
-            ))
-          }
+            </div>
+
+            <div
+              role="tabpanel"
+              id="m-widget-panel-4x2"
+              aria-labelledby="m-widget-tab-4x2"
+              class="glance-widget glance-4x2"
+              data-mwidget-panel="4x2"
+            >
+              <CelestialSky showRadarArcs={false} compact={true} />
+              <div class="glance-inner">
+                <div class="glance-top">
+                  <span class="amber-pill glance-pill">
+                    <BrandIcon name="zap" size={11} />
+                    <span>Today · Mon, Nov 2</span>
+                  </span>
+                  <span class="glance-course tabular">Next exam in 1d</span>
+                </div>
+                <ul class="glance-schedule-list">
+                  <li>
+                    <span class="glance-slot-time tabular">09:00</span>
+                    <span class="glance-slot-name">CS301 Algorithms Lecture</span>
+                    <span class="glance-slot-room tabular">Hall 302</span>
+                  </li>
+                  <li>
+                    <span class="glance-slot-time tabular">14:00</span>
+                    <span class="glance-slot-name">PHYS102 Electromagnetism</span>
+                    <span class="glance-slot-room tabular">Sci 101</span>
+                  </li>
+                  <li class="is-due">
+                    <span class="glance-slot-time tabular">17:00</span>
+                    <span class="glance-slot-name">Due · Problem Set 4</span>
+                    <span class="glance-slot-room tabular">—</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div
+              role="tabpanel"
+              id="m-widget-panel-2x1"
+              aria-labelledby="m-widget-tab-2x1"
+              hidden
+              class="glance-widget"
+              data-mwidget-panel="2x1"
+            >
+              <CelestialSky showRadarArcs={false} compact={true} />
+              <div class="glance-inner">
+                <div class="glance-top">
+                  <span class="amber-pill glance-pill">
+                    <BrandIcon name="zap" size={11} />
+                    <span>Up next · In 3d</span>
+                  </span>
+                  <span class="glance-course tabular">CSE 341</span>
+                </div>
+                <div class="glance-title">Class Quiz 2 — CPU Scheduling</div>
+                <div class="glance-meta tabular">Thu, Nov 5 &middot; 10:00 AM &middot; CS Lab 3</div>
+              </div>
+            </div>
+
+            <div class="lock-notif">
+              <BrandIcon name="clock" size={15} />
+              <div class="lock-notif-copy">
+                <strong>T-3h Lock-Screen Exam Chronometer</strong>
+                <span>Ongoing live countdown with room code starting 3 hours before exam time.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real Native Android Assessment Detail Bottom Sheet -->
+          <figure class="suite-visual">
+            <div class="suite-shot-frame">
+              <img
+                class="screenshot-outline suite-img"
+                data-theme-img
+                src={withBase(base, "/screenshots/android-detail-dark.webp")}
+                data-src-dark={withBase(base, "/screenshots/android-detail-dark.webp")}
+                data-src-light={withBase(base, "/screenshots/android-detail-light.webp")}
+                data-src-amoled={withBase(base, "/screenshots/android-detail-dark.webp")}
+                alt="QuizRadar Android Assessment Detail sheet showing Class Quiz 1: Graph & DP, Date Tue Nov 3 2026, honest Room —, Closed book warning, and checkable syllabus topics with per-topic Pomodoro timers."
+                width="1080"
+                height="1620"
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+            <figcaption class="suite-figcaption">
+              Tap any quiz or midterm on your phone to see verified details, honest “—” placeholders
+              for TBA rooms, warnings, and checkable syllabus topics with per-topic Pomodoro timers.
+            </figcaption>
+          </figure>
+
+          <!-- Phone-Native 01–05 Editorial Ledger (zero desktop keyboard shortcuts) -->
+          <div class="suite-ledger">
+            {
+              MOBILE_SUITE_FEATURES.map((feat, idx) => (
+                <div class="suite-row">
+                  <div class="suite-row-marker">
+                    <span class="suite-row-num tabular">0{idx + 1}</span>
+                    <div class="suite-row-icon">
+                      <BrandIcon name={feat.icon} size={17} />
+                    </div>
+                  </div>
+                  <div class="suite-row-copy">
+                    <h3>{feat.title}</h3>
+                    <p>{feat.body}</p>
+                  </div>
+                </div>
+              ))
+            }
+          </div>
         </div>
       </div>
     </div>
@@ -434,10 +778,17 @@ function splitHighlight(text: string, highlight: string) {
             <div class="vault-emblem">
               <BrandIcon name="quizradar" size={44} animated={true} uid="vault" />
             </div>
-            <h3 class="vault-title">Your Device Only</h3>
-            <p class="vault-sub">
+            <h3 class="vault-title">
+              <span class="only-desktop-view">Your Device Only</span>
+              <span class="only-mobile-view">Your Phone Only</span>
+            </h3>
+            <p class="vault-sub only-desktop-view">
               Pure-Rust local engine + SQLite / IndexedDB. OAuth tokens live strictly in Windows
               Credential Manager, macOS Keychain, Linux Secret Service, or Android Keystore.
+            </p>
+            <p class="vault-sub only-mobile-view">
+              Pure-Rust native engine + local SQLite. Your OAuth tokens stay hardware-locked inside
+              Android Keystore — never sent to a cloud server.
             </p>
             <div class="vault-seal">
               <BrandIcon name="lock" size={14} />
@@ -511,10 +862,13 @@ function splitHighlight(text: string, highlight: string) {
   </section>
 
   <!-- =====================================================================
-       5. NATIVE ANDROID COMPANION (`#android`, TINTED BAND)
+       5. DEVICE-AWARE COMPANION FLIP (`#android`, TINTED BAND)
+          - On Desktop: showcases the Android Companion (widgets + Pixel bezel)
+          - On Phone: flips 180° to showcase the Desktop Companion + 1-tap Share to Laptop!
        ===================================================================== -->
   <section id="android" class="band band-tinted">
-    <div class="container android-grid">
+    <!-- DESKTOP VIEW -> SHOWS ANDROID COMPANION -->
+    <div class="container android-grid only-desktop-view">
       <div class="android-copy">
         <h2 class="section-title">Your exam countdown and today’s classes, right on Android.</h2>
         <p class="section-lead">
@@ -719,6 +1073,140 @@ function splitHighlight(text: string, highlight: string) {
         </p>
       </div>
     </div>
+
+    <!-- PHONE VIEW -> FLIPS TO DESKTOP COMPANION (Windows, macOS & Linux + Send Link to Laptop) -->
+    <div class="container desktop-companion-wrap only-mobile-view">
+      <div class="editorial-head">
+        <span class="stage-badge">Windows · macOS · Linux Companion</span>
+        <h2 class="section-title">Also on your laptop — sync over Wi-Fi in one scan.</h2>
+        <p class="section-lead">
+          When exam week hits and you want a full-week grid, keyboard shortcuts, or a printable PDF
+          cram sheet, pair QuizRadar Desktop with your phone over local Wi-Fi — zero cloud accounts.
+        </p>
+      </div>
+
+      <div class="desktop-companion-card">
+        <div class="desktop-window-bar">
+          <div class="desktop-window-dots" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <span class="desktop-window-title">QuizRadar Desktop v{APP_VERSION}</span>
+          <div class="desktop-peek-tabs" role="tablist" aria-label="Desktop companion screens">
+            <button
+              type="button"
+              role="tab"
+              id="dpeek-tab-dashboard"
+              aria-selected="true"
+              aria-controls="dpeek-panel-dashboard"
+              tabindex={0}
+              class="desktop-peek-pill is-active"
+              data-dpeek-tab="dashboard"
+            >
+              Dashboard
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="dpeek-tab-calendar"
+              aria-selected="false"
+              aria-controls="dpeek-panel-calendar"
+              tabindex={-1}
+              class="desktop-peek-pill"
+              data-dpeek-tab="calendar"
+            >
+              Week Grid
+            </button>
+          </div>
+        </div>
+
+        <div
+          role="tabpanel"
+          id="dpeek-panel-dashboard"
+          aria-labelledby="dpeek-tab-dashboard"
+          class="desktop-peek-frame"
+          data-dpeek-panel="dashboard"
+        >
+          <img
+            class="desktop-peek-img"
+            data-theme-img
+            src={withBase(base, "/screenshots/app-dashboard-dark.webp")}
+            data-src-dark={withBase(base, "/screenshots/app-dashboard-dark.webp")}
+            data-src-light={withBase(base, "/screenshots/app-dashboard-light.webp")}
+            data-src-amoled={withBase(base, "/screenshots/app-dashboard-amoled.webp")}
+            alt="QuizRadar Desktop Companion dashboard on Windows, macOS, and Linux."
+            width="2640"
+            height="1650"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+
+        <div
+          role="tabpanel"
+          id="dpeek-panel-calendar"
+          aria-labelledby="dpeek-tab-calendar"
+          hidden
+          class="desktop-peek-frame"
+          data-dpeek-panel="calendar"
+        >
+          <img
+            class="desktop-peek-img"
+            data-theme-img
+            src={withBase(base, "/screenshots/app-calendar-dark.webp")}
+            data-src-dark={withBase(base, "/screenshots/app-calendar-dark.webp")}
+            data-src-light={withBase(base, "/screenshots/app-calendar-light.webp")}
+            data-src-amoled={withBase(base, "/screenshots/app-calendar-amoled.webp")}
+            alt="QuizRadar Desktop Companion full week calendar with Week A/B toggle and study blocks."
+            width="2640"
+            height="1650"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+      </div>
+
+      <ul class="android-points">
+        <li>
+          <BrandIcon name="check" size={16} />
+          <span>
+            <strong>1-Scan Local Wi-Fi QR Sync:</strong> Open Settings on your laptop, scan the QR
+            from your phone, and merge both schedules over pinned LAN HTTPS — auto-closes right
+            after.
+          </span>
+        </li>
+        <li>
+          <BrandIcon name="check" size={16} />
+          <span>
+            <strong>Printable A4 / Letter Cram Sheets:</strong> Export a crisp, ink-friendly weekly
+            schedule and topic checklist directly from your desktop.
+          </span>
+        </li>
+        <li>
+          <BrandIcon name="check" size={16} />
+          <span>
+            <strong>Native Windows, macOS &amp; Linux Apps:</strong> Runs the same pure-Rust engine
+            with OS keyring storage and keyboard shortcuts (<code>1</code>–<code>4</code>,{" "}
+            <code>T</code>, <code>N</code>, <code>Space</code>).
+          </span>
+        </li>
+      </ul>
+
+      <div class="desktop-companion-actions">
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-share-desktop-link
+          data-share-url={downloadHref}
+        >
+          <BrandIcon name="share" size={16} />
+          <span data-share-label>Send Desktop Link to Laptop</span>
+        </button>
+        <a href={downloadHref} class="btn btn-secondary">
+          <BrandIcon name="monitor" size={16} />
+          <span>Windows, macOS &amp; Linux Installers</span>
+        </a>
+      </div>
+    </div>
   </section>
 
   <!-- =====================================================================
@@ -773,9 +1261,14 @@ function splitHighlight(text: string, highlight: string) {
     <div class="container finale-inner">
       <BrandIcon name="quizradar" size={56} animated={true} uid="finale" class="finale-logo" />
       <h2 class="finale-title">Put your semester on the radar.</h2>
-      <p class="finale-sub">
+      <p class="finale-sub only-desktop-view">
         Free, private, and open source under the MIT License. Install on Windows, macOS, Linux, or
         Android for background schedule checks — or open the offline Web Companion immediately.
+      </p>
+      <p class="finale-sub only-mobile-view">
+        Free, private, and MIT open source. Install the native Android app for home-screen Glance
+        widgets and lock-screen exam timers — or open the offline Web Companion right in your
+        browser.
       </p>
       <div class="finale-actions">
         <a
@@ -816,7 +1309,10 @@ function splitHighlight(text: string, highlight: string) {
     "";
   const touchPoints = navigator.maxTouchPoints || 0;
 
-  if (isIosClient(ua, platform, touchPoints)) {
+  const isIos = isIosClient(ua, platform, touchPoints);
+  const detectedOs = detectClientPlatform(ua, platform);
+
+  if (isIos) {
     document.querySelectorAll<HTMLAnchorElement>("[data-dl-cta]").forEach((anchor) => {
       const webHref = anchor.dataset.webHref;
       if (webHref) anchor.href = webHref;
@@ -832,11 +1328,10 @@ function splitHighlight(text: string, highlight: string) {
       span.textContent = "Desktop & Android Installers";
     });
   } else {
-    const os = detectClientPlatform(ua, platform);
-    const target = PLATFORM_DOWNLOADS[os];
+    const target = PLATFORM_DOWNLOADS[detectedOs];
     document.querySelectorAll<HTMLAnchorElement>("[data-dl-cta]").forEach((anchor) => {
       const dlBase = anchor.dataset.downloadBase || "/download/";
-      anchor.href = `${dlBase}#${os}`;
+      anchor.href = `${dlBase}#${detectedOs}`;
     });
     document.querySelectorAll<HTMLElement>("[data-dl-label]").forEach((span) => {
       span.textContent = target.label;
@@ -893,13 +1388,89 @@ function splitHighlight(text: string, highlight: string) {
   // 2. Hero Interactive Timetable Resolver
   bindTabGroup("[data-resolver-tab]", "[data-resolver-panel]", "resolverTab", "resolverPanel");
 
-  // 3. Real 2x Product Views Stage
+  // 3. Device-Aware Product Stage (Desktop Views & Tightly Cropped Android Feature Spotlights)
   bindTabGroup("[data-view-tab]", "[data-view-panel]", "viewTab", "viewPanel");
+  bindTabGroup("[data-spot-tab]", "[data-spot-panel]", "spotTab", "spotPanel");
 
-  // 4. Android Glance Widget Switcher (4x2 vs 2x1)
+  // Optional native <dialog> lightbox for inspecting full uncropped Android screens
+  const fullDialog = document.getElementById("spotlight-full-dialog") as HTMLDialogElement | null;
+  const fullDialogTitle = document.getElementById("spotlight-dialog-title");
+  const fullDialogImg = document.getElementById("spotlight-dialog-img") as HTMLImageElement | null;
+  const fullDialogClose = document.getElementById("spotlight-dialog-close");
+
+  if (fullDialog && fullDialogImg) {
+    document.querySelectorAll<HTMLButtonElement>("[data-open-full-screen]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const darkSrc = btn.dataset.fullDark || "";
+        const lightSrc = btn.dataset.fullLight || darkSrc;
+        const amoledSrc = btn.dataset.fullAmoled || darkSrc;
+        const theme = document.documentElement.dataset.theme;
+        const activeSrc =
+          theme === "solar" ? lightSrc : theme === "amoled-nebula" ? amoledSrc : darkSrc;
+
+        fullDialogImg.dataset.srcDark = darkSrc;
+        fullDialogImg.dataset.srcLight = lightSrc;
+        fullDialogImg.dataset.srcAmoled = amoledSrc;
+        fullDialogImg.src = activeSrc;
+        fullDialogImg.alt = btn.dataset.fullAlt || "";
+        if (fullDialogTitle) {
+          fullDialogTitle.textContent = btn.dataset.fullTitle || "Full Screen View";
+        }
+        if (typeof fullDialog.showModal === "function") {
+          fullDialog.showModal();
+        }
+      });
+    });
+
+    fullDialogClose?.addEventListener("click", () => fullDialog.close());
+    fullDialog.addEventListener("click", (event) => {
+      if (event.target === fullDialog) fullDialog.close();
+    });
+  }
+
+  // 4. Glance Widget Switchers (Desktop Section 5 & Mobile Section 3)
   bindTabGroup("[data-widget-tab]", "[data-widget-panel]", "widgetTab", "widgetPanel");
+  bindTabGroup("[data-mwidget-tab]", "[data-mwidget-panel]", "mwidgetTab", "mwidgetPanel");
 
-  // 5. Android Screen Switcher with synced caption
+  // 5. Desktop Companion Peek Tabs (Mobile Section 5) & Native Share-to-Laptop action
+  bindTabGroup("[data-dpeek-tab]", "[data-dpeek-panel]", "dpeekTab", "dpeekPanel");
+
+  document.querySelectorAll<HTMLButtonElement>("[data-share-desktop-link]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const relUrl = btn.dataset.shareUrl || "/download/";
+      const absoluteUrl = new URL(relUrl, window.location.origin).toString();
+      const labelEl = btn.querySelector<HTMLElement>("[data-share-label]");
+      const originalText = labelEl?.textContent || "Send Desktop Link to Laptop";
+
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: "QuizRadar Desktop — Windows, macOS & Linux",
+            text: "Install QuizRadar on your laptop and pair with your phone over local Wi-Fi QR:",
+            url: absoluteUrl,
+          });
+          return;
+        } catch (err) {
+          // User cancelled native share sheet — do not overwrite label
+          if ((err as DOMException)?.name === "AbortError") return;
+        }
+      }
+
+      try {
+        await navigator.clipboard.writeText(absoluteUrl);
+        if (labelEl) {
+          labelEl.textContent = "Link copied — send to laptop!";
+          setTimeout(() => {
+            labelEl.textContent = originalText;
+          }, 2200);
+        }
+      } catch {
+        window.location.href = relUrl;
+      }
+    });
+  });
+
+  // 6. Android Screen Switcher with synced caption (Desktop Section 5)
   const captionEl = document.getElementById("android-active-caption");
   const androidCaptionMap = new Map(ANDROID_SCREENS.map((s) => [s.id, s.caption]));
   bindTabGroup("[data-android-tab]", "[data-android-panel]", "androidTab", "androidPanel", (id) => {
@@ -1255,7 +1826,7 @@ function splitHighlight(text: string, highlight: string) {
   }
 
   /* =========================================================================
-     2. REAL 2x PRODUCT VIEWS STAGE (`#views`)
+     2. PLATFORM-AWARE PRODUCT VIEWS STAGE (`#views`)
      ========================================================================= */
   .views-band {
     padding-block-start: 56px;
@@ -1268,7 +1839,7 @@ function splitHighlight(text: string, highlight: string) {
     overflow: hidden;
   }
 
-  .stage-bar {
+  .stage-meta-bar {
     padding: 12px 16px;
     background-color: var(--surface-elevated);
     border-block-end: 1px solid var(--surface-border);
@@ -1277,6 +1848,53 @@ function splitHighlight(text: string, highlight: string) {
     align-items: center;
     justify-content: space-between;
     gap: 10px 16px;
+  }
+
+  .stage-platform-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 10px;
+    background-color: var(--surface);
+    border: 1px solid var(--surface-border);
+  }
+
+  .stage-platform-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 13px;
+    border-radius: 7px;
+    font-size: 0.78rem;
+    font-weight: 650;
+    color: var(--text-muted);
+    white-space: nowrap;
+    transition-property: transform, background-color, color;
+    transition-duration: 140ms;
+    transition-timing-function: var(--ease-snappy);
+  }
+
+  .stage-platform-btn:active {
+    transform: scale(0.96);
+  }
+
+  .stage-platform-btn.is-active {
+    background-color: var(--accent-fill);
+    color: #ffffff;
+  }
+
+  .stage-bar {
+    padding: 10px 16px;
+    background-color: var(--surface);
+    border-block-end: 1px solid var(--surface-border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
   }
 
   .stage-tablist {
@@ -1322,7 +1940,7 @@ function splitHighlight(text: string, highlight: string) {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    min-height: 32px;
+    min-height: 34px;
     padding: 0 10px;
     border-radius: 7px;
     font-size: 0.75rem;
@@ -1411,6 +2029,243 @@ function splitHighlight(text: string, highlight: string) {
     width: 100%;
     height: auto;
     border-radius: 10px;
+  }
+
+  /* Android Tightly Cropped Feature Spotlight Layout */
+  .android-spot-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+    gap: 28px 40px;
+    align-items: center;
+    padding: 28px;
+    background-color: var(--page);
+  }
+
+  .android-spot-stage {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .android-spot-img {
+    width: 100%;
+    max-width: 440px;
+    height: auto;
+    border-radius: 16px;
+    box-shadow: var(--shadow-md);
+  }
+
+  .android-spot-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .android-spot-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.55rem, 2.3vw, 2.05rem);
+    font-weight: 500;
+    line-height: 1.12;
+    color: var(--text);
+  }
+
+  .android-spot-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-block-start: 4px;
+  }
+
+  /* Native Lightbox Dialog for Full Uncropped Android Screen */
+  .spotlight-dialog {
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    background-color: var(--surface);
+    color: var(--text);
+    max-width: min(440px, calc(100vw - 24px));
+    max-height: calc(100dvh - 32px);
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .spotlight-dialog::backdrop {
+    background-color: rgba(4, 8, 18, 0.78);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  .spotlight-dialog-card {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 34px);
+  }
+
+  .spotlight-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px 12px 18px;
+    border-block-end: 1px solid var(--surface-border);
+    background-color: var(--surface-elevated);
+  }
+
+  .spotlight-dialog-title {
+    font-size: 0.88rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+
+  .spotlight-dialog-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background-color: var(--surface);
+    border: 1px solid var(--surface-border);
+    color: var(--text-muted);
+    transition-property: transform, color, background-color;
+    transition-duration: 140ms;
+    transition-timing-function: var(--ease-snappy);
+  }
+
+  .spotlight-dialog-close:active {
+    transform: scale(0.96);
+  }
+
+  .spotlight-dialog-body {
+    padding: 14px;
+    overflow-y: auto;
+    background-color: var(--page);
+    display: flex;
+    justify-content: center;
+  }
+
+  .spotlight-dialog-img {
+    width: 100%;
+    max-width: 360px;
+    height: auto;
+    border-radius: 14px;
+  }
+
+  /* Phone-Native Exam Suite Stack (`#suite` on mobile) */
+  .mobile-suite-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .mobile-widget-showcase {
+    max-width: 100%;
+  }
+
+  /* Phone-View Desktop Companion Flip (`#android` on mobile) */
+  .desktop-companion-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .desktop-companion-wrap .editorial-head {
+    margin-block-end: 0;
+  }
+
+  .desktop-companion-card {
+    background-color: var(--surface);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  .desktop-window-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    background-color: var(--surface-elevated);
+    border-block-end: 1px solid var(--surface-border);
+  }
+
+  .desktop-window-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .desktop-window-dots span {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background-color: var(--border-strong);
+  }
+
+  .desktop-window-title {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-inline-end: auto;
+  }
+
+  .desktop-peek-tabs {
+    display: inline-flex;
+    gap: 3px;
+    padding: 2px;
+    border-radius: 8px;
+    background-color: var(--surface);
+    border: 1px solid var(--surface-border);
+  }
+
+  .desktop-peek-pill {
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    transition-property: transform, background-color, color;
+    transition-duration: 140ms;
+    transition-timing-function: var(--ease-snappy);
+  }
+
+  .desktop-peek-pill:active {
+    transform: scale(0.96);
+  }
+
+  .desktop-peek-pill.is-active {
+    background-color: var(--accent-fill);
+    color: #ffffff;
+  }
+
+  .desktop-peek-frame {
+    padding: 10px;
+    background-color: var(--page);
+  }
+
+  .desktop-peek-img {
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+  }
+
+  .desktop-companion-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .desktop-companion-actions .btn {
+    width: 100%;
+    min-height: 46px;
   }
 
   /* =========================================================================
@@ -2209,7 +3064,9 @@ function splitHighlight(text: string, highlight: string) {
     }
 
     .stage-tab:not(.is-active):hover,
-    .stage-theme-btn:not(.is-active):hover {
+    .stage-platform-btn:not(.is-active):hover,
+    .stage-theme-btn:not(.is-active):hover,
+    .spotlight-dialog-close:hover {
       color: var(--text);
       background-color: var(--surface-hover);
     }
@@ -2230,6 +3087,7 @@ function splitHighlight(text: string, highlight: string) {
     .suite-split,
     .flow-diagram,
     .android-grid,
+    .android-spot-grid,
     .faq-layout {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -2288,9 +3146,22 @@ function splitHighlight(text: string, highlight: string) {
       text-align: center;
     }
 
+    .stage-meta-bar,
     .stage-bar {
       flex-direction: column;
       align-items: stretch;
+      padding: 10px 12px;
+    }
+
+    .stage-platform-bar {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stage-platform-btn {
+      min-height: 44px;
+      padding: 0 8px;
+      font-size: 0.78rem;
     }
 
     .stage-tablist {
@@ -2322,6 +3193,25 @@ function splitHighlight(text: string, highlight: string) {
 
     .stage-frame {
       padding: 10px;
+    }
+
+    .android-spot-grid {
+      padding: 14px;
+      gap: 16px;
+    }
+
+    .android-spot-img {
+      max-width: 100%;
+      border-radius: 14px;
+    }
+
+    .android-spot-actions {
+      width: 100%;
+    }
+
+    .android-spot-actions .btn {
+      flex: 1;
+      min-height: 44px;
     }
 
     .vault-seal {

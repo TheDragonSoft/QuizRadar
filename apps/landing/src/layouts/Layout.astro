@@ -77,10 +77,19 @@ const faqSchema = {
     <meta name="theme-color" content="#070a12" id="meta-theme-color" />
     <link rel="canonical" href={canonicalUrl} />
 
-    <!-- FOUC-free 3-theme Observatory sync sharing `quizradar-theme` with `/app/` -->
+    <!-- FOUC-free 3-theme Observatory sync + device-aware view (desktop vs phone) -->
     <script is:inline>
       (function () {
         try {
+          var ua = (navigator.userAgent || "").toLowerCase();
+          var isPhone =
+            ua.indexOf("android") !== -1 ||
+            ua.indexOf("iphone") !== -1 ||
+            ua.indexOf("ipod") !== -1 ||
+            window.innerWidth <= 768;
+          var root = document.documentElement;
+          root.dataset.device = isPhone ? "mobile" : "desktop";
+
           var saved =
             localStorage.getItem("quizradar-theme") || localStorage.getItem("quizradar_theme");
           var theme = "obsidian";
@@ -88,7 +97,6 @@ const faqSchema = {
           else if (saved === "amoled-nebula") theme = "amoled-nebula";
           else if (saved === "obsidian" || saved === "dark") theme = "obsidian";
 
-          var root = document.documentElement;
           root.dataset.theme = theme;
           root.classList.toggle("dark", theme !== "solar");
           var meta = document.getElementById("meta-theme-color");
@@ -112,6 +120,7 @@ const faqSchema = {
             });
           }
         } catch (_e) {
+          document.documentElement.dataset.device = "desktop";
           document.documentElement.dataset.theme = "obsidian";
           document.documentElement.classList.add("dark");
         }

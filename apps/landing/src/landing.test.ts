@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANCHOR_STEPS,
   ANDROID_SCREENS,
+  ANDROID_SPOTLIGHT_VIEWS,
   APP_VERSION,
   detectClientPlatform,
   FAQ_ITEMS,
@@ -91,9 +92,27 @@ describe("QuizRadar Landing Site — Identity, Real Screenshots, Design Rules & 
       }
     }
 
+    expect(ANDROID_SPOTLIGHT_VIEWS.length).toBeGreaterThanOrEqual(6);
+    for (const spot of ANDROID_SPOTLIGHT_VIEWS) {
+      for (const rel of [
+        spot.darkSrc,
+        spot.lightSrc,
+        spot.amoledSrc,
+        spot.fullDarkSrc,
+        spot.fullLightSrc,
+        spot.fullAmoledSrc,
+      ]) {
+        const p = path.join(landingRoot, "public", rel);
+        expect(existsSync(p), `Missing android spotlight screenshot: ${rel}`).toBe(true);
+        expect(readFileSync(p).subarray(0, 4).toString("ascii")).toBe("RIFF");
+      }
+    }
+
     for (const mobileShot of [
       "screenshots/android-dashboard-dark.webp",
       "screenshots/android-dashboard-light.webp",
+      "screenshots/android-detail-dark.webp",
+      "screenshots/android-detail-light.webp",
       "screenshots/android-tasks-light.webp",
       "screenshots/android-focus-light.webp",
       "screenshots/android-focus-dark.webp",

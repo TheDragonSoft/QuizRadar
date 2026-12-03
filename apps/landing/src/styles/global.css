@@ -335,6 +335,15 @@ pre {
   display: none !important;
 }
 
+/* Device-aware view swap (Desktop experience vs Phone-native experience, zero FOUC) */
+html[data-device="mobile"] .only-desktop-view {
+  display: none !important;
+}
+
+html:not([data-device="mobile"]) .only-mobile-view {
+  display: none !important;
+}
+
 /* Layout container */
 .container {
   width: 100%;

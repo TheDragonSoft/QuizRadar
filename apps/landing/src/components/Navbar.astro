@@ -61,11 +61,11 @@ const isHeroOverlay = currentPage === "home" || currentPage === "download";
           class="theme-opt"
           data-set-theme="amoled-nebula"
           aria-pressed="false"
-          aria-label="AMOLED black theme"
-          title="AMOLED Cosmic Stardust"
+          aria-label="Pitch Black theme"
+          title="Pitch Black"
         >
           <BrandIcon name="eclipse" size={14} />
-          <span class="theme-opt-text">AMOLED</span>
+          <span class="theme-opt-text">Pitch Black</span>
         </button>
       </div>
 
@@ -74,7 +74,7 @@ const isHeroOverlay = currentPage === "home" || currentPage === "download";
         type="button"
         class="nav-icon-btn nav-theme-cycle-btn"
         data-cycle-theme
-        aria-label="Cycle Observatory theme (Obsidian, Solar, AMOLED)"
+        aria-label="Cycle Observatory theme (Obsidian, Solar, Pitch Black)"
         title="Switch Observatory theme"
       >
         <BrandIcon name="sun" size={18} />
@@ -150,10 +150,10 @@ const isHeroOverlay = currentPage === "home" || currentPage === "download";
           class="theme-opt"
           data-set-theme="amoled-nebula"
           aria-pressed="false"
-          aria-label="AMOLED black theme"
+          aria-label="Pitch Black theme"
         >
           <BrandIcon name="eclipse" size={15} />
-          <span>AMOLED</span>
+          <span>Pitch Black</span>
         </button>
       </div>
 
@@ -237,26 +237,44 @@ const isHeroOverlay = currentPage === "home" || currentPage === "download";
     return "obsidian";
   };
 
-  const syncThemeImages = async (active: ObservatoryTheme) => {
+  const getThemeImgSrc = (img: HTMLImageElement, active: ObservatoryTheme) =>
+    active === "solar"
+      ? img.dataset.srcLight
+      : active === "amoled-nebula"
+        ? img.dataset.srcAmoled
+        : img.dataset.srcDark;
+
+  const preloadVisibleThemeImages = async (active: ObservatoryTheme) => {
     const imgs = Array.from(document.querySelectorAll<HTMLImageElement>("img[data-theme-img]"));
-    const decodes: Promise<unknown>[] = [];
+    const preloads: Promise<unknown>[] = [];
     imgs.forEach((img) => {
-      const nextSrc =
-        active === "solar"
-          ? img.dataset.srcLight
-          : active === "amoled-nebula"
-            ? img.dataset.srcAmoled
-            : img.dataset.srcDark;
+      if (img.offsetParent === null || img.closest("[hidden]")) return;
+      const rect = img.getBoundingClientRect();
+      if (rect.bottom < -200 || rect.top > window.innerHeight + 200) return;
+      const nextSrc = getThemeImgSrc(img, active);
       if (nextSrc && img.getAttribute("src") !== nextSrc) {
-        img.setAttribute("src", nextSrc);
-        if (typeof img.decode === "function" && !img.closest("[hidden]")) {
-          decodes.push(img.decode().catch(() => undefined));
+        const loader = new Image();
+        loader.src = nextSrc;
+        if (typeof loader.decode === "function") {
+          preloads.push(loader.decode().catch(() => undefined));
         }
       }
     });
-    if (decodes.length > 0) {
-      await Promise.all(decodes);
+    if (preloads.length > 0) {
+      await Promise.race([
+        Promise.all(preloads),
+        new Promise((resolve) => window.setTimeout(resolve, 180)),
+      ]);
     }
+  };
+
+  const syncThemeImages = (active: ObservatoryTheme) => {
+    document.querySelectorAll<HTMLImageElement>("img[data-theme-img]").forEach((img) => {
+      const nextSrc = getThemeImgSrc(img, active);
+      if (nextSrc && img.getAttribute("src") !== nextSrc) {
+        img.setAttribute("src", nextSrc);
+      }
+    });
   };
 
   const syncThemeButtons = (active: ObservatoryTheme) => {
@@ -267,13 +285,20 @@ const isHeroOverlay = currentPage === "home" || currentPage === "download";
     });
   };
 
+  let themeApplySeq = 0;
+
   const applyTheme = async (next: ObservatoryTheme, useTransition = false) => {
-    await syncThemeImages(next);
+    const seq = ++themeApplySeq;
+    if (useTransition) {
+      await preloadVisibleThemeImages(next);
+      if (seq !== themeApplySeq) return;
+    }
 
     const mutateDom = () => {
       const root = document.documentElement;
       root.dataset.theme = next;
       root.classList.toggle("dark", next !== "solar");
+      syncThemeImages(next);
       try {
         localStorage.setItem("quizradar-theme", next);
         localStorage.setItem("quizradar_theme", next);
@@ -304,7 +329,7 @@ const isHeroOverlay = currentPage === "home" || currentPage === "download";
   // Initial sync for buttons and theme-aware images
   const initTheme = currentTheme();
   syncThemeButtons(initTheme);
-  void syncThemeImages(initTheme);
+  syncThemeImages(initTheme);
 
   // Delegate clicks for all `[data-set-theme]` buttons (Navbar, Mobile Drawer, and `#views` stage bar)
   document.addEventListener("click", (event) => {

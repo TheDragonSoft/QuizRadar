@@ -278,11 +278,11 @@ export function SettingsAccountSection() {
               },
               {
                 id: "amoled-nebula",
-                name: "AMOLED Cosmic Stardust",
+                name: "Pitch Black",
                 bg: "#000000",
                 accent: "#F59E0B",
                 desc: "Pure black canvas with scattered stellar dust and faint ethereal amber/violet nebula clouds",
-                tag: "AMOLED v3",
+                tag: "Pure Black",
               },
             ].map((t) => {
               const isSelected = theme === t.id || (t.id === "obsidian" && theme === "dark");

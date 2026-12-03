@@ -543,7 +543,7 @@ export const ANDROID_SPOTLIGHT_VIEWS: AndroidSpotlightView[] = [
     caption:
       "Launch 25-minute deep focus blocks, 5-minute short breaks, or 15-minute long breaks right inside QuizRadar alongside offline Leitner flashcards and practice drills.",
     highlights: [
-      "Distraction-free circular countdown built for AMOLED & dark rooms",
+      "Distraction-free circular countdown built for Pitch Black & dark rooms",
       "Pairs with Review tab for offline flashcards and exam practice questions",
     ],
     darkSrc: "/screenshots/android-spot-focus-dark.webp",
@@ -677,7 +677,7 @@ export const MOBILE_SUITE_FEATURES: SuiteFeatureItem[] = [
     id: "glance",
     icon: "zap",
     title: "4×2 & 2×1 Home-Screen Glance Widgets",
-    body: "See today’s lectures, rooms, and your closest exam countdown right on your Android home screen — themed to match Obsidian, Solar, or AMOLED.",
+    body: "See today’s lectures, rooms, and your closest exam countdown right on your Android home screen — themed to match Obsidian, Solar, or Pitch Black.",
   },
   {
     id: "chronometer",

@@ -36,7 +36,7 @@ _Current product contract across Desktop (Tauri 2), Android (Jetpack Compose M3)
   - **Calendar:** 7-day desktop / 3-day mobile grid + agenda toggle, overlap lanes, Week A/B parity, custom events, printable PDF schedule, `.ics` export, Google Calendar push.
   - **Focus:** Pomodoro timer, Leitner 5-box flashcards, mistake bank, attendance tracker, practice quizzes (AI or labeled on-device fallback).
   - **Settings:** Account connect/disconnect, courses & aliases, sources/feeds, AI key & trial toggle, backup/restore/reset, peer sync (QR / ephemeral LAN / Drive AppData), desktop updater.
-- **Platform Capabilities:** Android Glance widgets (`TodayScheduleWidget` 4×2 & 2×1), T-24h / T-3h / morning digest notifications, Android share-sheet ingest (`ACTION_SEND`), day-rollover watchdog, keyboard shortcuts (`1–4`, `/`, `Ctrl/⌘K`, `Esc`), Light/Dark/AMOLED themes (`solar`, `obsidian`, `amoled-nebula`).
+- **Platform Capabilities:** Android Glance widgets (`TodayScheduleWidget` 4×2 & 2×1), T-24h / T-3h / morning digest notifications, Android share-sheet ingest (`ACTION_SEND`), day-rollover watchdog, keyboard shortcuts (`1–4`, `/`, `Ctrl/⌘K`, `Esc`), Light/Dark/Pitch Black themes (`solar`, `obsidian`, `amoled-nebula`).
 
 ## 4. AI Model, Consent & Privacy (Brand-Critical)
 

@@ -4,7 +4,7 @@
  * Mirrors the 3-theme Student Observatory palette (`apps/web/src/tokens.css`):
  *   1. Obsidian Cosmic (`obsidian`, default dark)
  *   2. Solar Dawn (`solar`, daylight paper)
- *   3. AMOLED Cosmic Stardust (`amoled-nebula`, pure OLED black + gutter starfield)
+ *   3. Pitch Black (`amoled-nebula`, pure black + gutter starfield)
  *
  * Typography (100% self-hosted via @fontsource-variable, zero external CDNs):
  *   - Display serif: Newsreader Variable (editorial authority for h1/h2)
@@ -127,7 +127,7 @@ html[data-theme="obsidian"] {
   color-scheme: dark;
 }
 
-/* 2. AMOLED Cosmic Stardust (Pure OLED Black) */
+/* 2. Pitch Black (Pure Black) */
 html[data-theme="amoled-nebula"] {
   --page: #000000;
   --page-subtle: #090d16;
@@ -147,7 +147,7 @@ html[data-theme="amoled-nebula"] {
   color-scheme: dark;
 }
 
-/* Subtle gutter starfield in AMOLED mode behind opaque content */
+/* Subtle gutter starfield in Pitch Black mode behind opaque content */
 html[data-theme="amoled-nebula"] body {
   position: relative;
   isolation: isolate;
@@ -509,7 +509,7 @@ h4 {
   }
 }
 
-/* 3-Theme real product screenshots (Obsidian / Solar / AMOLED) */
+/* 3-Theme real product screenshots (Obsidian / Solar / Pitch Black) */
 .theme-shot-dark,
 .theme-shot-amoled {
   display: none;

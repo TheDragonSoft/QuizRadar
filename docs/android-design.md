@@ -1,6 +1,6 @@
 # Android Design System — "Quiet Instrument"
 
-Operate-mode polish for the native Android app (`apps/mobile-android`). The brand palette is locked (`QuizRadarTheme.kt`: theme-role colors, `StatusColors`, `CustomEventPink`, NextUp starfield hero, Light/Dark/AMOLED modes). Every rule below is a build requirement.
+Operate-mode polish for the native Android app (`apps/mobile-android`). The brand palette is locked (`QuizRadarTheme.kt`: theme-role colors, `StatusColors`, `CustomEventPink`, NextUp starfield hero, Light/Dark/Pitch Black modes). Every rule below is a build requirement.
 
 ## 1. Radius & Elevation
 
@@ -48,6 +48,6 @@ Two compact rows only:
 
 ## 6. Acceptance Checklist (Every Pass)
 
-- Verify Light, Dark, and AMOLED renders; zero raw `Color(0xFF…)` escaping theme tokens.
+- Verify Light, Dark, and Pitch Black renders; zero raw `Color(0xFF…)` escaping theme tokens.
 - Empty, loading, error, and disabled states render honest content (`"—"` for missing rooms).
 - TalkBack state descriptions on every control; no color-only state; no clipped text at largest font scale.

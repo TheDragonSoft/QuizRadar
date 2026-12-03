@@ -84,17 +84,15 @@ test("settings page opens full-screen with every section present", async ({ page
   const darkThemeBlock = darkThemeLabel.locator("xpath=../..");
   const darkThemeOptions = darkThemeBlock.getByRole("button");
 
-  // EXACTLY TWO dark themes ship: Obsidian Cosmic and AMOLED Cosmic Stardust.
+  // EXACTLY TWO dark themes ship: Obsidian Cosmic and Pitch Black.
   await expect(darkThemeOptions).toHaveCount(2);
   await expect(
     darkThemeBlock.getByRole("button", { name: /^Obsidian Cosmic(?:\s|$)/ }),
   ).toHaveCount(1);
-  await expect(
-    darkThemeBlock.getByRole("button", { name: /^AMOLED Cosmic Stardust(?:\s|$)/ }),
-  ).toHaveCount(1);
+  await expect(darkThemeBlock.getByRole("button", { name: /^Pitch Black(?:\s|$)/ })).toHaveCount(1);
   // The card titles themselves — exact, so "Obsidian Cosmic Dust" would fail.
   await expect(darkThemeBlock.getByText("Obsidian Cosmic", { exact: true })).toHaveCount(1);
-  await expect(darkThemeBlock.getByText("AMOLED Cosmic Stardust", { exact: true })).toHaveCount(1);
+  await expect(darkThemeBlock.getByText("Pitch Black", { exact: true })).toHaveCount(1);
 
   // The retired AMOLED variants are NOT offered as options: v1
   // "Pure Starlight" and v2 "Constellation Sparkles" are gone from the DOM

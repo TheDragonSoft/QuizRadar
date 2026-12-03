@@ -1,27 +1,31 @@
 ---
-bump: patch
-surfaces: [web]
+bump: minor
+surfaces: [web, android, docs]
 agent: antigravity
 branch: feat/landing-academic-editorial
-date: 2026-11-22
+date: 2026-12-03
 ---
 
 ### Summary
 
-Redesign the QuizRadar marketing website and /download/ hub (apps/landing) in the Academic Editorial Observatory aesthetic scoped to v5.20.0: add interactive Hero Timetable Resolver, single-image 3-theme (Obsidian, Solar, AMOLED) switcher with inline #views theme bar, visual zero-server campus data-flow diagram, deterministic ISO/IEC 18004 SVG QR code for Android APK downloads, iOS/iPadOS detection routing to Web Companion, tightly framed 2x Retina desktop & native Android screenshots, regenerated 1200x630 og-image.png, and WCAG AA / 390px mobile craft-floor polish. Added @fontsource-variable/newsreader and @fontsource-variable/jetbrains-mono to apps/landing/package.json solely as build-time self-hosted WOFF2 font assets (zero external CDN or runtime JS dependencies).
+Redesign QuizRadar marketing website and /download/ hub (apps/landing) in the Academic Editorial Observatory aesthetic with device-aware phone-native view (18 tightly cropped Android spotlights + flipped Desktop Companion section), upgrade desktop Android showcase with a brushed-titanium flagship hardware phone frame and atomic 3-theme switching, and rename the user-facing AMOLED theme label to Pitch Black across web, Android, landing, and evergreen docs while preserving existing visual tokens and storage IDs.
 
 ### Verification
 
 - node tooling/generate-version.mjs --check
+- pnpm --dir apps/web build:wasm
+- pnpm --dir apps/web typecheck
+- pnpm --dir apps/web test (54/54 files, 483/483)
 - pnpm --dir apps/landing typecheck
 - pnpm --dir apps/landing test (10/10)
 - pnpm --dir apps/landing build (root & ASTRO_BASE=/QuizRadar)
+- cd apps/mobile-android && ANDROID_HOME=/home/dev/Android/Sdk ./gradlew ktlintCheck
 - pnpm lint
 - pnpm format:check
 - pnpm test:tooling (45/45)
-- Playwright visual + jsQR audit across Obsidian/Solar/AMOLED/390px
+- Playwright 2x Retina audit across Obsidian, Solar, Pitch Black & 390px mobile
 
 ### Handoff / Follow-ups
 
-- Open a PR from feat/landing-academic-editorial to main to deploy via .github/workflows/pages.yml
-- once v5.21.0 (Stage 1: Multi-Syllabus PDF Importer, 1-Tap Course Packs, Zero-Key Trial AI Relay) is tagged and released, follow up with a v5.21 marketing showcase pass.
+- Android Gradle unit/compile checks (testDebugUnitTest) require SDK Platform 35 licenses absent on local devbox and will run via GitHub Actions ci.yml
+- Kotlin edits are limited to two UI text literals and passed ktlintCheck.

@@ -25,16 +25,16 @@ describe("OnboardingWizardModal Appearance Theme Picker", () => {
 
     const solarBtn = screen.getByRole("button", { name: /Solar Dawn \(Light\)/i });
     const obsidianBtn = screen.getByRole("button", { name: /Obsidian Cosmic \(Dark\)/i });
-    const amoledBtn = screen.getByRole("button", { name: /AMOLED Cosmic Stardust/i });
+    const pitchBlackBtn = screen.getByRole("button", { name: /Pitch Black/i });
 
     expect(solarBtn).toHaveAttribute("aria-pressed", "true");
     expect(obsidianBtn).toHaveAttribute("aria-pressed", "false");
-    expect(amoledBtn).toHaveAttribute("aria-pressed", "false");
+    expect(pitchBlackBtn).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(obsidianBtn);
     expect(useAppStore.getState().theme).toBe("obsidian");
 
-    fireEvent.click(amoledBtn);
+    fireEvent.click(pitchBlackBtn);
     expect(useAppStore.getState().theme).toBe("amoled-nebula");
 
     fireEvent.click(solarBtn);

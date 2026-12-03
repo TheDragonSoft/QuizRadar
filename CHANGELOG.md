@@ -2,6 +2,23 @@
 
 All notable changes to QuizRadar will be documented in this file.
 
+## [5.22.0] — 2026-12-03
+
+### 🤝 Agent & Contributor Summaries
+
+- **[web]** Stage 2 PR 4: Day-1 onboarding progressive disclosure (collapsing advanced Moodle portal/iCal URLs under a disclosure section) and post-enrollment 1-tap Course Pack viral share prompt in Onboarding Step 3.
+
+- **[core, desktop, web, android]** Stage 2 PR 3: WhatsApp/Telegram/Discord screenshot, PDF, and forwarded-text announcement ingest across Rust core, Desktop Tauri, Web/PWA (QuickCaptureModal + Ctrl+V paste), and Android Share Sheet (ACTION_SEND text/plain, image/*, application/pdf).
+
+### 🚀 New Features
+
+- `2fa228f` feat(stage2): WhatsApp/Telegram/Discord screenshot & forwarded-text ingest (#59)
+- `891db42` feat(stage2): onboarding progressive disclosure & 1-tap classmate share prompt (#58)
+
+### 🔧 Maintenance, Docs & Tests
+
+- `acbda85` Merge remote-tracking branch 'github/main' into chore/sync-forgejo-main-20261203
+
 ## [5.21.0] — 2026-11-24
 
 ### 🤝 Agent & Contributor Summaries

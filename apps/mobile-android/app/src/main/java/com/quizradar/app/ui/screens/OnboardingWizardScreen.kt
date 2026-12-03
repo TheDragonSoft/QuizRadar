@@ -1489,8 +1489,8 @@ private fun Step5Theme(
             ThemePreviewOption(
                 mode = "dark",
                 darkTheme = "amoled",
-                label = "AMOLED Pure Black",
-                description = "True black OLED canvas with subtle stars",
+                label = "Pitch Black",
+                description = "True black canvas with subtle stars",
                 swatchBg = Color(0xFF000000),
                 swatchAccent = Color(0xFF38BDF8),
             ),

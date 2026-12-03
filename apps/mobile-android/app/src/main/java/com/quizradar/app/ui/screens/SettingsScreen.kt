@@ -1536,7 +1536,7 @@ fun SettingsScreen(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         colors = FilterChipDefaults.quietChipColors(),
                         label = {
-                            Text("AMOLED Pure Black & Starlight", style = MaterialTheme.typography.labelMedium)
+                            Text("Pitch Black", style = MaterialTheme.typography.labelMedium)
                         },
                         // Selection is never colour-only.
                         leadingIcon = { if (preferredDarkTheme == "amoled") ChipLeadingCheck() },

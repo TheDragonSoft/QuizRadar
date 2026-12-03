@@ -63,7 +63,7 @@ QuizRadar solves this entirely on your device:
 
 ## 3. Visual Showcase
 
-### Desktop & Mobile Dashboard (`Obsidian`, `Solar`, & `AMOLED` Themes)
+### Desktop & Mobile Dashboard (`Obsidian`, `Solar`, & `Pitch Black` Themes)
 
 |              Desktop Experience (Tauri 2 + React 19)               |             Android Native (Jetpack Compose M3)              |
 | :----------------------------------------------------------------: | :----------------------------------------------------------: |
@@ -92,9 +92,9 @@ QuizRadar solves this entirely on your device:
 
 <br/>
 
-|                         Obsidian / Night Skies                         |                           Pure AMOLED Minimal                            |
-| :--------------------------------------------------------------------: | :----------------------------------------------------------------------: |
-| ![Desktop Dashboard Dark](docs/screenshots/desktop-dashboard-dark.png) | ![Android Dashboard AMOLED](docs/screenshots/android-dashboard-dark.png) |
+|                         Obsidian / Night Skies                         |                              Pitch Black Minimal                              |
+| :--------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
+| ![Desktop Dashboard Dark](docs/screenshots/desktop-dashboard-dark.png) | ![Android Dashboard Pitch Black](docs/screenshots/android-dashboard-dark.png) |
 
 |                            Solar Golden Hour Theme                            |                            Aurora Borealis Gradient                             |
 | :---------------------------------------------------------------------------: | :-----------------------------------------------------------------------------: |

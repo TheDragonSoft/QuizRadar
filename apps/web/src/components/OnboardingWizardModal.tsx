@@ -403,8 +403,8 @@ export function OnboardingWizardModal({
                   },
                   {
                     id: "amoled-nebula" as const,
-                    name: "AMOLED Cosmic Stardust",
-                    subtitle: "Pure black OLED night mode",
+                    name: "Pitch Black",
+                    subtitle: "Pure black night study",
                     isSelected: theme === "amoled-nebula",
                     swatchBg: "#000000",
                     swatchAccent: "#F59E0B",

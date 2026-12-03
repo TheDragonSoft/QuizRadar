@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  extractAnnouncementFromDocumentBrowser,
   extractSyllabiBrowser,
   extractTimetableBrowser,
   getBrowserAiSessionCalls,
@@ -566,6 +567,123 @@ describe("browser multi-syllabus extraction (PDF & multi-doc merge)", () => {
     } finally {
       setMemoryGeminiKey(null);
       resetBrowserTrialQuota();
+      teardownIdb();
+    }
+  });
+
+  it("extracts shared announcement screenshots/PDFs and enforces consent gate in pwaRpcHandler", async () => {
+    const schedule = {
+      semester: "Fall 2026",
+      courses: [{ id: "ECE210", name: "Digital Systems", color: "#1a73e8", aliases: ["ECE 210"] }],
+      slots: [
+        {
+          id: "slot-1",
+          dayIndex: 2,
+          courseId: "ECE210",
+          courseName: "Digital Systems",
+          day: "Tuesday",
+          type: "Tutorial",
+          startTime: "14:00",
+          endTime: "15:30",
+          displayTime: "14:00–15:30",
+          room: "Eng 305",
+        },
+      ],
+    };
+
+    // Validation errors
+    await expect(
+      extractAnnouncementFromDocumentBrowser(
+        { name: "empty.png", dataUrl: "   " },
+        schedule,
+        "2026-11-05",
+        "AIza-test-key",
+      ),
+    ).rejects.toThrow(/Select or paste/i);
+
+    // Valid PDF extraction with array payload and weightage
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify([
+                        {
+                          course_id: "ECE210",
+                          title: "Quiz 2",
+                          assessment_type: "Class Quiz",
+                          date_iso: "2026-11-10",
+                          start_time: "14:00",
+                          end_time: "15:30",
+                          room: "Eng 305",
+                          weightage_percent: 15,
+                          topics: ["Flip-Flops"],
+                          warnings: [],
+                          ai_inference_note: "Resolved next Tuesday tutorial",
+                          raw_text: "ECE 210 Quiz 2 next Tuesday",
+                        },
+                      ]),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    ) as unknown as typeof fetch;
+
+    const pdfResult = await extractAnnouncementFromDocumentBrowser(
+      { name: "notice.pdf", dataUrl: "data:application/pdf;base64,JVBERi0xLjQ=" },
+      schedule,
+      "2026-11-05",
+      "AIza-test-key",
+    );
+    expect(pdfResult.title).toBe("Quiz 2");
+    expect(pdfResult.sourceLabel).toBe("Shared PDF");
+    expect(pdfResult.weightagePercent).toBe(15);
+
+    // Missing title throws
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              { content: { parts: [{ text: JSON.stringify({ course_id: "ECE210" }) }] } },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    ) as unknown as typeof fetch;
+
+    await expect(
+      extractAnnouncementFromDocumentBrowser(
+        { name: "shot.png", dataUrl: "data:image/png;base64,QUJD" },
+        schedule,
+        "2026-11-05",
+        "AIza-test-key",
+      ),
+    ).rejects.toThrow(/did not include a title/i);
+
+    // Consent gate in pwaRpcHandler("extract_announcement_media")
+    const teardownIdb = setupMockIndexedDb();
+    try {
+      await setConfigValue("gemini_enabled", false);
+      await expect(
+        pwaRpcHandler("extract_announcement_media", {
+          document: { name: "shot.png", dataUrl: "data:image/png;base64,QUJD" },
+        }),
+      ).rejects.toThrow(/turned off/i);
+
+      await setConfigValue("gemini_enabled", true);
+      await expect(pwaRpcHandler("extract_announcement_media", {})).rejects.toThrow(
+        /Select or paste/i,
+      );
+    } finally {
       teardownIdb();
     }
   });

@@ -78,6 +78,32 @@ class ManifestSecurityTest {
             "Manifest must declare shortcuts metadata",
             content.contains("""android:name="android.app.shortcuts""""),
         )
+
+        // 8. NFC Tap-to-Sync & Quick Share JSON ingest constraints (ADR-0005)
+        assertTrue(
+            "Manifest must declare NFC permission",
+            content.contains("""android.permission.NFC"""),
+        )
+        assertTrue(
+            "Manifest must keep NFC hardware optional (required=\"false\")",
+            Regex("""android:name="android\.hardware\.nfc"[^>]*android:required="false"""").containsMatchIn(
+                content,
+            ),
+        )
+        assertTrue(
+            "Manifest must keep NFC HCE optional (required=\"false\")",
+            Regex("""android:name="android\.hardware\.nfc\.hce"[^>]*android:required="false"""").containsMatchIn(
+                content,
+            ),
+        )
+        assertTrue(
+            "QuizRadarHceService must require BIND_NFC_SERVICE permission",
+            content.contains("""android:permission="android.permission.BIND_NFC_SERVICE""""),
+        )
+        assertTrue(
+            "Manifest must register application/json share ingest",
+            content.contains("""android:mimeType="application/json""""),
+        )
     }
 
     @Test

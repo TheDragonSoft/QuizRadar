@@ -468,4 +468,15 @@ interface QuizRadarCore {
     ): String = throw UnsupportedOperationException("coursePackToDomain is not supported by this fake")
 
     suspend fun getTrialAiQuotaJson(): String = "{}"
+
+    suspend fun startLanPairSession(hostOverride: String? = null): String =
+        throw UnsupportedOperationException("startLanPairSession is not supported by this fake")
+
+    suspend fun stopLanPairSession() {}
+
+    fun pollLanPairEvent(): String? = null
+
+    fun compressSyncPayloadBytes(payloadJson: String): ByteArray = compressSyncPayload(payloadJson)
+
+    fun decompressSyncPayloadBytes(compressed: ByteArray): String = decompressSyncPayload(compressed)
 }

@@ -101,6 +101,7 @@ import com.quizradar.app.ui.components.TimetableImportErrorDialog
 import com.quizradar.app.ui.components.TimetableImportPreviewDialog
 import com.quizradar.app.ui.components.TimetableImportWorkingDialog
 import com.quizradar.app.ui.detail.CourseEditorSheet
+import com.quizradar.app.ui.detail.LocalSyncSheet
 import com.quizradar.app.ui.detail.buildUnlinkedCourseCodeOptions
 import com.quizradar.app.ui.icons.Icons
 import com.quizradar.app.ui.readScaledImage
@@ -1608,6 +1609,8 @@ fun SettingsScreen(
                     var peerQrCompacted by remember { mutableStateOf(false) }
                     var showExpandedQrDialog by remember { mutableStateOf(false) }
                     var showQrOverflowDialog by remember { mutableStateOf(false) }
+                    var showLocalSyncHub by rememberSaveable { mutableStateOf(false) }
+                    val localSyncSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
                     val shareSyncFile = {
                         viewModel.exportSyncFile(context.cacheDir) { syncFile ->
@@ -1639,10 +1642,27 @@ fun SettingsScreen(
                             "Peer & LAN Sync: Share a secret-free sync file via Quick Share / Nearby, " +
                                 "merge a Desktop Wi-Fi sync QR (quizradar://lan), or show a compact " +
                                 "pairing QR / link (quizradar://pair). Full semesters work best via " +
-                                "Desktop Wi-Fi sync or Share Sync File.",
+                                "NFC Tap-to-Sync, Wi-Fi Sync, or Share Sync File.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = { showLocalSyncHub = true },
+                        colors = ButtonDefaults.filledPill(),
+                        contentPadding = PillButtonContentPadding,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = PillButtonMinHeight),
+                    ) {
+                        Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Open Local Sync Hub (NFC · Wi-Fi · Share)",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1894,6 +1914,38 @@ fun SettingsScreen(
                                 },
                             )
                         }
+                    }
+
+                    if (showLocalSyncHub) {
+                        LocalSyncSheet(
+                            viewModel = viewModel,
+                            sheetState = localSyncSheetState,
+                            onDismiss = { showLocalSyncHub = false },
+                            onShareSyncFile = shareSyncFile,
+                            onOpenMergeLinkDialog = {
+                                peerSyncLinkInput = ""
+                                showPeerMergeDialog = true
+                            },
+                            onCopySyncLink = {
+                                viewModel.exportPeerSyncLink { link ->
+                                    val clipboard =
+                                        context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                            as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(
+                                        android.content.ClipData.newPlainText("QuizRadar Peer Sync", link),
+                                    )
+                                    viewModel.showToast("Sync link copied (quizradar://pair)")
+                                }
+                            },
+                            onShowCompactQr = {
+                                viewModel.exportPeerSyncQrMatrix(
+                                    onOverflow = { showQrOverflowDialog = true },
+                                ) { matrix, compacted ->
+                                    peerQrMatrix = matrix
+                                    peerQrCompacted = compacted
+                                }
+                            },
+                        )
                     }
 
                     if (showQrOverflowDialog) {

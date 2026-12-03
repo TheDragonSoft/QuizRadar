@@ -34,9 +34,19 @@ interface LanPairSessionInfo {
   uri: string;
   host: string;
   port: number;
+  fingerprintB64url?: string;
+  pin?: string;
   expiresAtIso: string;
   ttlSeconds: number;
   qr: FlatQrMatrix;
+}
+
+function formatPinForDisplay(pin: string): string {
+  const clean = pin.trim();
+  if (clean.length === 6) {
+    return `${clean.slice(0, 3)} ${clean.slice(3)}`;
+  }
+  return clean;
 }
 
 function formatCountdown(secondsLeft: number): string {
@@ -222,9 +232,20 @@ export function CloudSyncModal({
 
   const applyScannedPairValue = useCallback(
     async (rawValue: string) => {
-      setPeerLinkInput(rawValue);
-      const payloadJson = await decodePairSyncLink(rawValue);
-      const report = await rpc<MergeReport>("merge_sync_payload", { payloadJson });
+      const trimmed = rawValue.trim();
+      setPeerLinkInput(trimmed);
+      let report: MergeReport | null = null;
+      if (trimmed.startsWith("quizradar://lan?")) {
+        if (!isDesktop) {
+          throw new Error(
+            "Direct Wi-Fi Sync (quizradar://lan) requires the QuizRadar Desktop or Android app.",
+          );
+        }
+        report = await rpc<MergeReport>("connect_lan_pair_uri", { uri: trimmed });
+      } else {
+        const payloadJson = await decodePairSyncLink(trimmed);
+        report = await rpc<MergeReport>("merge_sync_payload", { payloadJson });
+      }
       await refreshState();
       setPeerLinkInput("");
       addToast({
@@ -240,7 +261,7 @@ export function CloudSyncModal({
           : copy.cloudSync.mergedUnknown,
       });
     },
-    [addToast, refreshState],
+    [addToast, isDesktop, refreshState],
   );
 
   const handleToggleLanSync = async () => {
@@ -400,8 +421,19 @@ export function CloudSyncModal({
   const handleMergePeerSyncLink = async () => {
     setMergingSync(true);
     try {
-      const payloadJson = await decodePairSyncLink(peerLinkInput);
-      const report = await rpc<MergeReport>("merge_sync_payload", { payloadJson });
+      const trimmed = peerLinkInput.trim();
+      let report: MergeReport | null = null;
+      if (trimmed.startsWith("quizradar://lan?")) {
+        if (!isDesktop) {
+          throw new Error(
+            "Direct Wi-Fi Sync (quizradar://lan) requires the QuizRadar Desktop or Android app.",
+          );
+        }
+        report = await rpc<MergeReport>("connect_lan_pair_uri", { uri: trimmed });
+      } else {
+        const payloadJson = await decodePairSyncLink(trimmed);
+        report = await rpc<MergeReport>("merge_sync_payload", { payloadJson });
+      }
       await refreshState();
       setPeerLinkInput("");
       addToast({
@@ -736,6 +768,17 @@ export function CloudSyncModal({
                     </span>{" "}
                     (QR v{lanSession.matrix.version}-L).
                   </p>
+                  {lanSession.info.pin && (
+                    <div
+                      data-testid="lan-pair-pin"
+                      className="rounded-lg border border-[var(--border)] bg-[var(--page)] px-3 py-1.5 text-xs font-medium text-[var(--text)]"
+                    >
+                      Nearby PIN:{" "}
+                      <span className="font-mono font-bold tracking-wider">
+                        {formatPinForDisplay(lanSession.info.pin)}
+                      </span>
+                    </div>
+                  )}
                   <p className="text-[10px] text-[var(--text-muted)]">
                     Protected by a one-time pinned TLS certificate and single-use bearer token. If
                     campus Wi-Fi isolates devices, use Offline QR / Sync Link below.
@@ -919,7 +962,11 @@ export function CloudSyncModal({
               type="text"
               value={peerLinkInput}
               onChange={(e) => setPeerLinkInput(e.target.value)}
-              placeholder="Paste quizradar://pair?d=... link from phone"
+              placeholder={
+                isDesktop
+                  ? "Paste quizradar://lan?... or quizradar://pair?d=... link"
+                  : "Paste quizradar://pair?d=... link from phone"
+              }
               aria-label="Paste peer sync link"
               className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-fill)]"
             />

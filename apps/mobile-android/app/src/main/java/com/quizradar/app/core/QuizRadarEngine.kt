@@ -715,6 +715,20 @@ class QuizRadarEngine(
         return onCore { store.getTrialAiQuotaJson() }
     }
 
+    override suspend fun startLanPairSession(hostOverride: String?): String {
+        return onCore { store.startLanPairSession(hostOverride) }
+    }
+
+    override suspend fun stopLanPairSession() {
+        onCore { store.stopLanPairSession() }
+    }
+
+    override fun pollLanPairEvent(): String? = store.pollLanPairEvent()
+
+    override fun compressSyncPayloadBytes(payloadJson: String): ByteArray = compressSyncPayload(payloadJson)
+
+    override fun decompressSyncPayloadBytes(compressed: ByteArray): String = decompressSyncPayload(compressed)
+
     private fun todayIso(): String = LocalDate.now().toString()
 
     private fun localStamp(): String =

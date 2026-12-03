@@ -5,5 +5,7 @@
 //! Zero platform dependencies, zero secrets/tokens.
 
 pub mod course_pack;
+#[cfg(all(feature = "lan-server", not(target_arch = "wasm32")))]
+pub mod lan_server;
 pub mod pair;
 pub mod qr;

@@ -4,9 +4,18 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Requested at runtime only when the tester explicitly starts a voice note. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Optional NFC + HCE for offline tap-to-sync; never excludes non-NFC devices. -->
+    <uses-feature
+        android:name="android.hardware.nfc"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.nfc.hce"
+        android:required="false" />
 
     <queries>
         <!-- Optional dictation in Beta Feedback via the device's configured speech-to-text service. -->
@@ -56,13 +65,14 @@
                     android:pathPrefix="/oauth" />
             </intent-filter>
 
-            <!-- Share-sheet ingest for announcement text, screenshots, and PDFs -->
+            <!-- Share-sheet ingest for announcement text, screenshots, PDFs, and JSON sync files -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/json" />
             </intent-filter>
 
             <!-- App Shortcuts & Serverless Peer Sync Deep Links -->
@@ -112,6 +122,20 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_schedule_widget_info" />
         </receiver>
+
+        <!-- Off by default; QuizRadarHceService returns 6985 unless the Local Sync sheet
+             is actively hosting an offline NFC tap-to-sync session. -->
+        <service
+            android:name=".core.QuizRadarHceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/nfc_aid_list" />
+        </service>
 
         <!-- Read-only, temporary beta-feedback ZIP sharing. The authority exposes
              only cache/beta-feedback/packages via feedback_paths.xml, never drafts or app data. -->

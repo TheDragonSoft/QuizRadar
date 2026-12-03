@@ -935,6 +935,16 @@ internal open class UniffiVTableCallbackInterfaceFfiTokenProvider(
 
 
 
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1022,6 +1032,8 @@ internal interface UniffiLib : Library {
     ): Long
     fun uniffi_quizradar_core_fn_method_nativestore_parse_shared_announcement_json(`ptr`: Pointer,`subject`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,
     ): Long
+    fun uniffi_quizradar_core_fn_method_nativestore_poll_lan_pair_event(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_quizradar_core_fn_method_nativestore_pull_native_drive_backup(`ptr`: Pointer,`todayIso`: RustBuffer.ByValue,`nowIso`: RustBuffer.ByValue,`tokens`: Long,
     ): Long
     fun uniffi_quizradar_core_fn_method_nativestore_push_native_drive_backup(`ptr`: Pointer,`deviceId`: RustBuffer.ByValue,`nowIso`: RustBuffer.ByValue,`localStamp`: RustBuffer.ByValue,`tokens`: Long,
@@ -1054,6 +1066,10 @@ internal interface UniffiLib : Library {
     ): Long
     fun uniffi_quizradar_core_fn_method_nativestore_set_course_absence_limit(`ptr`: Pointer,`courseId`: RustBuffer.ByValue,`maxAbsences`: RustBuffer.ByValue,`updatedAt`: RustBuffer.ByValue,`refDateIso`: RustBuffer.ByValue,
     ): Long
+    fun uniffi_quizradar_core_fn_method_nativestore_start_lan_pair_session(`ptr`: Pointer,`hostOverride`: RustBuffer.ByValue,
+    ): Long
+    fun uniffi_quizradar_core_fn_method_nativestore_stop_lan_pair_session(`ptr`: Pointer,
+    ): Long
     fun uniffi_quizradar_core_fn_method_nativestore_toggle_topic(`ptr`: Pointer,`topicKey`: RustBuffer.ByValue,`done`: Byte,`updatedAt`: RustBuffer.ByValue,`refDateIso`: RustBuffer.ByValue,
     ): Long
     fun uniffi_quizradar_core_fn_method_nativestore_update_grade(`ptr`: Pointer,`assessmentId`: RustBuffer.ByValue,`achieved`: RustBuffer.ByValue,`max`: RustBuffer.ByValue,`weightage`: RustBuffer.ByValue,`clearAchieved`: Byte,`clearMax`: Byte,`clearWeightage`: Byte,`updatedAt`: RustBuffer.ByValue,`refDateIso`: RustBuffer.ByValue,
@@ -1082,6 +1098,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_quizradar_core_fn_func_compact_pair_sync_payload(`payloadJson`: RustBuffer.ByValue,`maxLinkBytes`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_quizradar_core_fn_func_compress_sync_payload(`payloadJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_quizradar_core_fn_func_core_version(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_quizradar_core_fn_func_course_pack_to_domain_json(`packJson`: RustBuffer.ByValue,`refDateIso`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1089,6 +1107,8 @@ internal interface UniffiLib : Library {
     fun uniffi_quizradar_core_fn_func_decode_course_pack_link(`rawInput`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_quizradar_core_fn_func_decode_pair_sync_link(`rawInput`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_quizradar_core_fn_func_decompress_sync_payload(`compressed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_quizradar_core_fn_func_derive_dashboard_summary(`assessmentsJson`: RustBuffer.ByValue,`topicsJson`: RustBuffer.ByValue,`eventsJson`: RustBuffer.ByValue,`refDateIso`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1260,6 +1280,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_quizradar_core_checksum_func_compact_pair_sync_payload(
     ): Short
+    fun uniffi_quizradar_core_checksum_func_compress_sync_payload(
+    ): Short
     fun uniffi_quizradar_core_checksum_func_core_version(
     ): Short
     fun uniffi_quizradar_core_checksum_func_course_pack_to_domain_json(
@@ -1267,6 +1289,8 @@ internal interface UniffiLib : Library {
     fun uniffi_quizradar_core_checksum_func_decode_course_pack_link(
     ): Short
     fun uniffi_quizradar_core_checksum_func_decode_pair_sync_link(
+    ): Short
+    fun uniffi_quizradar_core_checksum_func_decompress_sync_payload(
     ): Short
     fun uniffi_quizradar_core_checksum_func_derive_dashboard_summary(
     ): Short
@@ -1376,6 +1400,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_quizradar_core_checksum_method_nativestore_parse_shared_announcement_json(
     ): Short
+    fun uniffi_quizradar_core_checksum_method_nativestore_poll_lan_pair_event(
+    ): Short
     fun uniffi_quizradar_core_checksum_method_nativestore_pull_native_drive_backup(
     ): Short
     fun uniffi_quizradar_core_checksum_method_nativestore_push_native_drive_backup(
@@ -1407,6 +1433,10 @@ internal interface UniffiLib : Library {
     fun uniffi_quizradar_core_checksum_method_nativestore_set_config_string(
     ): Short
     fun uniffi_quizradar_core_checksum_method_nativestore_set_course_absence_limit(
+    ): Short
+    fun uniffi_quizradar_core_checksum_method_nativestore_start_lan_pair_session(
+    ): Short
+    fun uniffi_quizradar_core_checksum_method_nativestore_stop_lan_pair_session(
     ): Short
     fun uniffi_quizradar_core_checksum_method_nativestore_toggle_topic(
     ): Short
@@ -1459,6 +1489,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_quizradar_core_checksum_func_compact_pair_sync_payload() != 43441.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_quizradar_core_checksum_func_compress_sync_payload() != 42207.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_quizradar_core_checksum_func_core_version() != 41050.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1469,6 +1502,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_quizradar_core_checksum_func_decode_pair_sync_link() != 14562.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_quizradar_core_checksum_func_decompress_sync_payload() != 36989.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_quizradar_core_checksum_func_derive_dashboard_summary() != 48307.toShort()) {
@@ -1633,6 +1669,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_quizradar_core_checksum_method_nativestore_parse_shared_announcement_json() != 1458.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_quizradar_core_checksum_method_nativestore_poll_lan_pair_event() != 61710.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_quizradar_core_checksum_method_nativestore_pull_native_drive_backup() != 57802.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1679,6 +1718,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_quizradar_core_checksum_method_nativestore_set_course_absence_limit() != 22600.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_quizradar_core_checksum_method_nativestore_start_lan_pair_session() != 29328.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_quizradar_core_checksum_method_nativestore_stop_lan_pair_session() != 37652.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_quizradar_core_checksum_method_nativestore_toggle_topic() != 63292.toShort()) {
@@ -1961,6 +2006,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         val byteBuf = toUtf8(value)
         buf.putInt(byteBuf.limit())
         buf.put(byteBuf)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
     }
 }
 
@@ -2298,6 +2362,11 @@ public interface NativeStoreInterface {
     suspend fun `parseSharedAnnouncementJson`(`subject`: kotlin.String, `text`: kotlin.String): kotlin.String
     
     /**
+     * Pops and returns the latest completed or expired `LanPairEvent` JSON, if any.
+     */
+    fun `pollLanPairEvent`(): kotlin.String?
+    
+    /**
      * Pulls the Drive-appDataFolder backup and merges it additively
      * (topics true-only, grades upsert-fill, remote wins only when strictly
      * newer, schedule replace-if-newer). Returns JSON:
@@ -2429,6 +2498,17 @@ public interface NativeStoreInterface {
     suspend fun `setConfigString`(`key`: kotlin.String, `value`: kotlin.String?)
     
     suspend fun `setCourseAbsenceLimit`(`courseId`: kotlin.String, `maxAbsences`: kotlin.UInt?, `updatedAt`: kotlin.String, `refDateIso`: kotlin.String): kotlin.String
+    
+    /**
+     * Starts an ephemeral pinned-TLS LAN HTTPS host session on Android, returning
+     * `LanPairSessionInfo` JSON (`uri`, `host`, `port`, `fingerprintB64url`, `pin`, `qr`, ...).
+     */
+    suspend fun `startLanPairSession`(`hostOverride`: kotlin.String?): kotlin.String
+    
+    /**
+     * Stops any active ephemeral LAN HTTPS host session immediately.
+     */
+    suspend fun `stopLanPairSession`()
     
     suspend fun `toggleTopic`(`topicKey`: kotlin.String, `done`: kotlin.Boolean, `updatedAt`: kotlin.String, `refDateIso`: kotlin.String): kotlin.String
     
@@ -3276,6 +3356,21 @@ open class NativeStore: Disposable, AutoCloseable, NativeStoreInterface {
 
     
     /**
+     * Pops and returns the latest completed or expired `LanPairEvent` JSON, if any.
+     */override fun `pollLanPairEvent`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_quizradar_core_fn_method_nativestore_poll_lan_pair_event(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Pulls the Drive-appDataFolder backup and merges it additively
      * (topics true-only, grades upsert-fill, remote wins only when strictly
      * newer, schedule replace-if-newer). Returns JSON:
@@ -3709,6 +3804,56 @@ open class NativeStore: Disposable, AutoCloseable, NativeStoreInterface {
         { future -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterString.lift(it) },
+        // Error FFI converter
+        QuizRadarFfiException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Starts an ephemeral pinned-TLS LAN HTTPS host session on Android, returning
+     * `LanPairSessionInfo` JSON (`uri`, `host`, `port`, `fingerprintB64url`, `pin`, `qr`, ...).
+     */
+    @Throws(QuizRadarFfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `startLanPairSession`(`hostOverride`: kotlin.String?) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_quizradar_core_fn_method_nativestore_start_lan_pair_session(
+                thisPtr,
+                FfiConverterOptionalString.lower(`hostOverride`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        QuizRadarFfiException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Stops any active ephemeral LAN HTTPS host session immediately.
+     */
+    @Throws(QuizRadarFfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `stopLanPairSession`() {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_quizradar_core_fn_method_nativestore_stop_lan_pair_session(
+                thisPtr,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
         // Error FFI converter
         QuizRadarFfiException.ErrorHandler,
     )
@@ -4527,6 +4672,19 @@ public object FfiConverterOptionalTypeFfiTokenProvider: FfiConverterRustBuffer<F
     )
     }
     
+
+        /**
+         * Validates and compresses `BackupPayload` JSON using raw DEFLATE for local transports (e.g. NFC).
+         */
+    @Throws(QuizRadarFfiException::class) fun `compressSyncPayload`(`payloadJson`: kotlin.String): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(QuizRadarFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_quizradar_core_fn_func_compress_sync_payload(
+        FfiConverterString.lower(`payloadJson`),_status)
+}
+    )
+    }
+    
  fun `coreVersion`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4573,6 +4731,19 @@ public object FfiConverterOptionalTypeFfiTokenProvider: FfiConverterRustBuffer<F
     uniffiRustCallWithError(QuizRadarFfiException) { _status ->
     UniffiLib.INSTANCE.uniffi_quizradar_core_fn_func_decode_pair_sync_link(
         FfiConverterString.lower(`rawInput`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Decompresses and structurally validates raw DEFLATE sync bytes back into `BackupPayload` JSON.
+         */
+    @Throws(QuizRadarFfiException::class) fun `decompressSyncPayload`(`compressed`: kotlin.ByteArray): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(QuizRadarFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_quizradar_core_fn_func_decompress_sync_payload(
+        FfiConverterByteArray.lower(`compressed`),_status)
 }
     )
     }

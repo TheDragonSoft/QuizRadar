@@ -39,4 +39,8 @@
     <string name="cd_refresh">Refresh</string>
     <string name="cd_play">Play</string>
     <string name="cd_pause">Pause</string>
+
+    <!-- NFC Tap-to-Sync (Host Card Emulation) -->
+    <string name="nfc_sync_service_description">QuizRadar Offline Tap-to-Sync</string>
+    <string name="nfc_sync_aid_group_description">QuizRadar Peer Sync</string>
 </resources>

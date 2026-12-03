@@ -637,6 +637,22 @@ pub fn parse_lan_pair_uri(raw_input: String) -> Result<String, QuizRadarFfiError
     Ok(serde_json::to_string(&parsed)?)
 }
 
+/// Validates and compresses `BackupPayload` JSON using raw DEFLATE for local transports (e.g. NFC).
+#[cfg(feature = "sync")]
+#[uniffi::export]
+pub fn compress_sync_payload(payload_json: String) -> Result<Vec<u8>, QuizRadarFfiError> {
+    crate::sync::pair::compress_sync_payload_bytes(&payload_json)
+        .map_err(|msg| QuizRadarFfiError::Validation { msg })
+}
+
+/// Decompresses and structurally validates raw DEFLATE sync bytes back into `BackupPayload` JSON.
+#[cfg(feature = "sync")]
+#[uniffi::export]
+pub fn decompress_sync_payload(compressed: Vec<u8>) -> Result<String, QuizRadarFfiError> {
+    crate::sync::pair::decompress_sync_payload_bytes(&compressed)
+        .map_err(|msg| QuizRadarFfiError::Validation { msg })
+}
+
 /// Encodes one course's schedule slots and public assessments into a privacy-scrubbed
 /// 1-Tap Shareable Course Pack (`{ pack, links, qr }`).
 #[cfg(feature = "sync")]
@@ -709,6 +725,10 @@ pub struct NativeStore {
     /// Wakes the awaiting scan so a cancel aborts the fetch phase instead of
     /// waiting out the source timeouts.
     scan_cancel_notify: tokio::sync::Notify,
+    #[cfg(feature = "lan-server")]
+    lan_pair: Arc<crate::sync::lan_server::LanPairManager>,
+    #[cfg(feature = "lan-server")]
+    lan_last_event: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 /// Releases the single-flight gate even when the run errors or the future is
@@ -926,6 +946,10 @@ pub fn open_native_store(db_path: String) -> Result<Arc<NativeStore>, QuizRadarF
         sync_in_flight: AtomicBool::new(false),
         scan_cancelled: AtomicBool::new(false),
         scan_cancel_notify: tokio::sync::Notify::new(),
+        #[cfg(feature = "lan-server")]
+        lan_pair: Arc::new(crate::sync::lan_server::LanPairManager::new()),
+        #[cfg(feature = "lan-server")]
+        lan_last_event: Arc::new(std::sync::Mutex::new(None)),
     }))
 }
 
@@ -938,6 +962,10 @@ pub fn open_in_memory_native_store() -> Result<Arc<NativeStore>, QuizRadarFfiErr
         sync_in_flight: AtomicBool::new(false),
         scan_cancelled: AtomicBool::new(false),
         scan_cancel_notify: tokio::sync::Notify::new(),
+        #[cfg(feature = "lan-server")]
+        lan_pair: Arc::new(crate::sync::lan_server::LanPairManager::new()),
+        #[cfg(feature = "lan-server")]
+        lan_last_event: Arc::new(std::sync::Mutex::new(None)),
     }))
 }
 
@@ -1663,6 +1691,94 @@ impl NativeStore {
     #[uniffi::method]
     pub fn cancel_native_sync(&self) {
         self.request_scan_cancel();
+    }
+
+    /// Starts an ephemeral pinned-TLS LAN HTTPS host session on Android, returning
+    /// `LanPairSessionInfo` JSON (`uri`, `host`, `port`, `fingerprintB64url`, `pin`, `qr`, ...).
+    pub async fn start_lan_pair_session(
+        &self,
+        host_override: Option<String>,
+    ) -> Result<String, QuizRadarFfiError> {
+        #[cfg(feature = "lan-server")]
+        {
+            if let Ok(mut guard) = self.lan_last_event.lock() {
+                *guard = None;
+            }
+            let event_slot = Arc::clone(&self.lan_last_event);
+            let on_event = move |ev: crate::sync::lan_server::LanPairEvent| {
+                if let Ok(json) = serde_json::to_string(&ev) {
+                    if let Ok(mut guard) = event_slot.lock() {
+                        *guard = Some(json);
+                    }
+                }
+            };
+            let trimmed_override = host_override
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let info = if let Some(host_str) = trimmed_override {
+                let ip: std::net::Ipv4Addr =
+                    host_str
+                        .parse()
+                        .map_err(|_| QuizRadarFfiError::Validation {
+                            msg: format!("Invalid private IPv4 address '{host_str}'."),
+                        })?;
+                self.lan_pair
+                    .start_for_host_with_device(
+                        self.inner.clone(),
+                        ip,
+                        crate::sync::lan_server::LAN_PAIR_SESSION_TTL,
+                        "quizradar-android".to_string(),
+                        on_event,
+                    )
+                    .await
+                    .map_err(|msg| QuizRadarFfiError::Validation { msg })?
+            } else {
+                self.lan_pair
+                    .start_with_device(
+                        self.inner.clone(),
+                        "quizradar-android".to_string(),
+                        on_event,
+                    )
+                    .await
+                    .map_err(|msg| QuizRadarFfiError::Validation { msg })?
+            };
+            Ok(serde_json::to_string(&info)?)
+        }
+        #[cfg(not(feature = "lan-server"))]
+        {
+            let _ = host_override;
+            Err(QuizRadarFfiError::Validation {
+                msg: "LAN pairing server feature is not enabled in this core build.".to_string(),
+            })
+        }
+    }
+
+    /// Stops any active ephemeral LAN HTTPS host session immediately.
+    pub async fn stop_lan_pair_session(&self) -> Result<(), QuizRadarFfiError> {
+        #[cfg(feature = "lan-server")]
+        {
+            self.lan_pair.stop().await;
+            if let Ok(mut guard) = self.lan_last_event.lock() {
+                *guard = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// Pops and returns the latest completed or expired `LanPairEvent` JSON, if any.
+    #[uniffi::method]
+    pub fn poll_lan_pair_event(&self) -> Option<String> {
+        #[cfg(feature = "lan-server")]
+        {
+            self.lan_last_event
+                .lock()
+                .ok()
+                .and_then(|mut guard| guard.take())
+        }
+        #[cfg(not(feature = "lan-server"))]
+        {
+            None
+        }
     }
 
     /// Consent-gated practice-quiz generation (audit A07): with the store's
@@ -2502,6 +2618,10 @@ mod ffi_sync_tests {
             sync_in_flight: AtomicBool::new(false),
             scan_cancelled: AtomicBool::new(false),
             scan_cancel_notify: tokio::sync::Notify::new(),
+            #[cfg(feature = "lan-server")]
+            lan_pair: Arc::new(crate::sync::lan_server::LanPairManager::new()),
+            #[cfg(feature = "lan-server")]
+            lan_last_event: Arc::new(std::sync::Mutex::new(None)),
         }
     }
 
@@ -2526,6 +2646,10 @@ mod ffi_sync_tests {
             sync_in_flight: AtomicBool::new(false),
             scan_cancelled: AtomicBool::new(false),
             scan_cancel_notify: tokio::sync::Notify::new(),
+            #[cfg(feature = "lan-server")]
+            lan_pair: Arc::new(crate::sync::lan_server::LanPairManager::new()),
+            #[cfg(feature = "lan-server")]
+            lan_last_event: Arc::new(std::sync::Mutex::new(None)),
         }
     }
 
@@ -3882,5 +4006,49 @@ mod ffi_sync_tests {
         let raw = store.list_unlinked_course_codes().await.unwrap();
         let parsed: Vec<String> = serde_json::from_str(&raw).unwrap();
         assert_eq!(parsed, vec!["CSE354".to_string()]);
+    }
+
+    #[test]
+    fn compress_and_decompress_sync_payload_round_trip() {
+        let valid_json = r#"{"schema_version":1,"client_device_id":"test","updated_at":"2026-12-03T10:00:00Z","schedule":{"semester":null,"courses":[],"slots":[]},"assessments":[],"completed_topics":{},"grades":{},"custom_events":[],"feeds":[]}"#;
+        let compressed = compress_sync_payload(valid_json.to_string()).unwrap();
+        let restored = decompress_sync_payload(compressed).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&restored).unwrap();
+        assert_eq!(parsed["client_device_id"], "test");
+
+        assert!(compress_sync_payload("{not-a-backup}".to_string()).is_err());
+        assert!(decompress_sync_payload(vec![1, 2, 3, 4]).is_err());
+    }
+
+    #[tokio::test]
+    async fn native_store_lan_pair_session_hosts_merges_and_emits_event() {
+        let host = fresh_store();
+        let raw_info = host
+            .start_lan_pair_session(Some("127.0.0.1".to_string()))
+            .await
+            .unwrap();
+        let info: crate::sync::lan_server::LanPairSessionInfo =
+            serde_json::from_str(&raw_info).unwrap();
+        assert_eq!(info.pin.len(), 6);
+        assert!(host.poll_lan_pair_event().is_none());
+
+        let peer = Store::open_in_memory().await.unwrap();
+        let peer_payload = peer
+            .build_backup_payload(
+                "quizradar-desktop".to_string(),
+                "2026-12-03T10:05:00Z".to_string(),
+            )
+            .await
+            .unwrap();
+        let resp = crate::sync::lan_server::exchange_with_lan_uri(&info.uri, &peer_payload)
+            .await
+            .unwrap();
+        assert_eq!(resp.payload.client_device_id, "quizradar-android");
+
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let ev_raw = host.poll_lan_pair_event().expect("completed event");
+        assert!(ev_raw.contains("completed"));
+        assert!(ev_raw.contains("mergeReport"));
+        host.stop_lan_pair_session().await.unwrap();
     }
 }

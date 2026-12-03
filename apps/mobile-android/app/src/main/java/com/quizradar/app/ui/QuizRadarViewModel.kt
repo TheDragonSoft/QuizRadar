@@ -1,11 +1,17 @@
 package com.quizradar.app.ui
 
 import android.content.Context
+import android.nfc.Tag
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.quizradar.app.analytics.AnalyticsManager
+import com.quizradar.app.core.LanNsdManager
+import com.quizradar.app.core.NfcSyncReader
+import com.quizradar.app.core.NfcSyncSessionManager
+import com.quizradar.app.core.NfcSyncUiState
 import com.quizradar.app.core.OAuthClientIds
+import com.quizradar.app.core.QrCodeEncoder
 import com.quizradar.app.core.QuizRadarCore
 import com.quizradar.app.core.QuizRadarEngine
 import com.quizradar.app.model.AppSnapshotModel
@@ -61,10 +67,54 @@ sealed interface GradeSaveResult {
     data class Failed(val message: String) : GradeSaveResult
 }
 
+data class LanHostSessionModel(
+    val uri: String,
+    val host: String,
+    val port: Int,
+    val fingerprintB64Url: String,
+    val pin: String,
+    val ttlSeconds: Int,
+    val qrMatrix: QrCodeEncoder.QrMatrix,
+)
+
+sealed interface LanHostUiState {
+    data object Idle : LanHostUiState
+
+    data object Starting : LanHostUiState
+
+    data class Active(
+        val session: LanHostSessionModel,
+        val secondsLeft: Int,
+    ) : LanHostUiState
+
+    data class Completed(
+        val summary: String,
+    ) : LanHostUiState
+
+    data class Error(
+        val message: String,
+    ) : LanHostUiState
+}
+
 enum class DashboardSubTab {
     STUDY,
     ASSESSMENTS,
     OVERVIEW,
+}
+
+enum class CalendarViewMode(
+    val label: String,
+    val storageKey: String,
+) {
+    DAY("Day", "day"),
+    THREE_DAY("3-Day", "three_day"),
+    WEEK("Week", "week"),
+    ;
+
+    companion object {
+        fun fromStorageKey(raw: String?): CalendarViewMode =
+            entries.firstOrNull { it.storageKey.equals(raw?.trim(), ignoreCase = true) } ?: THREE_DAY
+    }
 }
 
 /**
@@ -266,6 +316,12 @@ class QuizRadarViewModel(
 
     private val _selectedCalendarDate = MutableStateFlow(clockDate())
     val selectedCalendarDate: StateFlow<LocalDate> = _selectedCalendarDate.asStateFlow()
+
+    private val _calendarViewMode = MutableStateFlow(CalendarViewMode.THREE_DAY)
+    val calendarViewMode: StateFlow<CalendarViewMode> = _calendarViewMode.asStateFlow()
+
+    private val _unlinkedCourseCodes = MutableStateFlow<List<String>>(emptyList())
+    val unlinkedCourseCodes: StateFlow<List<String>> = _unlinkedCourseCodes.asStateFlow()
 
     /**
      * The ViewModel's injected "today" (production: `LocalDate.now()`).
@@ -943,6 +999,8 @@ class QuizRadarViewModel(
                             core.getConfigString("preferred_dark_theme") ?: "obsidian"
                     }
                     _academicTrack.value = core.getConfigString("academic_track")
+                    _calendarViewMode.value =
+                        CalendarViewMode.fromStorageKey(core.getConfigString("calendar_view_mode"))
                     // The "Last synced" stamp the core writes ONLY after a scan
                     // in which a source really ran (`core/src/ffi.rs`).
                     _lastSyncedStamp.value = core.getConfigString("last_gmail_sync")
@@ -982,6 +1040,7 @@ class QuizRadarViewModel(
                     reloadAttendance()
                     reloadStudyAnalytics()
                     reloadPersistentReviewState()
+                    reloadUnlinkedCourseCodes()
 
                     _uiState.value = UiState.Ready(snapshot)
                     lastLoadedDate = refDate
@@ -1010,6 +1069,7 @@ class QuizRadarViewModel(
                     // change when the day changes even if no session ran.
                     reloadAttendance()
                     reloadStudyAnalytics()
+                    reloadUnlinkedCourseCodes()
                     _uiState.value = UiState.Ready(snapshot)
                     lastLoadedDate = refDate
                     _userName.value = core.getConfigString("user_name") ?: ""
@@ -1329,6 +1389,7 @@ class QuizRadarViewModel(
                 val snapshot = QuizRadarJsonParser.parseAppSnapshot(updatedJson)
                 _uiState.value = UiState.Ready(snapshot)
                 lastLoadedDate = refDate
+                reloadUnlinkedCourseCodes()
                 onStateMutated?.invoke()
                 showToast("Assigned to $newCourseId")
                 onResult(AssessmentSaveResult.Saved)
@@ -1390,6 +1451,27 @@ class QuizRadarViewModel(
     fun jumpToDate(date: LocalDate) {
         _currentWeekStart.value = getWeekStart(date)
         _selectedCalendarDate.value = date
+    }
+
+    fun setCalendarViewMode(mode: CalendarViewMode) {
+        _calendarViewMode.value = mode
+        persistConfig("calendar_view_mode", mode.storageKey)
+    }
+
+    private suspend fun reloadUnlinkedCourseCodes() {
+        val codes =
+            try {
+                val raw = callCore { core.listUnlinkedCourseCodes() }
+                val arr = JSONArray(raw)
+                (0 until arr.length())
+                    .mapNotNull { idx -> arr.optString(idx).trim().takeIf { it.isNotEmpty() } }
+                    .distinct()
+            } catch (_: UnsupportedOperationException) {
+                emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        _unlinkedCourseCodes.value = codes
     }
 
     // --- Persistent review states (GPA / flashcards / mistake bank / history) ---
@@ -2144,6 +2226,7 @@ class QuizRadarViewModel(
                 val snapshot = QuizRadarJsonParser.parseAppSnapshot(updatedJson)
                 _uiState.value = UiState.Ready(snapshot)
                 lastLoadedDate = refDate
+                reloadUnlinkedCourseCodes()
                 onStateMutated?.invoke()
                 showToast("Course ${course.id.uppercase()} saved")
                 onComplete?.invoke()
@@ -2164,6 +2247,7 @@ class QuizRadarViewModel(
                 val snapshot = QuizRadarJsonParser.parseAppSnapshot(updatedJson)
                 _uiState.value = UiState.Ready(snapshot)
                 lastLoadedDate = refDate
+                reloadUnlinkedCourseCodes()
                 onStateMutated?.invoke()
                 showToast("Course $code deleted")
                 onComplete?.invoke()
@@ -2425,6 +2509,7 @@ class QuizRadarViewModel(
                     _lastScanReport.value = report
                     _lastSyncedStamp.value = core.getConfigString("last_gmail_sync")
                     refreshState()
+                    reloadUnlinkedCourseCodes()
                     AnalyticsManager.trackScanCompleted(
                         source = "manual",
                         assessmentCount = report.totalNew + report.totalUpdated,
@@ -3241,7 +3326,33 @@ class QuizRadarViewModel(
         }
     }
 
-    fun exportPeerSyncQrMatrix(onResult: (com.quizradar.app.core.QrCodeEncoder.QrMatrix, Boolean) -> Unit) {
+    fun exportSyncFile(
+        cacheDir: java.io.File,
+        onResult: (java.io.File) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val payloadJson = callCore { core.exportSyncPayload("quizradar-android") }
+                val file =
+                    withContext(Dispatchers.IO) {
+                        val exportDir = java.io.File(cacheDir, "sync-exports")
+                        exportDir.mkdirs()
+                        exportDir.listFiles()?.forEach { old -> if (old.isFile) old.delete() }
+                        val outFile = java.io.File(exportDir, "quizradar-sync-${clockDate()}.json")
+                        outFile.writeText(payloadJson)
+                        outFile
+                    }
+                onResult(file)
+            } catch (e: Exception) {
+                showToast("Sync file export failed: ${e.message}")
+            }
+        }
+    }
+
+    fun exportPeerSyncQrMatrix(
+        onOverflow: (() -> Unit)? = null,
+        onResult: (com.quizradar.app.core.QrCodeEncoder.QrMatrix, Boolean) -> Unit,
+    ) {
         viewModelScope.launch {
             try {
                 val payloadJson = callCore { core.exportSyncPayload("quizradar-android") }
@@ -3255,7 +3366,11 @@ class QuizRadarViewModel(
                         }
                     }
                 if (result == null) {
-                    showToast("Schedule exceeds QR capacity; use Copy Sync Link instead.")
+                    if (onOverflow != null) {
+                        onOverflow()
+                    } else {
+                        showToast("Schedule exceeds QR capacity; use Copy Sync Link or Share Sync File instead.")
+                    }
                 } else {
                     onResult(result.first, result.second)
                 }
@@ -3290,7 +3405,7 @@ class QuizRadarViewModel(
     fun syncWithLanPairUri(lanUri: String) {
         viewModelScope.launch {
             try {
-                showToast("Connecting to Desktop over encrypted local Wi-Fi…")
+                showToast("Connecting over encrypted local Wi-Fi…")
                 val localPayload = callCore { core.exportSyncPayload("quizradar-android") }
                 val exchange =
                     withContext(Dispatchers.IO) {
@@ -3305,6 +3420,263 @@ class QuizRadarViewModel(
                 showToast("Wi-Fi sync failed: ${e.message}")
             }
         }
+    }
+
+    fun syncWithDiscoveredLanPeer(
+        peer: com.quizradar.app.core.DiscoveredLanPeer,
+        pin: String,
+        onFinished: (Result<String>) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            try {
+                showToast("Connecting to ${peer.displayName}…")
+                val localPayload = callCore { core.exportSyncPayload("quizradar-android") }
+                val exchange =
+                    withContext(Dispatchers.IO) {
+                        com.quizradar.app.core.LanPairClient.exchangeWithPin(
+                            host = peer.host,
+                            port = peer.port,
+                            fingerprintB64Url = peer.fingerprintB64Url,
+                            pin = pin,
+                            localPayloadJson = localPayload,
+                        )
+                    }
+                val reportJson =
+                    callCore { core.mergeSyncPayload(exchange.desktopPayloadJson, clockDate()) }
+                val report = com.quizradar.app.model.QuizRadarJsonParser.parseMergeReportSummary(reportJson)
+                refreshState()
+                showToast("Wi-Fi sync complete — $report")
+                onFinished(Result.success(report))
+            } catch (e: Exception) {
+                val msg = e.message ?: "PIN Wi-Fi sync failed"
+                showToast("Wi-Fi sync failed: $msg")
+                onFinished(Result.failure(e))
+            }
+        }
+    }
+
+    fun mergeSharedSyncFile(rawJson: String) {
+        viewModelScope.launch {
+            try {
+                val trimmed = rawJson.trim()
+                val obj =
+                    withContext(Dispatchers.Default) {
+                        val parsed = JSONObject(trimmed)
+                        require(parsed.has("assessments") && parsed.has("schedule")) {
+                            "Not a valid QuizRadar sync JSON file."
+                        }
+                        trimmed
+                    }
+                val reportJson = callCore { core.mergeSyncPayload(obj, clockDate()) }
+                val summary = QuizRadarJsonParser.parseMergeReportSummary(reportJson)
+                refreshState()
+                showToast("Sync file merged — $summary")
+            } catch (e: Exception) {
+                showToast("Could not merge shared sync file: ${e.message}")
+            }
+        }
+    }
+
+    private val _lanHostState = MutableStateFlow<LanHostUiState>(LanHostUiState.Idle)
+    val lanHostState: StateFlow<LanHostUiState> = _lanHostState.asStateFlow()
+    private var lanHostMonitorJob: Job? = null
+
+    fun startLanHostSession(hostOverride: String? = null) {
+        if (_lanHostState.value is LanHostUiState.Starting) return
+        lanHostMonitorJob?.cancel()
+        _lanHostState.value = LanHostUiState.Starting
+        lanHostMonitorJob =
+            viewModelScope.launch {
+                try {
+                    val resolvedHost =
+                        hostOverride ?: withContext(Dispatchers.IO) { LanNsdManager.detectDevicePrivateIpv4() }
+                    val rawInfo = callCore { core.startLanPairSession(resolvedHost) }
+                    val info = parseLanHostSessionJson(rawInfo)
+                    _lanHostState.value = LanHostUiState.Active(session = info, secondsLeft = info.ttlSeconds)
+                    var remaining = info.ttlSeconds
+                    while (remaining > 0 && _lanHostState.value is LanHostUiState.Active) {
+                        delay(1_000L)
+                        val evJson = callCore { core.pollLanPairEvent() }
+                        if (evJson != null) {
+                            val evObj = JSONObject(evJson)
+                            if (evObj.has("completed")) {
+                                val reportObj = evObj.getJSONObject("completed").optJSONObject("mergeReport")
+                                val summary =
+                                    if (reportObj != null) {
+                                        QuizRadarJsonParser.parseMergeReportSummary(reportObj.toString())
+                                    } else {
+                                        "Wi-Fi sync complete."
+                                    }
+                                refreshState()
+                                _lanHostState.value = LanHostUiState.Completed(summary)
+                                showToast("Wi-Fi sync complete — $summary")
+                                return@launch
+                            } else if (evObj.has("expired")) {
+                                val reason =
+                                    evObj.getJSONObject("expired").optString(
+                                        "reason",
+                                        "Local Wi-Fi sync session expired.",
+                                    )
+                                _lanHostState.value = LanHostUiState.Error(reason)
+                                return@launch
+                            }
+                        }
+                        remaining -= 1
+                        val current = _lanHostState.value
+                        if (current is LanHostUiState.Active) {
+                            _lanHostState.value = current.copy(secondsLeft = remaining)
+                        }
+                    }
+                    if (_lanHostState.value is LanHostUiState.Active) {
+                        runCatching { callCore { core.stopLanPairSession() } }
+                        _lanHostState.value =
+                            LanHostUiState.Error("Local Wi-Fi sync session timed out after 5 minutes.")
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _lanHostState.value =
+                        LanHostUiState.Error(e.message ?: "Could not start local Wi-Fi sync host.")
+                }
+            }
+    }
+
+    fun stopLanHostSession() {
+        lanHostMonitorJob?.cancel()
+        lanHostMonitorJob = null
+        _lanHostState.value = LanHostUiState.Idle
+        viewModelScope.launch {
+            try {
+                callCore { core.stopLanPairSession() }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    val nfcSyncState: StateFlow<NfcSyncUiState> = NfcSyncSessionManager.uiState
+    private val _nfcReaderActive = MutableStateFlow(false)
+    val nfcReaderActive: StateFlow<Boolean> = _nfcReaderActive.asStateFlow()
+    private val nfcTagExchangeInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun startNfcHosting() {
+        _nfcReaderActive.value = false
+        viewModelScope.launch {
+            try {
+                val payloadJson = callCore { core.exportSyncPayload("quizradar-android") }
+                val compressed =
+                    withContext(Dispatchers.Default) {
+                        core.compressSyncPayloadBytes(payloadJson)
+                    }
+                if (compressed.size > com.quizradar.app.core.NfcSyncProtocol.MAX_NFC_COMPRESSED_BYTES) {
+                    NfcSyncSessionManager.markError(
+                        "Compressed schedule (${compressed.size / 1024} KB) exceeds the 512 KB NFC limit. " +
+                            "Use Wi-Fi Sync or Share Sync File instead.",
+                    )
+                    return@launch
+                }
+                NfcSyncSessionManager.startHosting(
+                    outboundCompressed = compressed,
+                    onPeerPayloadReceived = { peerCompressed ->
+                        viewModelScope.launch {
+                            mergeCompressedPeerBytes(peerCompressed, prefix = "NFC two-way sync complete")
+                        }
+                    },
+                )
+            } catch (e: Exception) {
+                NfcSyncSessionManager.markError(e.message ?: "Failed to prepare NFC Tap-to-Sync.")
+            }
+        }
+    }
+
+    fun startNfcReceiving() {
+        NfcSyncSessionManager.startReceiving()
+        _nfcReaderActive.value = true
+    }
+
+    fun stopNfcSync() {
+        _nfcReaderActive.value = false
+        NfcSyncSessionManager.stop()
+    }
+
+    fun onNfcTagDiscovered(tag: Tag) {
+        if (!_nfcReaderActive.value) return
+        if (!nfcTagExchangeInFlight.compareAndSet(false, true)) return
+        _nfcReaderActive.value = false
+        viewModelScope.launch {
+            try {
+                val localPayload = callCore { core.exportSyncPayload("quizradar-android") }
+                val localCompressed =
+                    withContext(Dispatchers.Default) {
+                        core.compressSyncPayloadBytes(localPayload)
+                    }
+                val exchange =
+                    withContext(Dispatchers.IO) {
+                        NfcSyncReader.exchangeWithTag(
+                            tag = tag,
+                            localCompressedPayload =
+                                if (localCompressed.size <= com.quizradar.app.core.NfcSyncProtocol.MAX_NFC_COMPRESSED_BYTES) {
+                                    localCompressed
+                                } else {
+                                    null
+                                },
+                            onProgress = { progress -> NfcSyncSessionManager.updateTransferProgress(progress) },
+                        )
+                    }
+                mergeCompressedPeerBytes(exchange.peerCompressedPayload, prefix = "NFC sync complete")
+            } catch (e: Exception) {
+                NfcSyncSessionManager.markError(e.message ?: "NFC transfer failed — keep phones steady and retry.")
+            } finally {
+                nfcTagExchangeInFlight.set(false)
+            }
+        }
+    }
+
+    private suspend fun mergeCompressedPeerBytes(
+        compressed: ByteArray,
+        prefix: String,
+    ) {
+        try {
+            val payloadJson =
+                withContext(Dispatchers.Default) {
+                    core.decompressSyncPayloadBytes(compressed)
+                }
+            val reportJson = callCore { core.mergeSyncPayload(payloadJson, clockDate()) }
+            val summary = QuizRadarJsonParser.parseMergeReportSummary(reportJson)
+            refreshState()
+            NfcSyncSessionManager.markCompleted("$prefix — $summary")
+            showToast("$prefix — $summary")
+        } catch (e: Exception) {
+            NfcSyncSessionManager.markError("Failed to merge NFC sync data: ${e.message}")
+        }
+    }
+
+    private fun parseLanHostSessionJson(rawJson: String): LanHostSessionModel {
+        val obj = JSONObject(rawJson)
+        val qrObj = obj.getJSONObject("qr")
+        val qrMatrix =
+            QrCodeEncoder.fromFlatModules(
+                version = qrObj.getInt("version"),
+                size = qrObj.getInt("size"),
+                flatModules = qrObj.getString("modules"),
+            )
+        return LanHostSessionModel(
+            uri = obj.getString("uri"),
+            host = obj.getString("host"),
+            port = obj.getInt("port"),
+            fingerprintB64Url = obj.getString("fingerprintB64url"),
+            pin = obj.getString("pin"),
+            ttlSeconds = obj.optInt("ttlSeconds", 300),
+            qrMatrix = qrMatrix,
+        )
+    }
+
+    override fun onCleared() {
+        lanHostMonitorJob?.cancel()
+        NfcSyncSessionManager.stop()
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            runCatching { core.stopLanPairSession() }
+        }
+        super.onCleared()
     }
 
     fun resetAllData(onComplete: () -> Unit) {

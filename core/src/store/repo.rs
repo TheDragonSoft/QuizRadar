@@ -17,7 +17,7 @@
 //! the core owns no clock (`plan` mod docs); merge machinery in
 //! [`super::backup`] compares these stamps.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -2637,6 +2637,9 @@ pub mod ops {
     }
 
     /// `/api/schedule/courses:POST`: course upsert + its slot replacement.
+    /// When the saved course carries aliases, any existing assessments whose
+    /// `course_id` matches one of those aliases are also re-linked to the
+    /// canonical course id/name/color inside the same transaction.
     pub fn upsert_course(
         db: &Db,
         course: &Course,
@@ -2649,6 +2652,22 @@ pub mod ops {
             let repo = CourseRepo::new(&tx);
             repo.upsert(course)?;
             repo.replace_course_slots(&course.id, slots, updated_at)?;
+            if !course.aliases.is_empty() {
+                let a_repo = AssessmentRepo::new(&tx);
+                for mut assessment in a_repo.list()? {
+                    let Some(existing_code) = assessment.course_id.as_deref() else {
+                        continue;
+                    };
+                    if !existing_code.eq_ignore_ascii_case(&course.id)
+                        && course.matches_code(existing_code)
+                    {
+                        assessment.course_id = Some(course.id.clone());
+                        assessment.course_name = Some(course.name.clone());
+                        assessment.color = Some(course.color.clone());
+                        a_repo.upsert(&assessment, updated_at)?;
+                    }
+                }
+            }
             MetaRepo::new(&tx).set_schedule_updated_at(updated_at)?;
             tx.commit()?;
         }
@@ -2777,6 +2796,8 @@ pub mod ops {
                 StoreError::Validation(format!("Course '{target_code}' not found."))
             })?;
             assessment.course_id = Some(target_course.id.clone());
+            assessment.course_name = Some(target_course.name.clone());
+            assessment.color = Some(target_course.color.clone());
             a_repo.upsert(&assessment, updated_at)?;
 
             if add_alias
@@ -3421,6 +3442,36 @@ pub mod ops {
 
     pub fn load_cached_emails(db: &Db) -> Result<Vec<CachedEmail>, StoreError> {
         CachedEmailRepo::new(db.conn()).list()
+    }
+
+    /// Returns all sorted, uppercase course codes discovered in existing
+    /// assessments or cached announcement emails that do not match any enrolled
+    /// course's primary `id` or `aliases`.
+    pub fn list_unlinked_course_codes(db: &Db) -> Result<Vec<String>, StoreError> {
+        let courses = CourseRepo::new(db.conn()).list()?;
+        let assessments = AssessmentRepo::new(db.conn()).list()?;
+        let emails = CachedEmailRepo::new(db.conn()).list()?;
+
+        let mut candidates = BTreeSet::new();
+        for assessment in assessments {
+            if let Some(code) = assessment.course_id.as_deref() {
+                let normalized = code.trim().to_ascii_uppercase();
+                if !normalized.is_empty() && normalized != "UNASSIGNED" && normalized != "GENERAL" {
+                    candidates.insert(normalized);
+                }
+            }
+        }
+        for email in emails {
+            let combined = format!("{} {}", email.subject, email.body);
+            for code in crate::parse::email::find_all_course_codes(&combined) {
+                candidates.insert(code);
+            }
+        }
+
+        Ok(candidates
+            .into_iter()
+            .filter(|code| !courses.iter().any(|course| course.matches_code(code)))
+            .collect())
     }
 
     pub fn get_email_ai_extraction(
@@ -5112,5 +5163,70 @@ mod tests {
         assert_eq!(second_report.courses_added, 0);
         assert_eq!(second_report.slots_added, 0);
         assert_eq!(second_report.assessments_added, 0);
+    }
+
+    #[test]
+    fn list_unlinked_course_codes_and_upsert_course_relinks_alias_assessments() {
+        let db = Db::open_in_memory().unwrap();
+        let mut course = Course {
+            id: "CSE261".to_string(),
+            name: "Algorithms and Data Structures".to_string(),
+            color: "#1a73e8".to_string(),
+            bg: None,
+            border: None,
+            credits: None,
+            max_absences: None,
+            aliases: vec![],
+        };
+        ops::upsert_course(&db, &course, &[], "2026-11-20T00:00:00Z", ref_date()).unwrap();
+
+        let unlinked_assessment = assessment("a-1", Some("CSE354"), "Quiz 1", "2026-11-25");
+        ops::upsert_assessment(
+            &db,
+            &unlinked_assessment,
+            "2026-11-20T01:00:00Z",
+            ref_date(),
+        )
+        .unwrap();
+
+        let cached_email = CachedEmail {
+            id: "em-1".to_string(),
+            subject: "COMP 261 & EE 210 announcement".to_string(),
+            from: "prof@uni.edu".to_string(),
+            date: "2026-11-20T01:00:00Z".to_string(),
+            snippet: None,
+            body: "Notice for CSE261 and PHYS101 students.".to_string(),
+            body_truncated: false,
+            internal_date_ms: None,
+            history_id: None,
+        };
+        ops::save_cached_emails(&db, &[cached_email], "2026-11-20T02:00:00Z").unwrap();
+
+        let unlinked = ops::list_unlinked_course_codes(&db).unwrap();
+        assert_eq!(
+            unlinked,
+            vec![
+                "COMP261".to_string(),
+                "CSE354".to_string(),
+                "EE210".to_string(),
+                "PHYS101".to_string(),
+            ]
+        );
+
+        course.aliases = vec!["CSE354".to_string(), "COMP 261".to_string()];
+        let snap =
+            ops::upsert_course(&db, &course, &[], "2026-11-20T03:00:00Z", ref_date()).unwrap();
+        let relinked = snap.assessments.iter().find(|a| a.id == "a-1").unwrap();
+        assert_eq!(relinked.course_id.as_deref(), Some("CSE261"));
+        assert_eq!(
+            relinked.course_name.as_deref(),
+            Some("Algorithms and Data Structures")
+        );
+
+        let remaining_unlinked = ops::list_unlinked_course_codes(&db).unwrap();
+        assert_eq!(
+            remaining_unlinked,
+            vec!["EE210".to_string(), "PHYS101".to_string()]
+        );
     }
 }

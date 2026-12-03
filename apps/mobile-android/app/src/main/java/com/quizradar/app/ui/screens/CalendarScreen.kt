@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -84,12 +86,14 @@ import com.quizradar.app.model.AssessmentModel
 import com.quizradar.app.model.CourseModel
 import com.quizradar.app.model.CustomEventModel
 import com.quizradar.app.model.ScheduleSlotModel
+import com.quizradar.app.ui.CalendarViewMode
 import com.quizradar.app.ui.QuizRadarViewModel
 import com.quizradar.app.ui.calendar.CalendarBlock
 import com.quizradar.app.ui.calendar.CalendarDayContents
 import com.quizradar.app.ui.calendar.CalendarDayResolver
 import com.quizradar.app.ui.calendar.CalendarGrid
 import com.quizradar.app.ui.detail.CourseEditorSheet
+import com.quizradar.app.ui.detail.buildUnlinkedCourseCodeOptions
 import com.quizradar.app.ui.icons.Icons
 import com.quizradar.app.ui.share.SharedEventDraft
 import com.quizradar.app.ui.theme.CoursePalette
@@ -104,8 +108,19 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 private const val DAY_STRIP_TAG = "calendar_day_strip"
+private const val DAY_PAGER_TAG = "calendar_day_pager"
+private val DAY_PAGER_BASE_DATE: LocalDate = LocalDate.of(2020, 1, 1)
+private const val DAY_PAGER_PAGE_COUNT = 7300
+
+private fun dateToPagerIndex(date: LocalDate): Int =
+    ChronoUnit.DAYS.between(DAY_PAGER_BASE_DATE, date).toInt().coerceIn(0, DAY_PAGER_PAGE_COUNT - 1)
+
+private fun pagerIndexToDate(page: Int): LocalDate =
+    DAY_PAGER_BASE_DATE.plusDays(page.toLong().coerceIn(0L, (DAY_PAGER_PAGE_COUNT - 1).toLong()))
+
 private val GRID_TIME_GUTTER_WIDTH = 38.dp
 
 /** One authored motion token: 200ms, exponential ease-out (brief §6). */
@@ -135,13 +150,6 @@ private fun resolveStoredCourseColor(
 private val DayCellLabelFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 private val MonthDayFormatter = DateTimeFormatter.ofPattern("MMM d")
 private val DayFormatter = DateTimeFormatter.ofPattern("d")
-
-/** The three chrome modes behind the Day / 3-Day / Week segmented control. */
-private enum class CalendarViewMode(val label: String) {
-    DAY("Day"),
-    THREE_DAY("3-Day"),
-    WEEK("Week"),
-}
 
 /**
  * Centered window offset for a [dayCount]-day view over a 7-day week: the
@@ -179,7 +187,7 @@ fun CalendarScreen(
     // Today marks match what the core computed against - never a second,
     // un-injected clock reading in the UI layer.
     val today = viewModel.today
-    var viewMode by remember { mutableStateOf(CalendarViewMode.THREE_DAY) }
+    val viewMode by viewModel.calendarViewMode.collectAsState()
     var showDatePicker by remember { mutableStateOf(false) }
 
     // Reduced motion (`Settings.Global.ANIMATOR_DURATION_SCALE == 0`) turns
@@ -319,7 +327,7 @@ fun CalendarScreen(
                     ) {
                         CalendarModeSegments(
                             mode = viewMode,
-                            onSelectMode = { viewMode = it },
+                            onSelectMode = { viewModel.setCalendarViewMode(it) },
                         )
                         CalendarWeekArrows(
                             onPreviousWeek = { viewModel.shiftWeek(-1) },
@@ -342,7 +350,7 @@ fun CalendarScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         CalendarModeSegments(
                             mode = viewMode,
-                            onSelectMode = { viewMode = it },
+                            onSelectMode = { viewModel.setCalendarViewMode(it) },
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         CalendarWeekArrows(
@@ -395,11 +403,13 @@ fun CalendarScreen(
                     weekContents = displayContents,
                     selectedDate =
                         if (mode == CalendarViewMode.DAY) selectedDate else effectiveSelectedDate,
+                    today = today,
+                    animationsEnabled = animationsEnabled,
                     snapshot = snapshot,
                     courseColorById = courseColorById,
                     onSwitchToDay = { date ->
                         viewModel.setSelectedCalendarDate(date)
-                        viewMode = CalendarViewMode.DAY
+                        viewModel.setCalendarViewMode(CalendarViewMode.DAY)
                     },
                     viewModel = viewModel,
                 )
@@ -420,6 +430,11 @@ fun CalendarScreen(
 
         if (showAddCourseSheet) {
             val addCourseSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val coreUnlinkedCodes by viewModel.unlinkedCourseCodes.collectAsState()
+            val (unlinkedCourseCodes, unlinkedCodeCounts) =
+                remember(snapshot.schedule.courses, snapshot.assessments, coreUnlinkedCodes) {
+                    buildUnlinkedCourseCodeOptions(snapshot, coreUnlinkedCodes)
+                }
             CourseEditorSheet(
                 course = null,
                 initialSlots = emptyList(),
@@ -429,6 +444,8 @@ fun CalendarScreen(
                     viewModel.upsertCourse(newCourse, slots)
                     showAddCourseSheet = false
                 },
+                unlinkedCourseCodes = unlinkedCourseCodes,
+                unlinkedCodeCounts = unlinkedCodeCounts,
             )
         }
 
@@ -966,6 +983,8 @@ private fun CalendarModeContent(
     weekDates: List<LocalDate>,
     weekContents: List<CalendarDayContents>,
     selectedDate: LocalDate,
+    today: LocalDate,
+    animationsEnabled: Boolean,
     snapshot: AppSnapshotModel,
     courseColorById: Map<String, String?>,
     onSwitchToDay: (LocalDate) -> Unit,
@@ -981,13 +1000,41 @@ private fun CalendarModeContent(
     }
 
     when (mode) {
-        CalendarViewMode.DAY ->
-            CalendarAgendaView(
-                displayedDates = listOf(selectedDate),
-                snapshot = snapshot,
-                viewModel = viewModel,
-                modifier = Modifier.fillMaxSize(),
-            )
+        CalendarViewMode.DAY -> {
+            val pagerState =
+                rememberPagerState(
+                    initialPage = dateToPagerIndex(selectedDate),
+                    pageCount = { DAY_PAGER_PAGE_COUNT },
+                )
+            LaunchedEffect(selectedDate) {
+                val targetPage = dateToPagerIndex(selectedDate)
+                if (pagerState.currentPage != targetPage) {
+                    if (animationsEnabled) {
+                        pagerState.animateScrollToPage(targetPage)
+                    } else {
+                        pagerState.scrollToPage(targetPage)
+                    }
+                }
+            }
+            LaunchedEffect(pagerState.settledPage) {
+                val settledDate = pagerIndexToDate(pagerState.settledPage)
+                if (settledDate != selectedDate) {
+                    viewModel.jumpToDate(settledDate)
+                }
+            }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize().testTag(DAY_PAGER_TAG),
+            ) { page ->
+                val pageDate = pagerIndexToDate(page)
+                CalendarAgendaView(
+                    displayedDates = listOf(pageDate),
+                    snapshot = snapshot,
+                    viewModel = viewModel,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
         CalendarViewMode.THREE_DAY -> {
             val windowSize = minOf(3, weekDates.size).coerceAtLeast(1)
             val offset = windowOffsetFor(weekDates.indexOf(selectedDate), windowSize, weekDates.size)
@@ -996,6 +1043,7 @@ private fun CalendarModeContent(
                 dates = weekDates.subList(offset, end),
                 days = weekContents.subList(offset, end),
                 courseColorById = courseColorById,
+                today = today,
                 onBlockClick = { block ->
                     block.assessmentId?.let { viewModel.openAssessmentDetail(it) }
                 },
@@ -1009,6 +1057,7 @@ private fun CalendarModeContent(
                 dates = weekDates,
                 days = weekContents,
                 courseColorById = courseColorById,
+                today = today,
                 onBlockClick = { block ->
                     block.assessmentId?.let { viewModel.openAssessmentDetail(it) }
                 },

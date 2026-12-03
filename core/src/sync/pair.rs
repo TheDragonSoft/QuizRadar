@@ -122,6 +122,52 @@ pub fn compact_pair_sync_payload_verbose(payload_json: &str) -> Result<String, S
         .map_err(|e| format!("Failed to serialize compacted sync payload: {e}"))
 }
 
+/// Compresses `payload_json` via raw DEFLATE (`miniz_oxide`) after validating it is
+/// a valid QuizRadar sync JSON object (`assessments` array + `schedule` object).
+pub fn compress_sync_payload_bytes(payload_json: &str) -> Result<Vec<u8>, String> {
+    validate_sync_payload_json(payload_json, "Sync payload")?;
+    Ok(miniz_oxide::deflate::compress_to_vec(
+        payload_json.as_bytes(),
+        9,
+    ))
+}
+
+/// Decompresses raw DEFLATE bytes (bounded by `MAX_DECOMPRESSED_BYTES`) and
+/// validates the resulting QuizRadar sync JSON object.
+pub fn decompress_sync_payload_bytes(compressed: &[u8]) -> Result<String, String> {
+    decompress_and_validate_sync_bytes(compressed, "sync payload", "Sync payload")
+}
+
+fn validate_sync_payload_json(json: &str, cap_label: &str) -> Result<(), String> {
+    let parsed: Value = serde_json::from_str(json)
+        .map_err(|_| format!("{cap_label} payload is not valid JSON."))?;
+    let obj = parsed
+        .as_object()
+        .ok_or_else(|| format!("{cap_label} is not a valid QuizRadar sync payload."))?;
+    let has_assessments = obj.get("assessments").is_some_and(Value::is_array);
+    let has_schedule = obj.get("schedule").is_some_and(Value::is_object);
+    if !has_assessments || !has_schedule {
+        return Err(format!(
+            "{cap_label} is not a valid QuizRadar sync payload."
+        ));
+    }
+    Ok(())
+}
+
+fn decompress_and_validate_sync_bytes(
+    compressed: &[u8],
+    lower_label: &str,
+    cap_label: &str,
+) -> Result<String, String> {
+    let decompressed =
+        miniz_oxide::inflate::decompress_to_vec_with_limit(compressed, MAX_DECOMPRESSED_BYTES)
+            .map_err(|_| format!("Corrupted {lower_label} (failed to decompress payload)."))?;
+    let json = String::from_utf8(decompressed)
+        .map_err(|_| format!("Corrupted {lower_label} (invalid UTF-8 payload)."))?;
+    validate_sync_payload_json(&json, cap_label)?;
+    Ok(json)
+}
+
 /// Compresses `payload_json` via raw DEFLATE + Base64URL into `quizradar://pair?d=...`.
 pub fn encode_pair_sync_link(payload_json: &str) -> String {
     let compressed = miniz_oxide::deflate::compress_to_vec(payload_json.as_bytes(), 9);
@@ -240,26 +286,7 @@ pub fn decode_pair_sync_link(raw_input: &str) -> Result<String, String> {
         .decode(token.as_bytes())
         .map_err(|_| "Corrupted sync link (invalid base64url encoding).".to_string())?;
 
-    let decompressed =
-        miniz_oxide::inflate::decompress_to_vec_with_limit(&compressed, MAX_DECOMPRESSED_BYTES)
-            .map_err(|_| "Corrupted sync link (failed to decompress payload).".to_string())?;
-
-    let json = String::from_utf8(decompressed)
-        .map_err(|_| "Corrupted sync link (invalid UTF-8 payload).".to_string())?;
-
-    let parsed: Value = serde_json::from_str(&json)
-        .map_err(|_| "Sync link payload is not valid JSON.".to_string())?;
-
-    let obj = parsed
-        .as_object()
-        .ok_or_else(|| "Sync link is not a valid QuizRadar sync payload.".to_string())?;
-    let has_assessments = obj.get("assessments").is_some_and(Value::is_array);
-    let has_schedule = obj.get("schedule").is_some_and(Value::is_object);
-    if !has_assessments || !has_schedule {
-        return Err("Sync link is not a valid QuizRadar sync payload.".to_string());
-    }
-
-    Ok(json)
+    decompress_and_validate_sync_bytes(&compressed, "sync link", "Sync link")
 }
 
 /// Returns `true` only for RFC 1918 private, link-local, or loopback IPv4 addresses.
@@ -315,11 +342,40 @@ pub fn parse_lan_pair_uri(raw_input: &str) -> Result<LanPairUri, String> {
     for pair in query.split('&') {
         if let Some((k, v)) = pair.split_once('=') {
             match k {
-                "h" => host_str = Some(v),
-                "p" => port_str = Some(v),
-                "t" => token_str = Some(v),
-                "fp" => fp_str = Some(v),
-                "v" => version_str = Some(v),
+                "h" => {
+                    if host_str.is_some() {
+                        return Err("Duplicate host (h) parameter in LAN pairing URI.".to_string());
+                    }
+                    host_str = Some(v);
+                }
+                "p" => {
+                    if port_str.is_some() {
+                        return Err("Duplicate port (p) parameter in LAN pairing URI.".to_string());
+                    }
+                    port_str = Some(v);
+                }
+                "t" => {
+                    if token_str.is_some() {
+                        return Err("Duplicate token (t) parameter in LAN pairing URI.".to_string());
+                    }
+                    token_str = Some(v);
+                }
+                "fp" => {
+                    if fp_str.is_some() {
+                        return Err(
+                            "Duplicate fingerprint (fp) parameter in LAN pairing URI.".to_string()
+                        );
+                    }
+                    fp_str = Some(v);
+                }
+                "v" => {
+                    if version_str.is_some() {
+                        return Err(
+                            "Duplicate version (v) parameter in LAN pairing URI.".to_string()
+                        );
+                    }
+                    version_str = Some(v);
+                }
                 _ => {}
             }
         }
@@ -492,5 +548,12 @@ mod tests {
             URL_SAFE_NO_PAD.encode(fp)
         );
         assert!(parse_lan_pair_uri(&bad_token).is_err());
+
+        // Duplicate parameters (parameter smuggling) must be rejected
+        let dup_host = format!(
+            "quizradar://lan?h=8.8.8.8&h=192.168.1.42&p=51823&t={token}&fp={}&v=1",
+            URL_SAFE_NO_PAD.encode(fp)
+        );
+        assert!(parse_lan_pair_uri(&dup_host).is_err());
     }
 }

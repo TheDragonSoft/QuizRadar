@@ -1,6 +1,7 @@
 package com.quizradar.app.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -86,21 +86,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.quizradar.app.BuildConfig
 import com.quizradar.app.core.BackgroundScanWorker
 import com.quizradar.app.core.QrCodeEncoder
 import com.quizradar.app.model.AppSnapshotModel
 import com.quizradar.app.model.CourseModel
 import com.quizradar.app.model.ScheduleSlotModel
 import com.quizradar.app.notifications.NotificationHelper
-import com.quizradar.app.ui.ACADEMIC_TRACKS
 import com.quizradar.app.ui.QuizRadarViewModel
 import com.quizradar.app.ui.TimetableImportState
-import com.quizradar.app.ui.academicTrackLabel
 import com.quizradar.app.ui.components.OAuthClientIdFields
 import com.quizradar.app.ui.components.TimetableImportErrorDialog
 import com.quizradar.app.ui.components.TimetableImportPreviewDialog
 import com.quizradar.app.ui.components.TimetableImportWorkingDialog
 import com.quizradar.app.ui.detail.CourseEditorSheet
+import com.quizradar.app.ui.detail.LocalSyncSheet
+import com.quizradar.app.ui.detail.buildUnlinkedCourseCodeOptions
 import com.quizradar.app.ui.icons.Icons
 import com.quizradar.app.ui.readScaledImage
 import com.quizradar.app.ui.theme.ChipLeadingCheck
@@ -138,6 +140,7 @@ fun SettingsScreen(
     betaFeedbackInboxCount: Int = 0,
     betaFeedbackInboxHasErrors: Boolean = false,
     onOpenBetaFeedbackInbox: () -> Unit = {},
+    showTestNotificationButton: Boolean = BuildConfig.DEBUG,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     modifier: Modifier = Modifier,
 ) {
@@ -176,11 +179,11 @@ fun SettingsScreen(
     val isAmoledDark =
         preferredDarkTheme == "amoled" &&
             (themeMode == "dark" || (themeMode == "system" && isSystemInDarkTheme()))
-    // One light theme ships, so "the light theme in use" is exactly this
-    // resolved condition - the Appearance card mirrors it instead of a
-    // constant selection the state never held.
-    val isLightSchemeActive = themeMode == "light" || (themeMode == "system" && !isSystemInDarkTheme())
-    val academicTrack by viewModel.academicTrack.collectAsState()
+    val coreUnlinkedCodes by viewModel.unlinkedCourseCodes.collectAsState()
+    val (unlinkedCourseCodes, unlinkedCodeCounts) =
+        remember(snapshot.schedule.courses, snapshot.assessments, coreUnlinkedCodes) {
+            buildUnlinkedCourseCodeOptions(snapshot, coreUnlinkedCodes)
+        }
     val timetableImportState by viewModel.timetableImportState.collectAsState()
     val backgroundScanEnabled by viewModel.backgroundScanEnabled.collectAsState()
 
@@ -399,73 +402,6 @@ fun SettingsScreen(
                             modifier = Modifier.defaultMinSize(minHeight = PillButtonMinHeight),
                         ) {
                             Text("Edit Profile")
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Info,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Zero-server mode: auth tokens & schedule data never leave this device.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Academic Rhythm Preset — the answer the onboarding wizard
-                    // collects (`01` §4.1). It is shown here so the user can see
-                    // (and change) what was saved, exactly like the web tier's
-                    // Settings -> Account card.
-                    Text(
-                        text = "Academic Rhythm Preset",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text =
-                            academicTrackLabel(academicTrack) +
-                                " - it tunes how announcements are read as quiz, exam, or tutorial.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        ACADEMIC_TRACKS.forEach { (id, label) ->
-                            val isTrackSelected = academicTrack == id
-                            FilterChip(
-                                selected = isTrackSelected,
-                                onClick = { viewModel.setAcademicTrack(id) },
-                                // 48dp touch target: FilterChip defaults to 32dp,
-                                // below the minimum a thumb reliably hits.
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                colors = FilterChipDefaults.quietChipColors(),
-                                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                                // Selection is never colour-only.
-                                leadingIcon = { if (isTrackSelected) ChipLeadingCheck() },
-                            )
                         }
                     }
 
@@ -1341,18 +1277,20 @@ fun SettingsScreen(
                         Text(text = tabular("Set digest time ", "($notifyMorningTime)"))
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    if (showTestNotificationButton) {
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                    Button(
-                        onClick = { NotificationHelper.sendTestNotification(context) },
-                        colors = ButtonDefaults.tonalPill(),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = PillButtonMinHeight),
-                        contentPadding = PillButtonContentPadding,
-                    ) {
-                        Text("Send Test Notification", style = MaterialTheme.typography.labelLarge)
+                        Button(
+                            onClick = { NotificationHelper.sendTestNotification(context) },
+                            colors = ButtonDefaults.tonalPill(),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = PillButtonMinHeight),
+                            contentPadding = PillButtonContentPadding,
+                        ) {
+                            Text("Send Test Notification", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
@@ -1390,7 +1328,7 @@ fun SettingsScreen(
                         onCheckedChange = { viewModel.setAutoSyncGcal(it) },
                     )
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
                         text =
@@ -1462,43 +1400,16 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    // Single built-in light appearance: shown as a clear read-only status row
-                    // instead of a non-interactive FilterChip so users aren't misled by a dead tap.
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Solar Dawn",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = "Default light appearance when Light mode or daytime is active",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isLightSchemeActive) "Active now" else "Built-in",
-                                style = MaterialTheme.typography.labelMedium,
-                                color =
-                                    if (isLightSchemeActive) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                            )
-                        }
-                    }
+                    FilterChip(
+                        selected = true,
+                        onClick = {},
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        colors = FilterChipDefaults.quietChipColors(),
+                        label = {
+                            Text("Solar Dawn (Default)", style = MaterialTheme.typography.labelMedium)
+                        },
+                        leadingIcon = { ChipLeadingCheck() },
+                    )
 
                     Spacer(modifier = Modifier.height(16.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1697,16 +1608,61 @@ fun SettingsScreen(
                     var peerQrMatrix by remember { mutableStateOf<QrCodeEncoder.QrMatrix?>(null) }
                     var peerQrCompacted by remember { mutableStateOf(false) }
                     var showExpandedQrDialog by remember { mutableStateOf(false) }
+                    var showQrOverflowDialog by remember { mutableStateOf(false) }
+                    var showLocalSyncHub by rememberSaveable { mutableStateOf(false) }
+                    val localSyncSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+                    val shareSyncFile = {
+                        viewModel.exportSyncFile(context.cacheDir) { syncFile ->
+                            try {
+                                val uri =
+                                    FileProvider.getUriForFile(
+                                        context,
+                                        "${BuildConfig.APPLICATION_ID}.feedback",
+                                        syncFile,
+                                    )
+                                val sendIntent =
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        putExtra(Intent.EXTRA_SUBJECT, "QuizRadar Sync Data")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                context.startActivity(
+                                    Intent.createChooser(sendIntent, "Share QuizRadar Sync File"),
+                                )
+                            } catch (e: Exception) {
+                                viewModel.showToast("Could not share sync file: ${e.message}")
+                            }
+                        }
+                    }
 
                     Text(
                         text =
-                            "Serverless Peer Sync (quizradar://pair): Both devices scan independently. " +
-                                "Share a secret-free sync link or QR code to additively merge courses, " +
-                                "assessments, topics, and grades. Tip: scan a Desktop/Web pairing QR " +
-                                "with your Android camera or Google Lens to open it directly in QuizRadar.",
+                            "Peer & LAN Sync: Share a secret-free sync file via Quick Share / Nearby, " +
+                                "merge a Desktop Wi-Fi sync QR (quizradar://lan), or show a compact " +
+                                "pairing QR / link (quizradar://pair). Full semesters work best via " +
+                                "NFC Tap-to-Sync, Wi-Fi Sync, or Share Sync File.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = { showLocalSyncHub = true },
+                        colors = ButtonDefaults.filledPill(),
+                        contentPadding = PillButtonContentPadding,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = PillButtonMinHeight),
+                    ) {
+                        Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Open Local Sync Hub (NFC · Wi-Fi · Share)",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1765,32 +1721,58 @@ fun SettingsScreen(
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            if (peerQrMatrix != null) {
-                                peerQrMatrix = null
-                            } else {
-                                viewModel.exportPeerSyncQrMatrix { matrix, compacted ->
-                                    peerQrMatrix = matrix
-                                    peerQrCompacted = compacted
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.tonalPill(),
-                        contentPadding = PillButtonContentPadding,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = PillButtonMinHeight),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (peerQrMatrix != null) "Hide QR Code" else "Show Pairing QR Code",
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        Button(
+                            onClick = {
+                                if (peerQrMatrix != null) {
+                                    peerQrMatrix = null
+                                } else {
+                                    viewModel.exportPeerSyncQrMatrix(
+                                        onOverflow = { showQrOverflowDialog = true },
+                                    ) { matrix, compacted ->
+                                        peerQrMatrix = matrix
+                                        peerQrCompacted = compacted
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.tonalPill(),
+                            contentPadding = compactRowPadding,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = PillButtonMinHeight),
+                        ) {
+                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (peerQrMatrix != null) "Hide QR Code" else "Show Pairing QR",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+
+                        Button(
+                            onClick = shareSyncFile,
+                            colors = ButtonDefaults.tonalPill(),
+                            contentPadding = compactRowPadding,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = PillButtonMinHeight),
+                        ) {
+                            Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Share Sync File",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
 
                     val activeQr = peerQrMatrix
@@ -1932,6 +1914,83 @@ fun SettingsScreen(
                                 },
                             )
                         }
+                    }
+
+                    if (showLocalSyncHub) {
+                        LocalSyncSheet(
+                            viewModel = viewModel,
+                            sheetState = localSyncSheetState,
+                            onDismiss = { showLocalSyncHub = false },
+                            onShareSyncFile = shareSyncFile,
+                            onOpenMergeLinkDialog = {
+                                peerSyncLinkInput = ""
+                                showPeerMergeDialog = true
+                            },
+                            onCopySyncLink = {
+                                viewModel.exportPeerSyncLink { link ->
+                                    val clipboard =
+                                        context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                            as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(
+                                        android.content.ClipData.newPlainText("QuizRadar Peer Sync", link),
+                                    )
+                                    viewModel.showToast("Sync link copied (quizradar://pair)")
+                                }
+                            },
+                            onShowCompactQr = {
+                                viewModel.exportPeerSyncQrMatrix(
+                                    onOverflow = { showQrOverflowDialog = true },
+                                ) { matrix, compacted ->
+                                    peerQrMatrix = matrix
+                                    peerQrCompacted = compacted
+                                }
+                            },
+                        )
+                    }
+
+                    if (showQrOverflowDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showQrOverflowDialog = false },
+                            title = { Text("Schedule Exceeds QR Capacity") },
+                            text = {
+                                Text(
+                                    text =
+                                        "Your full schedule is too large to fit inside a single static QR code. " +
+                                            "To sync cleanly without size limits, share a sync file over Quick Share " +
+                                            "/ Nearby Share, copy the quizradar://pair link, or connect to " +
+                                            "QuizRadar Desktop over Wi-Fi (quizradar://lan).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        showQrOverflowDialog = false
+                                        shareSyncFile()
+                                    },
+                                ) {
+                                    Text("Share Sync File")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = {
+                                        showQrOverflowDialog = false
+                                        viewModel.exportPeerSyncLink { link ->
+                                            val clipboard =
+                                                context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                                    as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(
+                                                android.content.ClipData.newPlainText("QuizRadar Peer Sync", link),
+                                            )
+                                            viewModel.showToast("Sync link copied (quizradar://pair)")
+                                        }
+                                    },
+                                ) {
+                                    Text("Copy Sync Link")
+                                }
+                            },
+                        )
                     }
 
                     if (showPeerMergeDialog) {
@@ -2581,6 +2640,8 @@ fun SettingsScreen(
                 viewModel.deleteCourse(courseCode)
                 isCourseSheetOpen = false
             },
+            unlinkedCourseCodes = unlinkedCourseCodes,
+            unlinkedCodeCounts = unlinkedCodeCounts,
         )
     }
 }

@@ -42,4 +42,47 @@ class LanPairClientTest {
             LanPairClient.parseAndValidate(badFpUri)
         }
     }
+
+    @Test
+    fun validatesSixDigitPinAndRejectsPublicIpForPinExchange() {
+        val (validated, pin) =
+            LanPairClient.validatePinPeerParams(
+                host = "192.168.1.42",
+                port = 51823,
+                fingerprintB64Url = validFp,
+                pin = "042918",
+            )
+        assertEquals("042918", pin)
+        assertEquals("192.168.1.42", validated.host)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            LanPairClient.validatePinPeerParams(
+                host = "192.168.1.42",
+                port = 51823,
+                fingerprintB64Url = validFp,
+                pin = "12ab56",
+            )
+        }
+
+        // Duplicate-query SSRF smear attempt must be rejected
+        assertThrows(IllegalArgumentException::class.java) {
+            LanPairClient.exchangeWithPin(
+                host = "8.8.8.8?x=1&h=192.168.1.1",
+                port = 51823,
+                fingerprintB64Url = validFp,
+                pin = "123456",
+                localPayloadJson = "{}",
+            )
+        }
+
+        assertThrows(QuizRadarFfiException::class.java) {
+            LanPairClient.exchangeWithPin(
+                host = "8.8.8.8",
+                port = 51823,
+                fingerprintB64Url = validFp,
+                pin = "123456",
+                localPayloadJson = "{}",
+            )
+        }
+    }
 }

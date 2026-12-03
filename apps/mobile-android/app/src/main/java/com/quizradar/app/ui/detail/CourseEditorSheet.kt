@@ -31,6 +31,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -61,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.quizradar.app.model.AppSnapshotModel
 import com.quizradar.app.model.CourseModel
 import com.quizradar.app.model.ScheduleSlotModel
 import com.quizradar.app.ui.icons.Icons
@@ -84,6 +87,36 @@ private val SLOT_TYPES = listOf("Lecture", "Tutorial", "Lab")
 // header) - a colour swatch must not be selectable by colour alone.
 private val COLOR_PRESET_NAMES = listOf("Blue", "Emerald", "Amber", "Red", "Purple", "Cyan", "Coral", "Indigo")
 
+fun buildUnlinkedCourseCodeOptions(
+    snapshot: AppSnapshotModel,
+    coreUnlinkedCodes: List<String>,
+): Pair<List<String>, Map<String, Int>> {
+    val registeredCodes =
+        snapshot.schedule.courses
+            .flatMap { listOf(it.id) + it.aliases }
+            .map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    val counts = linkedMapOf<String, Int>()
+    snapshot.assessments.forEach { assessment ->
+        val candidate = assessment.courseId?.trim()?.uppercase().orEmpty()
+        if (candidate.isNotEmpty() && candidate !in registeredCodes) {
+            counts[candidate] = (counts[candidate] ?: 0) + 1
+        }
+    }
+
+    val merged = linkedSetOf<String>()
+    counts.keys.forEach { merged.add(it) }
+    coreUnlinkedCodes.forEach { raw ->
+        val normalized = raw.trim().uppercase()
+        if (normalized.isNotEmpty() && normalized !in registeredCodes) {
+            merged.add(normalized)
+        }
+    }
+    return merged.sorted() to counts
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CourseEditorSheet(
@@ -93,6 +126,8 @@ fun CourseEditorSheet(
     onDismiss: () -> Unit,
     onSave: (CourseModel, List<ScheduleSlotModel>) -> Unit,
     onDelete: ((String) -> Unit)? = null,
+    unlinkedCourseCodes: List<String> = emptyList(),
+    unlinkedCodeCounts: Map<String, Int> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -100,9 +135,42 @@ fun CourseEditorSheet(
 
     var code by rememberSaveable { mutableStateOf(course?.id ?: "") }
     var name by rememberSaveable { mutableStateOf(course?.name ?: "") }
-    var aliasesInput by rememberSaveable { mutableStateOf(course?.aliases?.joinToString(", ") ?: "") }
+    var selectedAliases by rememberSaveable {
+        mutableStateOf(
+            course?.aliases
+                ?.map { it.trim().uppercase() }
+                ?.filter { it.isNotEmpty() }
+                ?.distinct()
+                ?: emptyList(),
+        )
+    }
+    var customAliasInput by rememberSaveable { mutableStateOf("") }
+    var showDetectedCodesMenu by remember { mutableStateOf(false) }
     var selectedColor by rememberSaveable { mutableStateOf(course?.color ?: CoursePalette.HEX_PRESETS.first()) }
     var instructor by rememberSaveable { mutableStateOf(initialSlots.firstOrNull()?.instructor ?: "") }
+
+    val normalizedPrimaryCode = code.trim().uppercase()
+    val selectableUnlinkedCodes =
+        remember(unlinkedCourseCodes, selectedAliases, normalizedPrimaryCode) {
+            unlinkedCourseCodes
+                .map { it.trim().uppercase() }
+                .filter { candidate ->
+                    candidate.isNotEmpty() &&
+                        candidate != normalizedPrimaryCode &&
+                        selectedAliases.none { it.equals(candidate, ignoreCase = true) }
+                }
+                .distinct()
+        }
+
+    fun addAliasesFromInput(raw: String) {
+        val candidates =
+            raw
+                .split(",")
+                .map { it.trim().uppercase() }
+                .filter { it.isNotEmpty() && it != normalizedPrimaryCode }
+        if (candidates.isEmpty()) return
+        selectedAliases = (selectedAliases + candidates).distinct()
+    }
 
     val slots = remember { mutableStateListOf<ScheduleSlotModel>().apply { addAll(initialSlots) } }
     var isAddingSlot by remember { mutableStateOf(false) }
@@ -190,16 +258,123 @@ fun CourseEditorSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            OutlinedTextField(
-                value = aliasesInput,
-                onValueChange = { aliasesInput = it },
-                label = { Text("Additional Course Codes / Aliases (optional)") },
-                placeholder = { Text("e.g. CS241, COMP 241") },
-                supportingText = { Text("Comma-separated codes matched during scans") },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.quietTextFieldColors(),
-                modifier = Modifier.fillMaxWidth(),
+            Text(
+                text = "Additional Course Codes / Aliases (optional)",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Link detected unregistered codes from scans or add custom aliases.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (selectedAliases.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    selectedAliases.forEach { alias ->
+                        FilterChip(
+                            selected = true,
+                            onClick = {
+                                selectedAliases = selectedAliases.filterNot { it.equals(alias, ignoreCase = true) }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            colors = FilterChipDefaults.quietChipColors(),
+                            label = { Text(alias, style = MaterialTheme.typography.labelMedium) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Remove alias $alias",
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            if (unlinkedCourseCodes.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(
+                        onClick = { showDetectedCodesMenu = true },
+                        enabled = selectableUnlinkedCodes.isNotEmpty(),
+                        colors = ButtonDefaults.tonalPill(),
+                        contentPadding = PillButtonContentPadding,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = PillButtonMinHeight),
+                    ) {
+                        Text(
+                            text =
+                                if (selectableUnlinkedCodes.isNotEmpty()) {
+                                    "Select detected unregistered code (${selectableUnlinkedCodes.size})"
+                                } else {
+                                    "All detected unregistered codes added"
+                                },
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Outlined.ExpandMore,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showDetectedCodesMenu,
+                        onDismissRequest = { showDetectedCodesMenu = false },
+                    ) {
+                        selectableUnlinkedCodes.forEach { candidate ->
+                            val count = unlinkedCodeCounts[candidate] ?: 0
+                            val optionLabel =
+                                if (count > 0) {
+                                    "$candidate ($count items)"
+                                } else {
+                                    candidate
+                                }
+                            DropdownMenuItem(
+                                text = { Text(optionLabel, style = MaterialTheme.typography.bodyMedium) },
+                                onClick = {
+                                    addAliasesFromInput(candidate)
+                                    showDetectedCodesMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = customAliasInput,
+                    onValueChange = { customAliasInput = it },
+                    label = { Text("Add custom code / alias") },
+                    placeholder = { Text("e.g. CS241, COMP 241") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.quietTextFieldColors(),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                FilledTonalButton(
+                    onClick = {
+                        addAliasesFromInput(customAliasInput)
+                        customAliasInput = ""
+                    },
+                    enabled = customAliasInput.isNotBlank(),
+                    colors = ButtonDefaults.tonalPill(),
+                    modifier = Modifier.defaultMinSize(minHeight = PillButtonMinHeight),
+                ) {
+                    Text("Add", style = MaterialTheme.typography.labelLarge)
+                }
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -624,10 +799,13 @@ fun CourseEditorSheet(
                 Button(
                     onClick = {
                         val trimmedCode = code.trim().uppercase()
-                        val parsedAliases =
-                            aliasesInput
+                        val draftAliases =
+                            customAliasInput
                                 .split(",")
-                                .map { it.trim() }
+                                .map { it.trim().uppercase() }
+                        val parsedAliases =
+                            (selectedAliases + draftAliases)
+                                .map { it.trim().uppercase() }
                                 .filter { it.isNotEmpty() && !it.equals(trimmedCode, ignoreCase = true) }
                                 .distinct()
                         val updatedCourse =

@@ -1,6 +1,7 @@
 package com.quizradar.app
 
 import android.content.Intent
+import android.nfc.NfcAdapter
 import android.os.Bundle
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var oauthManager: OAuthManager
     private lateinit var feedbackController: BetaFeedbackController
     private var activeFeedbackScreen: String = "Dashboard"
+    private var isActivityResumed: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -135,6 +137,11 @@ class MainActivity : ComponentActivity() {
                 oauthManager.microsoftClientId = OAuthManager.resolveMicrosoftClientId(it)
             }
         }
+        lifecycleScope.launch {
+            viewModel.nfcReaderActive.collect {
+                updateNfcReaderMode()
+            }
+        }
 
         handleIncomingIntent(intent)
 
@@ -211,15 +218,37 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isActivityResumed = true
         // Midnight rollover while backgrounded: due dates/countdowns must
         // recompute against the new day, not the stale snapshot.
         viewModel.onAppResumed()
         feedbackController.onResume()
+        updateNfcReaderMode()
     }
 
     override fun onPause() {
+        isActivityResumed = false
+        updateNfcReaderMode()
         feedbackController.onPause()
         super.onPause()
+    }
+
+    private fun updateNfcReaderMode() {
+        val adapter = NfcAdapter.getDefaultAdapter(this) ?: return
+        val shouldEnable = isActivityResumed && viewModel.nfcReaderActive.value
+        try {
+            if (shouldEnable) {
+                adapter.enableReaderMode(
+                    this,
+                    { tag -> viewModel.onNfcTagDiscovered(tag) },
+                    NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK,
+                    null,
+                )
+            } else {
+                adapter.disableReaderMode(this)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     override fun onDestroy() {
@@ -236,14 +265,43 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
 
-        // 1. Share-Sheet Ingest: ACTION_SEND text/plain, image/*, or application/pdf
+        // 1. Share-Sheet Ingest: ACTION_SEND text/plain, application/json, image/*, or application/pdf
         if (intent.action == Intent.ACTION_SEND) {
-            val mimeType = intent.type.orEmpty()
+            val mimeType = intent.type.orEmpty().substringBefore(';').trim().lowercase()
+            if (mimeType == "application/json" || mimeType == "text/json") {
+                @Suppress("DEPRECATION")
+                val streamUri =
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                    } else {
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                    }
+                val extraText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                if (streamUri != null) {
+                    readBoundedJsonAndMerge(streamUri)
+                } else if (!extraText.isNullOrBlank()) {
+                    viewModel.mergeSharedSyncFile(extraText)
+                }
+                return
+            }
             if (mimeType == "text/plain") {
                 val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)
                 viewModel.ingestSharedText(subject, text)
                 return
+            }
+            if (mimeType == "application/octet-stream") {
+                @Suppress("DEPRECATION")
+                val streamUri =
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                    } else {
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                    }
+                if (streamUri != null && streamUri.toString().lowercase().endsWith(".json")) {
+                    readBoundedJsonAndMerge(streamUri)
+                    return
+                }
             }
             if (mimeType.startsWith("image/") || mimeType == "application/pdf") {
                 @Suppress("DEPRECATION")
@@ -389,6 +447,37 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("EXTRA_FROM_WIDGET", false)) {
             AnalyticsManager.trackWidgetInteraction("launch_from_widget")
             intent.removeExtra("EXTRA_FROM_WIDGET")
+        }
+    }
+
+    private fun readBoundedJsonAndMerge(streamUri: android.net.Uri) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val maxBytes = 32 * 1024 * 1024
+            try {
+                val bytes =
+                    contentResolver.openInputStream(streamUri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            if (total > maxBytes) {
+                                throw IllegalStateException("Sync JSON file exceeds 32 MB limit.")
+                            }
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    }
+                if (bytes == null || bytes.isEmpty()) {
+                    viewModel.showToast("Could not read shared sync file.")
+                } else {
+                    viewModel.mergeSharedSyncFile(bytes.toString(Charsets.UTF_8))
+                }
+            } catch (e: Exception) {
+                viewModel.showToast("Could not read shared sync file: ${e.message}")
+            }
         }
     }
 }

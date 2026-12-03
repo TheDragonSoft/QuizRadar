@@ -67,6 +67,21 @@ object QrCodeEncoder {
         return (dataCodewords * 8 - 4 - countBits) / 8
     }
 
+    fun fromFlatModules(
+        version: Int,
+        size: Int,
+        flatModules: String,
+    ): QrMatrix {
+        require(flatModules.length == size * size) {
+            "Malformed QR matrix from Rust core: expected ${size * size} modules, got ${flatModules.length}."
+        }
+        val modules =
+            Array(size) { y ->
+                BooleanArray(size) { x -> flatModules[y * size + x] == '1' }
+            }
+        return QrMatrix(version = version, size = size, modules = modules)
+    }
+
     fun encode(text: String): QrMatrix {
         val rawJson =
             try {
@@ -77,14 +92,7 @@ object QrCodeEncoder {
         val version = extractIntField(rawJson, "version")
         val size = extractIntField(rawJson, "size")
         val flat = extractStringField(rawJson, "modules")
-        require(flat.length == size * size) {
-            "Malformed QR matrix from Rust core: expected ${size * size} modules, got ${flat.length}."
-        }
-        val modules =
-            Array(size) { y ->
-                BooleanArray(size) { x -> flat[y * size + x] == '1' }
-            }
-        return QrMatrix(version = version, size = size, modules = modules)
+        return fromFlatModules(version = version, size = size, flatModules = flat)
     }
 
     private fun extractIntField(

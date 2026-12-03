@@ -98,6 +98,7 @@ import com.quizradar.app.ui.components.SyllabusImportWorkingDialog
 import com.quizradar.app.ui.detail.AssessmentDetailSheet
 import com.quizradar.app.ui.detail.CourseEditorSheet
 import com.quizradar.app.ui.detail.CreateEventSheet
+import com.quizradar.app.ui.detail.buildUnlinkedCourseCodeOptions
 import com.quizradar.app.ui.icons.Icons
 import com.quizradar.app.ui.screens.CalendarScreen
 import com.quizradar.app.ui.screens.DashboardScreen
@@ -983,6 +984,15 @@ fun AppScaffold(
 
                                 // New Course Sheet (from Add Menu)
                                 if (isNewCourseOpen) {
+                                    val coreUnlinkedCodes by viewModel.unlinkedCourseCodes.collectAsState()
+                                    val (unlinkedCourseCodes, unlinkedCodeCounts) =
+                                        remember(
+                                            state.snapshot.schedule.courses,
+                                            state.snapshot.assessments,
+                                            coreUnlinkedCodes,
+                                        ) {
+                                            buildUnlinkedCourseCodeOptions(state.snapshot, coreUnlinkedCodes)
+                                        }
                                     CourseEditorSheet(
                                         course = null,
                                         initialSlots = emptyList(),
@@ -992,6 +1002,8 @@ fun AppScaffold(
                                             viewModel.upsertCourse(newCourse, slots)
                                             isNewCourseOpen = false
                                         },
+                                        unlinkedCourseCodes = unlinkedCourseCodes,
+                                        unlinkedCodeCounts = unlinkedCodeCounts,
                                     )
                                 }
 

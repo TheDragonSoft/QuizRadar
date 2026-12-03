@@ -198,6 +198,7 @@ pub fn run() -> tauri::Result<()> {
             commands::import_course_pack,
             commands::start_lan_pair_session,
             commands::stop_lan_pair_session,
+            commands::connect_lan_pair_uri,
             commands::google_login_start,
             commands::google_logout,
             commands::microsoft_login_start,

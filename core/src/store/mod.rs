@@ -736,6 +736,12 @@ impl Store {
         self.run(repo::ops::load_cached_emails).await
     }
 
+    /// Returns all sorted course codes seen in assessments or cached emails that
+    /// are not yet linked to any enrolled course or alias.
+    pub async fn list_unlinked_course_codes(&self) -> Result<Vec<String>, StoreError> {
+        self.run(repo::ops::list_unlinked_course_codes).await
+    }
+
     /// Persists announcement emails to the local device cache.
     pub async fn save_cached_emails(
         &self,

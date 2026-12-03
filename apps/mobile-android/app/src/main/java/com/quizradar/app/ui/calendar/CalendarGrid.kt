@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -189,12 +191,18 @@ fun CalendarGrid(
     courseColorById: Map<String, String?> = emptyMap(),
     bottomContentPadding: Dp = 88.dp,
     onDayBlockClick: ((LocalDate, CalendarBlock) -> Unit)? = null,
+    today: LocalDate = LocalDate.now(),
+    nowTime: LocalTime = LocalTime.now(),
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val scrollState = rememberScrollState()
     val totalGridHeight = (END_HOUR - START_HOUR + 1) * HOUR_HEIGHT_DP
     val isCompactColumns = dates.size >= 6
     val gridSchedule = remember(days) { computeDynamicGridSchedule(days) }
+    val nowDecimal = nowTime.hour + nowTime.minute / 60f
+    val showNowIndicator =
+        dates.contains(today) && nowDecimal >= START_HOUR && nowDecimal <= END_HOUR + 1
+    val nowTopDp = (nowDecimal - START_HOUR) * HOUR_HEIGHT_DP
 
     Column(
         modifier =
@@ -242,6 +250,33 @@ fun CalendarGrid(
                                 .offset(y = labelY.dp),
                     )
                 }
+                if (showNowIndicator) {
+                    val pillTop = (nowTopDp - 8f).coerceIn(0f, (totalGridHeight - 16).toFloat())
+                    Box(
+                        modifier =
+                            Modifier
+                                .padding(horizontal = 2.dp)
+                                .fillMaxWidth()
+                                .offset(y = pillTop.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                                .padding(vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = String.format("%02d:%02d", nowTime.hour, nowTime.minute),
+                            style =
+                                TextStyle(
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    textAlign = TextAlign.Center,
+                                ),
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
 
             // Grid day columns
@@ -259,6 +294,8 @@ fun CalendarGrid(
                         columnCount = dates.size,
                         isDark = isDark,
                         isCompactColumns = isCompactColumns,
+                        isToday = date == today,
+                        nowTime = nowTime,
                         courseColorById = courseColorById,
                         onBlockClick = { block ->
                             onDayBlockClick?.invoke(date, block) ?: onBlockClick(block)
@@ -283,6 +320,8 @@ private fun CalendarDayColumn(
     columnCount: Int,
     isDark: Boolean,
     isCompactColumns: Boolean,
+    isToday: Boolean,
+    nowTime: LocalTime,
     courseColorById: Map<String, String?>,
     onBlockClick: (CalendarBlock) -> Unit,
     onHourClick: (LocalDate, Int) -> Unit,
@@ -339,31 +378,8 @@ private fun CalendarDayColumn(
             )
         }
 
-        // Current time "Now" indicator line (if column is today)
-        if (date == LocalDate.now()) {
-            val now = LocalTime.now()
-            val nowDecimal = now.hour + now.minute / 60f
-            if (nowDecimal >= START_HOUR && nowDecimal <= END_HOUR + 1) {
-                val nowTopPx = (nowDecimal - START_HOUR) * HOUR_HEIGHT_DP
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .offset(y = nowTopPx.dp)
-                            .height(2.dp)
-                            .background(MaterialTheme.colorScheme.error),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(7.dp)
-                                .offset(x = (-3.5).dp, y = (-2.5).dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.error),
-                    )
-                }
-            }
-        }
+        // Current time indicator is rendered AFTER class blocks so it sits on
+        // top with an unclipped leading dot and primary accent color.
 
         blocks.forEach { block ->
             val storedHex = resolveStoredColorHex(block.courseId, courseColorById)
@@ -527,6 +543,33 @@ private fun CalendarDayColumn(
                         )
                     }
                 }
+            }
+        }
+
+        if (isToday) {
+            val nowDecimal = nowTime.hour + nowTime.minute / 60f
+            if (nowDecimal >= START_HOUR && nowDecimal <= END_HOUR + 1) {
+                val nowTopDp = (nowDecimal - START_HOUR) * HOUR_HEIGHT_DP
+                val nowLabel = String.format("%02d:%02d", nowTime.hour, nowTime.minute)
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .offset(y = (nowTopDp - 0.75f).coerceAtLeast(0f).dp)
+                            .height(1.5.dp)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .semantics {
+                                contentDescription = "Current time $nowLabel"
+                            },
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .offset(x = (-4).dp, y = (nowTopDp - 4f).coerceAtLeast(0f).dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                )
             }
         }
     }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,9 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +36,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
@@ -45,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,11 +62,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quizradar.app.core.topicKey
 import com.quizradar.app.model.AppSnapshotModel
+import com.quizradar.app.model.AssessmentModel
 import com.quizradar.app.model.PracticeQuizModel
 import com.quizradar.app.ui.PomodoroInterval
 import com.quizradar.app.ui.QuizRadarViewModel
@@ -72,6 +79,7 @@ import com.quizradar.app.ui.components.FocusReviewCard
 import com.quizradar.app.ui.components.StatusTag
 import com.quizradar.app.ui.icons.Icons
 import com.quizradar.app.ui.theme.ChipLeadingCheck
+import com.quizradar.app.ui.theme.CoursePalette
 import com.quizradar.app.ui.theme.PillButtonContentPadding
 import com.quizradar.app.ui.theme.PillButtonMinHeight
 import com.quizradar.app.ui.theme.StatusColors
@@ -352,79 +360,7 @@ private fun FocusSessionSection(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Interval Switcher (25m / 5m / 15m) inside a compact secondary track
-                val intervalTrackShape = RoundedCornerShape(11.dp)
-                val intervalPillShape = RoundedCornerShape(8.dp)
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(intervalTrackShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                            .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PomodoroInterval.values().forEach { interval ->
-                        val isSelected = selectedInterval == interval
-                        val chipLabel =
-                            when (interval) {
-                                PomodoroInterval.POMODORO -> "Focus ${interval.minutes}m"
-                                PomodoroInterval.SHORT_BREAK -> "Short ${interval.minutes}m"
-                                PomodoroInterval.LONG_BREAK -> "Long ${interval.minutes}m"
-                            }
-                        Box(
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 36.dp)
-                                    .clip(intervalPillShape)
-                                    .background(
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.surface
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                    ).then(
-                                        if (isSelected) {
-                                            Modifier.border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                                intervalPillShape,
-                                            )
-                                        } else {
-                                            Modifier
-                                        },
-                                    ).selectable(
-                                        selected = isSelected,
-                                        role = Role.RadioButton,
-                                        onClick = { onIntervalSelected(interval) },
-                                    ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = chipLabel,
-                                style =
-                                    MaterialTheme.typography.labelMedium.copy(
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 // Timer Display Circle
                 Box(
@@ -529,7 +465,7 @@ private fun FocusSessionSection(
             }
         }
 
-        // Session Cadence Strip (fills out the lower layout cleanly)
+        // Interactive Interval Selector (single source of interval selection)
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.quietCardColors(),
@@ -540,28 +476,49 @@ private fun FocusSessionSection(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .selectableGroup()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 listOf(
-                    Triple("25m", "Deep Focus", selectedInterval == PomodoroInterval.POMODORO),
-                    Triple("5m", "Short Break", selectedInterval == PomodoroInterval.SHORT_BREAK),
-                    Triple("15m", "Long Break", selectedInterval == PomodoroInterval.LONG_BREAK),
-                ).forEach { (duration, caption, active) ->
+                    Triple(PomodoroInterval.POMODORO, "25m", "Deep Focus"),
+                    Triple(PomodoroInterval.SHORT_BREAK, "5m", "Short Break"),
+                    Triple(PomodoroInterval.LONG_BREAK, "15m", "Long Break"),
+                ).forEach { (interval, duration, caption) ->
+                    val active = selectedInterval == interval
+                    val tileShape = RoundedCornerShape(12.dp)
                     Column(
                         modifier =
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .defaultMinSize(minHeight = 56.dp)
+                                .clip(tileShape)
                                 .background(
                                     if (active) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                     } else {
                                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                                     },
-                                ).padding(vertical = 10.dp, horizontal = 8.dp),
+                                ).then(
+                                    if (active) {
+                                        Modifier.border(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                            tileShape,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ).selectable(
+                                    selected = active,
+                                    role = Role.RadioButton,
+                                    onClick = { onIntervalSelected(interval) },
+                                ).semantics {
+                                    stateDescription = if (active) "Selected" else "Not selected"
+                                }.padding(vertical = 10.dp, horizontal = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
                             text = duration,
@@ -580,8 +537,14 @@ private fun FocusSessionSection(
                         Text(
                             text = caption,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color =
+                                if (active) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -679,11 +642,63 @@ private fun FocusReviewSegment(
     isPracticeLoading: Boolean,
 ) {
     val assessments = snapshot.assessments
+    val today = viewModel.today
     val datedAssessments =
-        assessments
-            .filter { it.dateIso != null }
-            .sortedBy { it.dateIso }
-    val chipDateFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+        remember(assessments) {
+            assessments
+                .filter { it.dateIso != null }
+                .sortedBy { it.dateIso }
+        }
+    val courseColorsById =
+        remember(snapshot.schedule.courses) {
+            snapshot.schedule.courses.associate { it.id to it.color }
+        }
+    val courseOptions =
+        remember(datedAssessments) {
+            datedAssessments
+                .mapNotNull { a ->
+                    val key = a.courseId?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    val label = a.courseName?.trim()?.takeIf { it.isNotEmpty() } ?: key
+                    key to label
+                }
+                .distinctBy { it.first.uppercase() }
+                .sortedBy { it.second }
+        }
+    var selectedCourseFilter by rememberSaveable { mutableStateOf("ALL") }
+    var showPastExams by rememberSaveable { mutableStateOf(false) }
+    var isPickerExpanded by rememberSaveable { mutableStateOf(activePracticeId == null) }
+
+    LaunchedEffect(activePracticeId) {
+        if (activePracticeId != null) {
+            isPickerExpanded = false
+        } else {
+            isPickerExpanded = true
+        }
+    }
+
+    val filteredByCourse =
+        remember(datedAssessments, selectedCourseFilter) {
+            if (selectedCourseFilter == "ALL") {
+                datedAssessments
+            } else {
+                datedAssessments.filter { it.courseId.equals(selectedCourseFilter, ignoreCase = true) }
+            }
+        }
+    val upcomingExams =
+        remember(filteredByCourse, today) {
+            filteredByCourse.filter { a -> a.dateIso != null && !a.dateIso.isBefore(today) }
+        }
+    val pastExams =
+        remember(filteredByCourse, today) {
+            filteredByCourse
+                .filter { a -> a.dateIso != null && a.dateIso.isBefore(today) }
+                .sortedByDescending { it.dateIso }
+        }
+    val selectedAssessment =
+        remember(assessments, activePracticeId) {
+            activePracticeId?.let { id -> assessments.firstOrNull { it.id == id } }
+        }
+    val rowDateFormatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -691,11 +706,28 @@ private fun FocusReviewSegment(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text(
-                text = "Select an exam to practice",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (selectedAssessment != null && !isPickerExpanded) "Practicing exam" else "Select an exam to practice",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (selectedAssessment != null) {
+                    TextButton(
+                        onClick = { isPickerExpanded = !isPickerExpanded },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(
+                            text = if (isPickerExpanded) "Hide list" else "Change exam",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
             if (assessments.isEmpty()) {
                 Card(
@@ -712,47 +744,208 @@ private fun FocusReviewSegment(
                         modifier = Modifier.padding(16.dp),
                     )
                 }
+            } else if (datedAssessments.isEmpty()) {
+                Text(
+                    text =
+                        "No dated assessments to practice yet - a scan or an event " +
+                            "with a confirmed date unlocks practice quizzes.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else {
-                // Every DATED assessment, soonest first; FlowRow lets long names wrap cleanly.
-                if (datedAssessments.isEmpty()) {
-                    Text(
-                        text =
-                            "No dated assessments to practice yet - a scan or an event " +
-                                "with a confirmed date unlocks practice quizzes.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    FlowRow(
+                if (selectedAssessment != null && !isPickerExpanded) {
+                    val palette =
+                        CoursePalette.get(
+                            selectedAssessment.courseId,
+                            selectedAssessment.courseId?.let { courseColorsById[it] },
+                        )
+                    val dateLabel = selectedAssessment.dateIso?.format(rowDateFormatter) ?: "Undated"
+                    Card(
+                        onClick = { isPickerExpanded = true },
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.quietCardColors(),
+                        elevation = CardDefaults.quietCardElevation(),
+                        border = CardDefaults.quietCardBorder(),
                     ) {
-                        datedAssessments.forEach { a ->
-                            val isChosenExam = activePracticeId == a.id
-                            val label = a.courseName ?: a.courseId ?: a.title.take(10)
-                            val dateSuffix = a.dateIso?.let { " · ${it.format(chipDateFormatter)}" } ?: ""
-                            FilterChip(
-                                selected = isChosenExam,
-                                onClick = {
-                                    userAnswers.clear()
-                                    viewModel.openPracticeQuiz(a.id)
-                                },
-                                label = {
-                                    Text(
-                                        text = label + dateSuffix,
-                                        style =
-                                            MaterialTheme.typography.labelMedium.copy(
-                                                fontFeatureSettings = "tnum",
-                                            ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingIcon = { if (isChosenExam) ChipLeadingCheck() },
-                                colors = FilterChipDefaults.quietChipColors(),
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(palette.color),
                             )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = selectedAssessment.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text =
+                                        listOfNotNull(
+                                            selectedAssessment.courseName ?: selectedAssessment.courseId,
+                                            dateLabel,
+                                        ).joinToString(" · "),
+                                    style =
+                                        MaterialTheme.typography.bodySmall.copy(
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.ExpandMore,
+                                contentDescription = "Change exam",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                if (isPickerExpanded) {
+                    if (courseOptions.size > 1) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            item {
+                                FilterChip(
+                                    selected = selectedCourseFilter == "ALL",
+                                    onClick = { selectedCourseFilter = "ALL" },
+                                    label = { Text("All courses", style = MaterialTheme.typography.labelMedium) },
+                                    leadingIcon = { if (selectedCourseFilter == "ALL") ChipLeadingCheck() },
+                                    colors = FilterChipDefaults.quietChipColors(),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                )
+                            }
+                            items(courseOptions, key = { it.first }) { (courseId, courseLabel) ->
+                                val isCourseSelected = selectedCourseFilter.equals(courseId, ignoreCase = true)
+                                val dotColor = CoursePalette.get(courseId, courseColorsById[courseId]).color
+                                FilterChip(
+                                    selected = isCourseSelected,
+                                    onClick = { selectedCourseFilter = courseId },
+                                    label = {
+                                        Text(
+                                            text = courseLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        if (isCourseSelected) {
+                                            ChipLeadingCheck()
+                                        } else {
+                                            Box(
+                                                modifier =
+                                                    Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(dotColor),
+                                            )
+                                        }
+                                    },
+                                    colors = FilterChipDefaults.quietChipColors(),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    if (upcomingExams.isNotEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.quietCardColors(),
+                            elevation = CardDefaults.quietCardElevation(),
+                            border = CardDefaults.quietCardBorder(),
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                upcomingExams.forEachIndexed { idx, exam ->
+                                    if (idx > 0) HorizontalDivider()
+                                    FocusExamPickerRow(
+                                        exam = exam,
+                                        selected = activePracticeId == exam.id,
+                                        courseColorHex = exam.courseId?.let { courseColorsById[it] },
+                                        dateFormatter = rowDateFormatter,
+                                        onClick = {
+                                            userAnswers.clear()
+                                            viewModel.openPracticeQuiz(exam.id)
+                                            isPickerExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (pastExams.isNotEmpty()) {
+                        if (upcomingExams.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .clickable { showPastExams = !showPastExams }
+                                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Past exams (${pastExams.size})",
+                                    style =
+                                        MaterialTheme.typography.labelLarge.copy(
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Icon(
+                                    imageVector = if (showPastExams) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                    contentDescription = if (showPastExams) "Hide past exams" else "Show past exams",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (showPastExams || upcomingExams.isEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.medium,
+                                colors = CardDefaults.quietCardColors(),
+                                elevation = CardDefaults.quietCardElevation(),
+                                border = CardDefaults.quietCardBorder(),
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                    pastExams.forEachIndexed { idx, exam ->
+                                        if (idx > 0) HorizontalDivider()
+                                        FocusExamPickerRow(
+                                            exam = exam,
+                                            selected = activePracticeId == exam.id,
+                                            courseColorHex = exam.courseId?.let { courseColorsById[it] },
+                                            dateFormatter = rowDateFormatter,
+                                            onClick = {
+                                                userAnswers.clear()
+                                                viewModel.openPracticeQuiz(exam.id)
+                                                isPickerExpanded = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1060,5 +1253,80 @@ private fun FocusReviewSegment(
         }
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun FocusExamPickerRow(
+    exam: AssessmentModel,
+    selected: Boolean,
+    courseColorHex: String?,
+    dateFormatter: DateTimeFormatter,
+    onClick: () -> Unit,
+) {
+    val palette = CoursePalette.get(exam.courseId, courseColorHex)
+    val courseLabel = exam.courseName?.takeIf { it.isNotBlank() } ?: exam.courseId ?: "General"
+    val dateText = exam.dateIso?.format(dateFormatter) ?: "Undated"
+    val topicCountLabel =
+        if (exam.topics.isEmpty()) {
+            "No topics"
+        } else if (exam.topics.size == 1) {
+            "1 topic"
+        } else {
+            "${exam.topics.size} topics"
+        }
+
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 56.dp)
+                .clickable(onClick = onClick)
+                .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(palette.color),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = exam.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "$courseLabel · $dateText · $topicCountLabel",
+                style =
+                    MaterialTheme.typography.bodySmall.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        if (selected) {
+            Icon(
+                imageVector = Icons.Outlined.Check,
+                contentDescription = "Selected",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        } else {
+            Text(
+                text = "Practice",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }

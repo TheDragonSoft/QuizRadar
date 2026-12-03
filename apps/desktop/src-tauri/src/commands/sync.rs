@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use chrono::Utc;
+
 use quizradar_core::ai::provider::AiModel;
 use quizradar_core::cal::gcal::{
     push_assessments_to_google_calendar, GCalSyncReport, GCAL_API_BASE,
@@ -638,6 +640,27 @@ pub async fn start_lan_pair_session(
 pub async fn stop_lan_pair_session(state: State<'_, AppState>) -> Result<(), String> {
     state.lan_pair.stop().await;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn connect_lan_pair_uri(
+    state: State<'_, AppState>,
+    uri: String,
+) -> Result<MergeReport, String> {
+    let now = state.now_iso();
+    let today = state.today();
+    let local_payload = state
+        .store
+        .build_backup_payload("quizradar-desktop".to_string(), now.clone())
+        .await
+        .map_err(|e| format!("Failed to export local sync payload: {e}"))?;
+    let response =
+        quizradar_core::sync::lan_server::exchange_with_lan_uri(&uri, &local_payload).await?;
+    state
+        .store
+        .merge_backup(response.payload, Utc::now().to_rfc3339(), today)
+        .await
+        .map_err(|e| format!("Failed to merge peer LAN sync payload: {e}"))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

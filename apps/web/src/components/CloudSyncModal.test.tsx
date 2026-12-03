@@ -113,6 +113,7 @@ describe("CloudSyncModal Tier Honesty & Last Backup Status", () => {
           uri: "quizradar://lan?h=192.168.1.42&p=51823&t=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&fp=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&v=1",
           host: "192.168.1.42",
           port: 51823,
+          pin: "482913",
           expiresAtIso: new Date(Date.now() + 300_000).toISOString(),
           ttlSeconds: 300,
           qr: {
@@ -142,9 +143,46 @@ describe("CloudSyncModal Tier Honesty & Last Backup Status", () => {
       expect(screen.getByTestId("lan-pair-qr-svg")).toBeInTheDocument();
     });
     expect(screen.getByText(/https:\/\/192\.168\.1\.42:51823/)).toBeInTheDocument();
+    expect(screen.getByTestId("lan-pair-pin")).toHaveTextContent("482 913");
     expect(screen.getByRole("button", { name: "Stop Wi-Fi Sync" })).toBeInTheDocument();
 
     unmount();
     expect(calls).toContain("stop_lan_pair_session");
+  });
+
+  it("routes pasted quizradar://lan URIs on Desktop to connect_lan_pair_uri", async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const receivedUris: string[] = [];
+    setRpcMockHandler((fn, args) => {
+      if (fn === "connect_lan_pair_uri") {
+        receivedUris.push((args as { uri: string }).uri);
+        return Promise.resolve({
+          schedule_replaced: false,
+          courses_added: 1,
+          assessments_replaced: 2,
+          topics_merged: 1,
+          grades_merged: 0,
+          events_upserted: 0,
+          feeds_added: 0,
+        } as never);
+      }
+      if (fn === "get_state") {
+        return Promise.resolve(initialFullState as never);
+      }
+      return null;
+    });
+
+    render(<CloudSyncModal modalId="cloud-sync" onClose={vi.fn()} />);
+
+    const lanUri =
+      "quizradar://lan?h=192.168.1.77&p=52111&t=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&fp=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&v=1";
+    fireEvent.change(screen.getByLabelText("Paste peer sync link"), {
+      target: { value: lanUri },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+
+    await waitFor(() => {
+      expect(receivedUris).toEqual([lanUri]);
+    });
   });
 });

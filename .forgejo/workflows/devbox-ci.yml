@@ -1,20 +1,27 @@
 name: DevBox Fast CI
 
-# Fast single-pass local CI on devbox-runner (uses warm Cargo/pnpm/Gradle caches
-# and 421 GB /mnt/devbox/forgejo-storage for large artifacts).
+# Fast single-pass local CI on devbox-runner (uses warm Cargo/pnpm caches).
 # Heavy 8-job parallel matrix, API 35 Android Emulator, Pages, and multi-OS
 # Release builds remain on GitHub Actions (unlimited free minutes on public repo).
+# Note: Do not use `actions/upload-artifact@v4` here — Forgejo rejects @actions/artifact v2+.
 
 on:
   push:
-    branches: [main, "feat/**", "fix/**"]
+    branches: [main, "feat/**", "fix/**", "chore/**", "docs/**", "ci/**", "refactor/**", "test/**"]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: devbox-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   fast-check:
     name: Version, Rust & Web Checks (devbox-host)
     runs-on: devbox-host
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_DIR: /home/dev/.cache/quizradar-ci-target
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,24 +32,26 @@ jobs:
           node apps/web/src/contract/regenerate.mjs --check
       - name: Rust fmt, clippy & workspace tests
         run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
           cargo fmt --all --check
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
-      - name: Web lint, format, typecheck & tests
+      - name: Install workspace deps & build WASM bindings
         run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
           pnpm install --frozen-lockfile
+          WASM_BINDGEN_VERSION="$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | grep '^version' | head -1 | cut -d'"' -f2)"
+          if ! wasm-bindgen --version 2>/dev/null | grep -Fq "$WASM_BINDGEN_VERSION"; then
+            cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked --force
+          fi
+          # Must run before `pnpm typecheck` and `pnpm test`: `wasmBridge.ts`
+          # statically imports the gitignored `apps/web/public/wasm/quizradar_wasm.js`.
+          pnpm --dir apps/web build:wasm
+      - name: Web & landing lint, format, typecheck, tests & landing build
+        run: |
           pnpm lint
           pnpm format:check
           pnpm typecheck
           pnpm test
           pnpm test:tooling
-      - name: Upload build artifacts (if generated)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: quizradar-devbox-${{ github.run_number }}
-          path: |
-            apps/web/dist
-            apps/android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: ignore
-          retention-days: 14
+          pnpm --filter @quizradar/landing build

@@ -748,6 +748,97 @@ class QuizRadarViewModel(
         _activeCreateEventDraft.value = draft
     }
 
+    fun ingestSharedText(
+        subject: String?,
+        text: String?,
+    ) {
+        viewModelScope.launch {
+            val fallback = com.quizradar.app.ui.share.ShareIngestParser.parse(subject, text)
+            val resolved =
+                try {
+                    val rawJson =
+                        core.parseSharedAnnouncementJson(
+                            subject.orEmpty(),
+                            text.orEmpty(),
+                        )
+                    parseAnnouncementDraftFromCoreJson(rawJson, fallback)
+                } catch (_: Exception) {
+                    fallback
+                }
+            _activeCreateEventDraft.value = resolved
+        }
+    }
+
+    fun ingestSharedMedia(
+        documentBytes: ByteArray,
+        mime: String,
+        fileName: String,
+    ) {
+        viewModelScope.launch {
+            try {
+                val b64 = android.util.Base64.encodeToString(documentBytes, android.util.Base64.NO_WRAP)
+                val apiKey = _geminiApiKey.value.trim().ifEmpty { core.geminiApiKey().orEmpty() }
+                val rawJson = core.extractAnnouncementFromDocumentJson(b64, mime, apiKey)
+                val fallback =
+                    com.quizradar.app.ui.share.SharedEventDraft(
+                        title = fileName.substringBeforeLast('.').ifBlank { "Shared Announcement" },
+                        notes = "",
+                    )
+                _activeCreateEventDraft.value = parseAnnouncementDraftFromCoreJson(rawJson, fallback)
+                if (_aiTrialEnabled.value) {
+                    _trialAiQuotaJson.value =
+                        runCatching { core.getTrialAiQuotaJson() }.getOrDefault("{}")
+                }
+            } catch (e: Exception) {
+                showToast(e.message ?: "Could not extract announcement from shared file.")
+            }
+        }
+    }
+
+    private fun parseAnnouncementDraftFromCoreJson(
+        rawJson: String,
+        fallback: com.quizradar.app.ui.share.SharedEventDraft,
+    ): com.quizradar.app.ui.share.SharedEventDraft {
+        val obj = org.json.JSONObject(rawJson)
+
+        fun optClean(key: String): String = if (obj.isNull(key)) "" else obj.optString(key, "").trim()
+
+        val title = optClean("title").ifEmpty { fallback.title }
+        val courseId = optClean("course_id").ifEmpty { null } ?: fallback.courseId
+        val dateStr =
+            optClean("date_iso").ifEmpty {
+                optClean("date")
+            }
+        val date =
+            if (dateStr.isNotEmpty()) {
+                try {
+                    java.time.LocalDate.parse(dateStr)
+                } catch (_: Exception) {
+                    fallback.dateIso
+                }
+            } else {
+                fallback.dateIso
+            }
+        val startTime = optClean("start_time").ifEmpty { null } ?: fallback.startTime
+        val endTime = optClean("end_time").ifEmpty { null } ?: fallback.endTime
+        val note = optClean("ai_inference_note")
+        val room = optClean("room")
+        val notesParts =
+            buildList {
+                if (room.isNotEmpty()) add("Room: $room")
+                if (note.isNotEmpty()) add(note)
+                if (fallback.notes.isNotBlank()) add(fallback.notes)
+            }
+        return com.quizradar.app.ui.share.SharedEventDraft(
+            title = title,
+            notes = notesParts.joinToString("\n"),
+            courseId = courseId,
+            dateIso = date,
+            startTime = startTime,
+            endTime = endTime,
+        )
+    }
+
     fun dismissCreateEventDraft() {
         _activeCreateEventDraft.value = null
     }

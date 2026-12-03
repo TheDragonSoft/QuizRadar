@@ -53,4 +53,4 @@ _Single canonical rulebook for human contributors and AI agents. Product & syste
 - [ ] Token storage: OS keyring (Desktop) / EncryptedSharedPreferences (Android) / memory-only (PWA)
 - [ ] OAuth uses PKCE + single-use random `state` (15 min); Drive/QR/LAN payloads are data-only
 - [ ] AI enable flow keeps verbatim free-tier disclosure ([`docs/product-spec.md`](./docs/product-spec.md)) and zero OAuth-bearer AI fallback
-- [ ] All network calls use `https://` (pinned TLS for ephemeral LAN sync); no telemetry, accounts, or analytics
+- [ ] All network calls use `https://` (pinned TLS for ephemeral LAN sync); no user accounts or third-party analytics (strictly opt-out zero-PII 6-counter activation funnel via `workers/diagnostics-relay/` authorized 2026-11-22)

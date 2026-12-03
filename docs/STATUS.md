@@ -4,7 +4,7 @@ _Auto-maintained version snapshot & canonical verification commands (hard cap `<
 
 ## Snapshot
 
-- **Current Version:** `5.20.0` (source of truth: `tooling/version.json` → 5 stamped sinks)
+- **Current Version:** `5.22.0` (source of truth: `tooling/version.json` → 5 stamped sinks)
 - **Database Schema:** `SCHEMA_VERSION = 6` (SQLite `core/src/store/db.rs` + PWA IndexedDB `apps/web/src/pwadapters/idbStore.ts`)
 - **Primary Remote:** `origin` = Forgejo (`git@forgejo:GordyTheKat/QuizRadar.git`, auto-mirrored to GitHub `TheDragonSoft/QuizRadar`)
 - **Active CI:** Fast checks in `.forgejo/workflows/` (`devbox-host`); releases, Pages, SemVer rollup & emulator suites in `.github/workflows/`

@@ -6,7 +6,7 @@ _Maintainer submission package for Google OAuth Restricted-Scope Verification (C
 
 ## 1. Google OAuth Consent Screen & Brand Verification
 
-Configure in **Google Cloud Console → APIs & Services → OAuth consent screen** (External / Production):
+Configure in **Google Cloud Console → APIs & Services → OAuth consent screen** for project `quizradar-511922` (External / Production):
 
 | Field | Exact Value |
 |---|---|
@@ -28,7 +28,7 @@ Both `/privacy/` (containing the verbatim Google API Services User Data Policy �
 
 ### Verification Demo Video (Unlisted YouTube, English, ≤ 3 min)
 
-Show continuously: (1) homepage → footer `/privacy/` Limited Use disclosure; (2) Connect Google pausing 3s on the consent URL showing `client_id` + scopes; (3) Scan Now resolving Gmail announcements onto Radar; (4) Classroom item + Push to Google Calendar; (5) Drive AppData backup + Disconnect token wipe.
+Show continuously: (1) homepage → footer `/privacy/` Limited Use disclosure; (2) Connect Google pausing 3s on the consent URL showing `client_id=620389124802-...` + scopes; (3) Scan Now resolving Gmail announcements onto Radar; (4) Classroom item + Push to Google Calendar; (5) Drive AppData backup + Disconnect token wipe.
 
 ## 2. CASA Tier 2 Self-Audit Evidence Map (OWASP ASVS L2)
 

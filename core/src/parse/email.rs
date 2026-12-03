@@ -798,14 +798,36 @@ pub fn is_email_recent(sent: NaiveDate, reference: NaiveDate, max_age_days: i64)
 /// prefixed digit runs (`"118-10-2026datethis"`) do not poison later matches.
 #[must_use]
 pub fn find_course_code(text: &str) -> Option<String> {
+    scan_course_codes(text, true).into_iter().next()
+}
+
+/// Extracts all distinct course codes (`2–4` letters + optional whitespace +
+/// `3` digits + optional trailing letter) from `text`, preserving first-seen
+/// order and excluding common non-course abbreviations (month/protocol tags).
+#[must_use]
+pub fn find_all_course_codes(text: &str) -> Vec<String> {
+    scan_course_codes(text, false)
+}
+
+fn scan_course_codes(text: &str, stop_at_first: bool) -> Vec<String> {
+    const EXCLUDED_PREFIXES: &[&str] = &[
+        "HTTP", "ERR", "IMG", "VID", "AUD", "UTF", "ISO", "RFC", "JAN", "FEB", "MAR", "APR", "MAY",
+        "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+    ];
+
     let chars: Vec<char> = text.chars().collect();
     let len = chars.len();
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    let mut start = 0usize;
 
-    for start in 0..len {
+    while start < len {
         if !chars[start].is_ascii_alphabetic() {
+            start += 1;
             continue;
         }
         if start > 0 && char_is_word(chars[start - 1]) {
+            start += 1;
             continue; // `\b` prefix
         }
         let mut letters: Vec<char> = Vec::with_capacity(4);
@@ -815,10 +837,12 @@ pub fn find_course_code(text: &str) -> Option<String> {
             j += 1;
         }
         if letters.len() < 2 {
+            start += 1;
             continue;
         }
 
-        for take in (2..=letters.len()).rev() {
+        let mut matched_end: Option<usize> = None;
+        'outer: for take in (2..=letters.len()).rev() {
             for ws_len in 0..=1 {
                 let letter_end = start + take;
                 if ws_len == 1 && (letter_end >= len || !chars[letter_end].is_whitespace()) {
@@ -842,22 +866,32 @@ pub fn find_course_code(text: &str) -> Option<String> {
                     if probe < len && char_is_word(chars[probe]) {
                         continue; // trailing `\b`
                     }
-                    let mut code = String::with_capacity(7);
-                    for letter in &letters[..take] {
-                        code.push(*letter);
+                    let prefix: String = letters[..take].iter().collect();
+                    if !stop_at_first && EXCLUDED_PREFIXES.contains(&prefix.as_str()) {
+                        continue;
                     }
+                    let mut code = String::with_capacity(7);
+                    code.push_str(&prefix);
                     code.push(chars[digits_start]);
                     code.push(chars[digits_start + 1]);
                     code.push(chars[digits_start + 2]);
                     if trailer == 1 {
                         code.push(chars[digit_end].to_ascii_uppercase());
                     }
-                    return Some(code);
+                    if stop_at_first {
+                        return vec![code];
+                    }
+                    if seen.insert(code.clone()) {
+                        found.push(code);
+                    }
+                    matched_end = Some(probe);
+                    break 'outer;
                 }
             }
         }
+        start = matched_end.unwrap_or(start + 1);
     }
-    None
+    found
 }
 
 /// Match a course from text against the student's enrolled schedule courses.
@@ -1363,6 +1397,33 @@ pub fn is_candidate_assessment_email(
             && !body_lower.contains("will be held")))
         && !has_remake;
     if is_solution_or_material_only {
+        return false;
+    }
+
+    // Course administrative/logistics notices (project group signups,
+    // discussion slots, office hours, seating) are not scheduled assessments
+    // unless the subject explicitly announces an exam/quiz/assignment.
+    let is_logistics_notice = [
+        "project groups",
+        "project group",
+        "discussion slots",
+        "discussion slot",
+        "group formation",
+        "team formation",
+        "office hours",
+        "seating arrangement",
+        "sign-up sheet",
+        "sign up sheet",
+    ]
+    .iter()
+    .any(|p| subject_lower.contains(p));
+    if is_logistics_notice
+        && !subject_has_core_assessment
+        && !has_remake
+        && !subject_has_scheduling
+        && !contains_ascii_word(subject_lower, "exam")
+        && !contains_ascii_word(subject_lower, "test")
+    {
         return false;
     }
 
@@ -3156,6 +3217,39 @@ mod tests {
             find_course_code("118-10-2026datethe CSE241"),
             Some("CSE241".to_string())
         );
+    }
+
+    #[test]
+    fn find_all_course_codes_extracts_unique_codes_and_skips_noise_prefixes() {
+        assert_eq!(
+            find_all_course_codes(
+                "Cross-listed CSE 241 / COMP241 and CS 101A; also CSE241 again, plus HTTP404 and OCT202"
+            ),
+            vec![
+                "CSE241".to_string(),
+                "COMP241".to_string(),
+                "CS101A".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn logistics_notices_like_project_groups_are_not_assessments() {
+        assert!(!is_candidate_assessment_email(
+            "cse354: course project groups, topics and discussion slots",
+            "lms@e-learning.uni.edu",
+            "please pick your project group before the midterm period starts."
+        ));
+        assert!(is_candidate_assessment_email(
+            "cse354: midterm exam",
+            "lms@e-learning.uni.edu",
+            "held on monday at 10:00 am"
+        ));
+        assert!(is_candidate_assessment_email(
+            "in-class assignment 2",
+            "prof@uni.edu",
+            "scheduled for wednesday"
+        ));
     }
 
     // --- wording helpers --------------------------------------------------------

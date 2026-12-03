@@ -261,6 +261,9 @@ interface QuizRadarCore {
         refDate: LocalDate = LocalDate.now(),
     ): String = throw UnsupportedOperationException("reassignAssessmentCourse is not supported by this fake")
 
+    /** Returns a JSON array of sorted course codes seen in assessments or emails not yet linked to a course. */
+    suspend fun listUnlinkedCourseCodes(): String = "[]"
+
     /**
      * The canonical transactional reset: ONE SQLite transaction wipes every
      * owned table (feeds, config, tokens metadata, attendance, flashcards,

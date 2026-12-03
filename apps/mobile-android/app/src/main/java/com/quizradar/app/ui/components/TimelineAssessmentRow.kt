@@ -93,6 +93,7 @@ internal fun StatusTag(
     contentColor: Color,
     modifier: Modifier = Modifier,
     tabular: Boolean = false,
+    singleLine: Boolean = true,
     spokenContent: String? = null,
 ) {
     // A tag that spells out more than its label (the conflict warning)
@@ -110,6 +111,9 @@ internal fun StatusTag(
                 fontFeatureSettings = if (tabular) "tnum" else null,
             ),
         color = contentColor,
+        maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+        softWrap = !singleLine,
+        overflow = TextOverflow.Ellipsis,
         modifier =
             modifier
                 .clip(MaterialTheme.shapes.small)
@@ -132,6 +136,7 @@ internal data class StatusTagStyle(
  */
 @Composable
 internal fun urgencyTagStyle(daysUntil: Int?): StatusTagStyle? {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val label =
         when (daysUntil) {
             null -> return null
@@ -142,7 +147,7 @@ internal fun urgencyTagStyle(daysUntil: Int?): StatusTagStyle? {
     val container =
         when (daysUntil) {
             0 -> MaterialTheme.colorScheme.errorContainer
-            1 -> StatusColors.warningBadge.copy(alpha = 0.18f)
+            1 -> StatusColors.warningBadge.copy(alpha = if (isDark) 0.22f else 0.18f)
             else ->
                 if (daysUntil < 0) {
                     MaterialTheme.colorScheme.surfaceVariant
@@ -153,7 +158,7 @@ internal fun urgencyTagStyle(daysUntil: Int?): StatusTagStyle? {
     val content =
         when (daysUntil) {
             0 -> MaterialTheme.colorScheme.onErrorContainer
-            1 -> MaterialTheme.colorScheme.onSurface
+            1 -> if (isDark) Color(0xFFFCD34D) else Color(0xFF92400E)
             else ->
                 if (daysUntil < 0) {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -343,6 +348,7 @@ fun TimelineAssessmentRow(
                         text = warning,
                         containerColor = StatusColors.warningBadge.copy(alpha = 0.18f),
                         contentColor = MaterialTheme.colorScheme.onSurface,
+                        singleLine = false,
                     )
                 }
             }

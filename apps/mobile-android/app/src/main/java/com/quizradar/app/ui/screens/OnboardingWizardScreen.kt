@@ -52,8 +52,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,7 +94,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.quizradar.app.model.AppSnapshotModel
-import com.quizradar.app.ui.ACADEMIC_TRACKS
 import com.quizradar.app.ui.QuizRadarViewModel
 import com.quizradar.app.ui.TimetableImportState
 import com.quizradar.app.ui.components.OAuthClientIdFields
@@ -105,9 +102,9 @@ import com.quizradar.app.ui.components.TimetableImportErrorDialog
 import com.quizradar.app.ui.components.TimetableImportPreviewDialog
 import com.quizradar.app.ui.components.TimetableImportWorkingDialog
 import com.quizradar.app.ui.detail.CourseEditorSheet
+import com.quizradar.app.ui.detail.buildUnlinkedCourseCodeOptions
 import com.quizradar.app.ui.icons.Icons
 import com.quizradar.app.ui.readScaledImage
-import com.quizradar.app.ui.theme.ChipLeadingCheck
 import com.quizradar.app.ui.theme.CoursePalette
 import com.quizradar.app.ui.theme.PillButtonContentPadding
 import com.quizradar.app.ui.theme.PillButtonMinHeight
@@ -116,17 +113,11 @@ import com.quizradar.app.ui.theme.filledPill
 import com.quizradar.app.ui.theme.quietCardBorder
 import com.quizradar.app.ui.theme.quietCardColors
 import com.quizradar.app.ui.theme.quietCardElevation
-import com.quizradar.app.ui.theme.quietChipColors
 import com.quizradar.app.ui.theme.quietTextFieldColors
 import com.quizradar.app.ui.theme.tonalPill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-// The three presets the spec names (`01` §4.1: Medicine / Business / Sciences)
-// live in one shared list (`com.quizradar.app.ui.ACADEMIC_TRACKS`) so the
-// wizard, the Settings card and the web tier agree on the stored ids.
-private val STUDY_TRACKS = ACADEMIC_TRACKS
 
 /** The wizard's six steps, in the order the audit (A07/A14) demands. */
 private const val ONBOARDING_STEP_COUNT = 6
@@ -153,9 +144,11 @@ fun OnboardingWizardScreen(
 ) {
     val context = LocalContext.current
     val currentStep by viewModel.onboardingStep.collectAsState()
-    // The persisted study-track preset (`01` §4.1) — the wizard shows what
-    // was saved and writes the answer straight through.
-    val savedTrack by viewModel.academicTrack.collectAsState()
+    val coreUnlinkedCodes by viewModel.unlinkedCourseCodes.collectAsState()
+    val (unlinkedCourseCodes, unlinkedCodeCounts) =
+        remember(snapshot.schedule.courses, snapshot.assessments, coreUnlinkedCodes) {
+            buildUnlinkedCourseCodeOptions(snapshot, coreUnlinkedCodes)
+        }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val isAmoled = isDark && MaterialTheme.colorScheme.background == Color.Black
 
@@ -391,8 +384,6 @@ fun OnboardingWizardScreen(
                                 (timetableImportState as? TimetableImportState.Failed)?.message
                             Step3Timetable(
                                 snapshot = snapshot,
-                                savedTrack = savedTrack,
-                                onTrackSelected = { viewModel.setAcademicTrack(it) },
                                 aiEnabled = aiEnabled,
                                 importErrorMessage = importError,
                                 onDismissImportError = { viewModel.dismissTimetableImport() },
@@ -455,6 +446,8 @@ fun OnboardingWizardScreen(
                         viewModel.upsertCourse(newCourse, slots)
                         isAddCourseOpen = false
                     },
+                    unlinkedCourseCodes = unlinkedCourseCodes,
+                    unlinkedCodeCounts = unlinkedCodeCounts,
                 )
             }
 
@@ -810,12 +803,9 @@ private fun Step2AiConsent(
 // =============================================================================
 // STEP 3: TIMETABLE & COURSES (import requires the AI-consent step; A14/A07)
 // =============================================================================
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Step3Timetable(
     snapshot: AppSnapshotModel,
-    savedTrack: String?,
-    onTrackSelected: (String) -> Unit,
     aiEnabled: Boolean,
     importErrorMessage: String?,
     onDismissImportError: () -> Unit,
@@ -829,17 +819,6 @@ private fun Step3Timetable(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // The persisted preset wins; the chips write straight through to the
-    // store, so the answer survives the wizard (`01` §4.1). With no saved
-    // answer NO chip is highlighted — a pre-selected default would look like
-    // a choice the user never made.
-    var selectedTrack by rememberSaveable(savedTrack) {
-        mutableStateOf(savedTrack)
-    }
-    // A value saved by an older build (or a restored backup) may name a preset
-    // that no longer exists - say so instead of silently highlighting nothing.
-    val knownTrack = STUDY_TRACKS.any { it.first == selectedTrack }
-
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = "Your Courses & Timetable",
@@ -851,51 +830,6 @@ private fun Step3Timetable(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Academic rhythm preset chips
-        Text(
-            text = "Academic Rhythm Preset",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            STUDY_TRACKS.forEach { (id, label) ->
-                FilterChip(
-                    selected = selectedTrack == id,
-                    onClick = {
-                        selectedTrack = id
-                        onTrackSelected(id)
-                    },
-                    // Selection is never colour-only: the picked chip carries
-                    // the leading check (design system §4).
-                    leadingIcon = { if (selectedTrack == id) ChipLeadingCheck() },
-                    colors = FilterChipDefaults.quietChipColors(),
-                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                    modifier = Modifier.defaultMinSize(minHeight = PillButtonMinHeight),
-                )
-            }
-        }
-        if (!knownTrack) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text =
-                    if (selectedTrack == null) {
-                        "Not set — pick the field that matches your programme (optional)."
-                    } else {
-                        "Saved preset \"$selectedTrack\" is not one of the current options — " +
-                            "pick one to replace it."
-                    },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
 
         Spacer(modifier = Modifier.height(16.dp))
 

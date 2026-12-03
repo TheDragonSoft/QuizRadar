@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -52,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +63,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -90,6 +93,7 @@ import com.quizradar.app.ui.theme.quietCardColors
 import com.quizradar.app.ui.theme.quietCardElevation
 import com.quizradar.app.ui.theme.quietChipColors
 import com.quizradar.app.ui.theme.tonalPill
+import java.time.LocalDate
 
 internal fun formatReadinessDisplay(
     totalTopicsCount: Int,
@@ -168,6 +172,24 @@ private fun resolveDashboardCourseColorHex(
     if (courseId.isNullOrBlank()) return null
     return courseColorById[courseId]
         ?: courseColorById.entries.firstOrNull { it.key.equals(courseId, ignoreCase = true) }?.value
+}
+
+/**
+ * Returns true for unscheduled, topicless course notices (such as generic
+ * email announcements that carry only the fallback `"Announced syllabus material..."`
+ * line and no confirmed date). Separating these into an Announcements tab keeps
+ * "What should I study now?" focused on concrete assessments.
+ */
+internal fun isGeneralAnnouncementNotice(
+    dateIso: LocalDate?,
+    topics: List<String>,
+): Boolean =
+    dateIso == null &&
+        (topics.isEmpty() || topics.all { it.startsWith("Announced syllabus material", ignoreCase = true) })
+
+private enum class DashboardTabSegment {
+    RADAR,
+    ANNOUNCEMENTS,
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -250,8 +272,19 @@ fun DashboardScreen(
     // placeholders after) instead of SQLite row order where NULL dates led.
     val upcomingAssessments =
         dash.allUpcoming.ifEmpty { assessments.filter { it.isUpcoming } }
+    val (announcementNotices, realAssessments) =
+        remember(upcomingAssessments) {
+            upcomingAssessments.partition { a -> isGeneralAnnouncementNotice(a.dateIso, a.topics) }
+        }
+    val actionableStudyRecs =
+        remember(dash.studyRecommendations) {
+            dash.studyRecommendations.filter { rec ->
+                !isGeneralAnnouncementNotice(rec.dateIso, rec.topics.map { it.topic })
+            }
+        }
+    var activeSegment by rememberSaveable { mutableStateOf(DashboardTabSegment.RADAR) }
     val filteredTimeline =
-        upcomingAssessments.filter { a ->
+        realAssessments.filter { a ->
             if (sourceFilter != "ALL") {
                 if (!a.source.equals(sourceFilter, ignoreCase = true) &&
                     !a.source.contains(sourceFilter, ignoreCase = true)
@@ -269,7 +302,7 @@ fun DashboardScreen(
     val typeChips =
         buildList {
             add("ALL")
-            upcomingAssessments
+            realAssessments
                 .map { it.assessmentType }
                 .filter { it.isNotBlank() }
                 .distinct()
@@ -280,7 +313,7 @@ fun DashboardScreen(
     val sourceChips =
         buildList {
             add("ALL")
-            upcomingAssessments
+            realAssessments
                 .map { it.source.trim() }
                 .filter { it.isNotBlank() }
                 .distinctBy { it.lowercase() }
@@ -290,7 +323,7 @@ fun DashboardScreen(
                 add(sourceFilter)
             }
         }
-    val nextAssessment = dash.nextUp ?: upcomingAssessments.firstOrNull()
+    val nextAssessment = dash.nextUp ?: realAssessments.firstOrNull()
 
     val weekCount = dash.upcomingThisWeek.size
     val hasTrackedTopics = dash.totalTopicsCount > 0
@@ -484,6 +517,120 @@ fun DashboardScreen(
                 return@LazyColumn
             }
 
+            // Top segment switcher: Study Radar vs Announcements
+            item {
+                val trackShape = RoundedCornerShape(14.dp)
+                val pillShape = RoundedCornerShape(10.dp)
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(trackShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                shape = trackShape,
+                            ).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DashboardTabSegment.entries.forEach { seg ->
+                        val isSelected = activeSegment == seg
+                        val label =
+                            when (seg) {
+                                DashboardTabSegment.RADAR -> "Study Radar"
+                                DashboardTabSegment.ANNOUNCEMENTS ->
+                                    if (announcementNotices.isEmpty()) {
+                                        "Announcements"
+                                    } else {
+                                        "Announcements (${announcementNotices.size})"
+                                    }
+                            }
+                        Box(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 40.dp)
+                                    .clip(pillShape)
+                                    .background(
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    ).selectable(
+                                        selected = isSelected,
+                                        role = Role.Tab,
+                                        onClick = { activeSegment = seg },
+                                    ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color =
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (activeSegment == DashboardTabSegment.ANNOUNCEMENTS) {
+                if (announcementNotices.isEmpty()) {
+                    item {
+                        EmptyDashboardStateCard(
+                            title = "No unscheduled notices",
+                            desc =
+                                "Course notices without a confirmed date or topic list appear here, " +
+                                    "keeping your Study Radar focused on scheduled exams and tasks.",
+                            icon = Icons.Outlined.Email,
+                            primaryButtonLabel = "Scan now",
+                            onPrimaryClick = { viewModel.runScan() },
+                            secondaryButtonLabel = "Back to Study Radar",
+                            onSecondaryClick = { activeSegment = DashboardTabSegment.RADAR },
+                        )
+                    }
+                } else {
+                    item {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Course Announcements",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Unscheduled notices — tap one to assign a course or set a date.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    itemsIndexed(announcementNotices, key = { _, notice -> notice.id }) { _, notice ->
+                        AnnouncementNoticeCard(
+                            notice = notice,
+                            courseColorHex =
+                                resolveDashboardCourseColorHex(
+                                    notice.courseId,
+                                    courseColorById,
+                                ),
+                            onClick = { viewModel.openAssessmentDetail(notice.id) },
+                        )
+                    }
+                }
+                item { Spacer(modifier = Modifier.height(16.dp)) }
+                return@LazyColumn
+            }
+
             // Next Up hero — the desktop radar card (gradient + starfield sky).
             item {
                 val nextUp = dash.nextUp
@@ -508,7 +655,7 @@ fun DashboardScreen(
 
             // WHAT SHOULD I STUDY NOW? — prioritized above secondary setup
             // prompts so study actions stay cleanly above the fold.
-            if (dash.studyRecommendations.isNotEmpty()) {
+            if (actionableStudyRecs.isNotEmpty()) {
                 item {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
@@ -525,7 +672,7 @@ fun DashboardScreen(
                     }
                 }
                 itemsIndexed(
-                    dash.studyRecommendations,
+                    actionableStudyRecs,
                     key = { _, rec -> "${rec.assessmentId}::${rec.title}" },
                 ) { index, rec ->
                     StudyRecommendationCard(
@@ -1378,6 +1525,76 @@ private fun NextAssessmentCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AnnouncementNoticeCard(
+    notice: AssessmentModel,
+    courseColorHex: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = CoursePalette.get(notice.courseId, courseColorHex)
+    val courseTextColor = CoursePalette.textOnSurface(notice.courseId, isDark, courseColorHex)
+    val courseLabel = notice.courseName?.takeIf { it.isNotBlank() } ?: notice.courseId ?: "General"
+
+    Card(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.quietCardColors(),
+        elevation = CardDefaults.quietCardElevation(),
+        border = CardDefaults.quietCardBorder(),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(8.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .background(palette.color),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = courseLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = courseTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                StatusTag(
+                    text = notice.source,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = notice.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Date not confirmed · Tap to set a date or assign course",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -14,11 +14,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import com.quizradar.app.core.QuizRadarEngine
 import com.quizradar.app.ui.screens.CalendarScreen
 import com.quizradar.app.ui.theme.QuizRadarTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -370,5 +373,45 @@ class CalendarScreenWindowTest {
         viewModel.loadState()
         composeTestRule.waitForIdle()
         composeTestRule.onAllNodesWithContentDescription("TUE 08:00", substring = true).onFirst().assertExists()
+    }
+
+    @Test
+    fun calendarViewMode_persistsAcrossReload_andDayViewSupportsHorizontalPaging() {
+        val testDate = LocalDate.parse("2026-10-25") // Sunday
+        val engine = QuizRadarEngine.createInMemory(coreDispatcher = Dispatchers.Unconfined)
+
+        runBlocking {
+            engine.upsertCourse(
+                """{ "id": "CS101", "name": "Intro to CS", "color": "#1a73e8" }""",
+                "[]",
+                testDate,
+            )
+        }
+
+        val initialViewModel = QuizRadarViewModel(engine, coreDispatcher = Dispatchers.Main.immediate) { testDate }
+        initialViewModel.loadState()
+        initialViewModel.setCalendarViewMode(CalendarViewMode.DAY)
+        assertEquals(CalendarViewMode.DAY, initialViewModel.calendarViewMode.value)
+
+        // Fresh ViewModel reading from the same core store restores CalendarViewMode.DAY.
+        val reloadedViewModel = QuizRadarViewModel(engine, coreDispatcher = Dispatchers.Main.immediate) { testDate }
+        reloadedViewModel.loadState()
+        assertEquals(CalendarViewMode.DAY, reloadedViewModel.calendarViewMode.value)
+
+        composeTestRule.setContent {
+            QuizRadarTheme {
+                val state = reloadedViewModel.uiState.collectAsState().value
+                if (state is UiState.Ready) {
+                    CalendarScreen(snapshot = state.snapshot, viewModel = reloadedViewModel)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("calendar_day_pager").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("calendar_day_pager").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+
+        assertEquals(testDate.plusDays(1), reloadedViewModel.selectedCalendarDate.value)
     }
 }

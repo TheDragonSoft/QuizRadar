@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -26,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.quizradar.app.model.AppSnapshotModel
 import com.quizradar.app.ui.QuizRadarViewModel
 import com.quizradar.app.ui.components.GpaHistoryCard
+import com.quizradar.app.ui.detail.GradeEditorSheet
 import com.quizradar.app.ui.theme.ChipLeadingCheck
 import com.quizradar.app.ui.theme.StatusColors
 import com.quizradar.app.ui.theme.quietCardBorder
@@ -174,7 +177,7 @@ private fun attemptTimestampLabel(timestamp: String): String {
  * `listQuizAttempts`. A course without graded work shows "—", an unreachable
  * or already-secured target reports the honest note instead of a number.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GradeCenterScreen(
     snapshot: AppSnapshotModel,
@@ -191,6 +194,8 @@ fun GradeCenterScreen(
 
     var scaleKey by rememberSaveable { mutableStateOf("4.0") }
     var selectedCourseId by rememberSaveable { mutableStateOf("") }
+    var editingGradeAssessmentId by rememberSaveable { mutableStateOf<String?>(null) }
+    val gradeEditorSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Reset per scale: each scale has its own letter set (or numeric entry).
     var targetLetter by rememberSaveable(scaleKey) {
         mutableStateOf(
@@ -211,10 +216,10 @@ fun GradeCenterScreen(
             snapshot.assessments.filter { it.courseId == selectedCourse?.id }
         }
 
-    LaunchedEffect(scaleKey) {
+    LaunchedEffect(scaleKey, snapshot.grades, snapshot.assessments) {
         viewModel.refreshGpaSummary(scaleKey)
     }
-    LaunchedEffect(selectedCourse?.id, scaleKey, targetLetter, percentTargetDraft) {
+    LaunchedEffect(selectedCourse?.id, scaleKey, targetLetter, percentTargetDraft, snapshot.grades) {
         val courseId = selectedCourse?.id ?: return@LaunchedEffect
         if (scale.letters == null) {
             val value = percentTargetDraft.trim().toDoubleOrNull()
@@ -316,7 +321,7 @@ fun GradeCenterScreen(
                             achieved = record?.achievedScore ?: assessment.achievedScore,
                             maxScore = record?.maxScore ?: assessment.maxScore,
                             weight = record?.weightagePercent ?: assessment.weightagePercent,
-                            onClick = { viewModel.openAssessmentDetail(assessment.id) },
+                            onClick = { editingGradeAssessmentId = assessment.id },
                         )
                     }
                 }
@@ -411,6 +416,27 @@ fun GradeCenterScreen(
                 }
             }
         }
+    }
+
+    val editingAssessment =
+        editingGradeAssessmentId?.let { targetId ->
+            snapshot.assessments.firstOrNull { it.id == targetId }
+        }
+    if (editingAssessment != null) {
+        GradeEditorSheet(
+            assessment = editingAssessment,
+            gradeRecord = snapshot.grades[editingAssessment.id],
+            sheetState = gradeEditorSheetState,
+            onDismiss = { editingGradeAssessmentId = null },
+            onSaveGrade = { achieved, max, weight ->
+                viewModel.saveGrade(editingAssessment.id, achieved, max, weight)
+            },
+            onOpenFullDetails = {
+                val targetId = editingAssessment.id
+                editingGradeAssessmentId = null
+                viewModel.openAssessmentDetail(targetId)
+            },
+        )
     }
 }
 

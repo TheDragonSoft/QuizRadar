@@ -67,6 +67,21 @@ enum class DashboardSubTab {
     OVERVIEW,
 }
 
+enum class CalendarViewMode(
+    val label: String,
+    val storageKey: String,
+) {
+    DAY("Day", "day"),
+    THREE_DAY("3-Day", "three_day"),
+    WEEK("Week", "week"),
+    ;
+
+    companion object {
+        fun fromStorageKey(raw: String?): CalendarViewMode =
+            entries.firstOrNull { it.storageKey.equals(raw?.trim(), ignoreCase = true) } ?: THREE_DAY
+    }
+}
+
 /**
  * The AI timetable-image import (`01` §4.1).
  *
@@ -266,6 +281,12 @@ class QuizRadarViewModel(
 
     private val _selectedCalendarDate = MutableStateFlow(clockDate())
     val selectedCalendarDate: StateFlow<LocalDate> = _selectedCalendarDate.asStateFlow()
+
+    private val _calendarViewMode = MutableStateFlow(CalendarViewMode.THREE_DAY)
+    val calendarViewMode: StateFlow<CalendarViewMode> = _calendarViewMode.asStateFlow()
+
+    private val _unlinkedCourseCodes = MutableStateFlow<List<String>>(emptyList())
+    val unlinkedCourseCodes: StateFlow<List<String>> = _unlinkedCourseCodes.asStateFlow()
 
     /**
      * The ViewModel's injected "today" (production: `LocalDate.now()`).
@@ -943,6 +964,8 @@ class QuizRadarViewModel(
                             core.getConfigString("preferred_dark_theme") ?: "obsidian"
                     }
                     _academicTrack.value = core.getConfigString("academic_track")
+                    _calendarViewMode.value =
+                        CalendarViewMode.fromStorageKey(core.getConfigString("calendar_view_mode"))
                     // The "Last synced" stamp the core writes ONLY after a scan
                     // in which a source really ran (`core/src/ffi.rs`).
                     _lastSyncedStamp.value = core.getConfigString("last_gmail_sync")
@@ -982,6 +1005,7 @@ class QuizRadarViewModel(
                     reloadAttendance()
                     reloadStudyAnalytics()
                     reloadPersistentReviewState()
+                    reloadUnlinkedCourseCodes()
 
                     _uiState.value = UiState.Ready(snapshot)
                     lastLoadedDate = refDate
@@ -1010,6 +1034,7 @@ class QuizRadarViewModel(
                     // change when the day changes even if no session ran.
                     reloadAttendance()
                     reloadStudyAnalytics()
+                    reloadUnlinkedCourseCodes()
                     _uiState.value = UiState.Ready(snapshot)
                     lastLoadedDate = refDate
                     _userName.value = core.getConfigString("user_name") ?: ""
@@ -1329,6 +1354,7 @@ class QuizRadarViewModel(
                 val snapshot = QuizRadarJsonParser.parseAppSnapshot(updatedJson)
                 _uiState.value = UiState.Ready(snapshot)
                 lastLoadedDate = refDate
+                reloadUnlinkedCourseCodes()
                 onStateMutated?.invoke()
                 showToast("Assigned to $newCourseId")
                 onResult(AssessmentSaveResult.Saved)
@@ -1390,6 +1416,27 @@ class QuizRadarViewModel(
     fun jumpToDate(date: LocalDate) {
         _currentWeekStart.value = getWeekStart(date)
         _selectedCalendarDate.value = date
+    }
+
+    fun setCalendarViewMode(mode: CalendarViewMode) {
+        _calendarViewMode.value = mode
+        persistConfig("calendar_view_mode", mode.storageKey)
+    }
+
+    private suspend fun reloadUnlinkedCourseCodes() {
+        val codes =
+            try {
+                val raw = callCore { core.listUnlinkedCourseCodes() }
+                val arr = JSONArray(raw)
+                (0 until arr.length())
+                    .mapNotNull { idx -> arr.optString(idx).trim().takeIf { it.isNotEmpty() } }
+                    .distinct()
+            } catch (_: UnsupportedOperationException) {
+                emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        _unlinkedCourseCodes.value = codes
     }
 
     // --- Persistent review states (GPA / flashcards / mistake bank / history) ---
@@ -2144,6 +2191,7 @@ class QuizRadarViewModel(
                 val snapshot = QuizRadarJsonParser.parseAppSnapshot(updatedJson)
                 _uiState.value = UiState.Ready(snapshot)
                 lastLoadedDate = refDate
+                reloadUnlinkedCourseCodes()
                 onStateMutated?.invoke()
                 showToast("Course ${course.id.uppercase()} saved")
                 onComplete?.invoke()
@@ -2164,6 +2212,7 @@ class QuizRadarViewModel(
                 val snapshot = QuizRadarJsonParser.parseAppSnapshot(updatedJson)
                 _uiState.value = UiState.Ready(snapshot)
                 lastLoadedDate = refDate
+                reloadUnlinkedCourseCodes()
                 onStateMutated?.invoke()
                 showToast("Course $code deleted")
                 onComplete?.invoke()
@@ -2425,6 +2474,7 @@ class QuizRadarViewModel(
                     _lastScanReport.value = report
                     _lastSyncedStamp.value = core.getConfigString("last_gmail_sync")
                     refreshState()
+                    reloadUnlinkedCourseCodes()
                     AnalyticsManager.trackScanCompleted(
                         source = "manual",
                         assessmentCount = report.totalNew + report.totalUpdated,
@@ -3241,7 +3291,33 @@ class QuizRadarViewModel(
         }
     }
 
-    fun exportPeerSyncQrMatrix(onResult: (com.quizradar.app.core.QrCodeEncoder.QrMatrix, Boolean) -> Unit) {
+    fun exportSyncFile(
+        cacheDir: java.io.File,
+        onResult: (java.io.File) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val payloadJson = callCore { core.exportSyncPayload("quizradar-android") }
+                val file =
+                    withContext(Dispatchers.IO) {
+                        val exportDir = java.io.File(cacheDir, "sync-exports")
+                        exportDir.mkdirs()
+                        exportDir.listFiles()?.forEach { old -> if (old.isFile) old.delete() }
+                        val outFile = java.io.File(exportDir, "quizradar-sync-${clockDate()}.json")
+                        outFile.writeText(payloadJson)
+                        outFile
+                    }
+                onResult(file)
+            } catch (e: Exception) {
+                showToast("Sync file export failed: ${e.message}")
+            }
+        }
+    }
+
+    fun exportPeerSyncQrMatrix(
+        onOverflow: (() -> Unit)? = null,
+        onResult: (com.quizradar.app.core.QrCodeEncoder.QrMatrix, Boolean) -> Unit,
+    ) {
         viewModelScope.launch {
             try {
                 val payloadJson = callCore { core.exportSyncPayload("quizradar-android") }
@@ -3255,7 +3331,11 @@ class QuizRadarViewModel(
                         }
                     }
                 if (result == null) {
-                    showToast("Schedule exceeds QR capacity; use Copy Sync Link instead.")
+                    if (onOverflow != null) {
+                        onOverflow()
+                    } else {
+                        showToast("Schedule exceeds QR capacity; use Copy Sync Link or Share Sync File instead.")
+                    }
                 } else {
                     onResult(result.first, result.second)
                 }

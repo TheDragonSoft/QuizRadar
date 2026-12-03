@@ -210,7 +210,7 @@ class AndroidUiCaptureTest {
         renderApp(viewModel)
         waitForText("Quiz 1")
         viewModel.selectTab("Focus")
-        waitForText("Focus 25m")
+        waitForText("Deep Focus")
         capturePng("focus-dark")
     }
 
@@ -351,10 +351,10 @@ class AndroidUiCaptureTest {
                 }
             }
         }
-        waitForText("Show Pairing QR Code")
-        composeTestRule.onNodeWithText("Show Pairing QR Code").performScrollTo()
+        waitForText("Show Pairing QR")
+        composeTestRule.onNodeWithText("Show Pairing QR").performScrollTo()
         capturePng("peer-sync-dark")
-        composeTestRule.onNodeWithText("Show Pairing QR Code").performClick()
+        composeTestRule.onNodeWithText("Show Pairing QR").performClick()
         waitForText("Scan with another phone's camera", timeoutMs = 10_000)
         composeTestRule.onNodeWithText("Scan with another phone's camera", substring = true).performScrollTo()
         capturePng("peer-qr-dark")

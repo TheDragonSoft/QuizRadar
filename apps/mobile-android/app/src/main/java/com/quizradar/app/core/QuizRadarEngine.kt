@@ -126,6 +126,8 @@ class QuizRadarEngine(
         }
     }
 
+    override suspend fun listUnlinkedCourseCodes(): String = onCore { store.listUnlinkedCourseCodes() }
+
     override suspend fun toggleTopic(
         topicKey: String,
         done: Boolean,

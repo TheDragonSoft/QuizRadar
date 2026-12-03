@@ -933,6 +933,8 @@ internal open class UniffiVTableCallbackInterfaceFfiTokenProvider(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1009,6 +1011,8 @@ internal interface UniffiLib : Library {
     fun uniffi_quizradar_core_fn_method_nativestore_list_quiz_attempts(`ptr`: Pointer,`assessmentId`: RustBuffer.ByValue,
     ): Long
     fun uniffi_quizradar_core_fn_method_nativestore_list_study_sessions(`ptr`: Pointer,`courseId`: RustBuffer.ByValue,
+    ): Long
+    fun uniffi_quizradar_core_fn_method_nativestore_list_unlinked_course_codes(`ptr`: Pointer,
     ): Long
     fun uniffi_quizradar_core_fn_method_nativestore_log_study_session(`ptr`: Pointer,`sessionJson`: RustBuffer.ByValue,`updatedAt`: RustBuffer.ByValue,`refDateIso`: RustBuffer.ByValue,
     ): Long
@@ -1362,6 +1366,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_quizradar_core_checksum_method_nativestore_list_study_sessions(
     ): Short
+    fun uniffi_quizradar_core_checksum_method_nativestore_list_unlinked_course_codes(
+    ): Short
     fun uniffi_quizradar_core_checksum_method_nativestore_log_study_session(
     ): Short
     fun uniffi_quizradar_core_checksum_method_nativestore_merge_sync_payload(
@@ -1610,6 +1616,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_quizradar_core_checksum_method_nativestore_list_study_sessions() != 27163.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_quizradar_core_checksum_method_nativestore_list_unlinked_course_codes() != 19916.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_quizradar_core_checksum_method_nativestore_log_study_session() != 37497.toShort()) {
@@ -2255,6 +2264,12 @@ public interface NativeStoreInterface {
      * read twin of [`Self::log_study_session`].
      */
     suspend fun `listStudySessions`(`courseId`: kotlin.String?): kotlin.String
+    
+    /**
+     * Returns a JSON array of sorted course codes seen in assessments or cached
+     * announcement emails that do not match any enrolled course or alias.
+     */
+    suspend fun `listUnlinkedCourseCodes`(): kotlin.String
     
     suspend fun `logStudySession`(`sessionJson`: kotlin.String, `updatedAt`: kotlin.String, `refDateIso`: kotlin.String): kotlin.String
     
@@ -3120,6 +3135,31 @@ open class NativeStore: Disposable, AutoCloseable, NativeStoreInterface {
             UniffiLib.INSTANCE.uniffi_quizradar_core_fn_method_nativestore_list_study_sessions(
                 thisPtr,
                 FfiConverterOptionalString.lower(`courseId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        QuizRadarFfiException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Returns a JSON array of sorted course codes seen in assessments or cached
+     * announcement emails that do not match any enrolled course or alias.
+     */
+    @Throws(QuizRadarFfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `listUnlinkedCourseCodes`() : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_quizradar_core_fn_method_nativestore_list_unlinked_course_codes(
+                thisPtr,
+                
             )
         },
         { future, callback, continuation -> UniffiLib.INSTANCE.ffi_quizradar_core_rust_future_poll_rust_buffer(future, callback, continuation) },

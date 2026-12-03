@@ -91,9 +91,9 @@ class ComposeUiSmokeTest {
         // 4. Click Focus tab
         composeTestRule.onNodeWithTag("bottom-nav-Focus").performClick()
         composeTestRule.waitForIdle()
-        // The Session segment renders the Pomodoro timer; its interval pill
-        // ("Focus 25m") is the stable marker of that section.
-        composeTestRule.onNodeWithText("Focus 25m").assertIsDisplayed()
+        // The Session segment renders the Pomodoro timer; its bottom cadence tile
+        // ("Deep Focus") is the stable marker of that section.
+        composeTestRule.onNodeWithText("Deep Focus").assertIsDisplayed()
 
         // 5. Navigate back to Dashboard
         composeTestRule.onNodeWithTag("bottom-nav-Dashboard").performClick()
@@ -144,10 +144,13 @@ class ComposeUiSmokeTest {
         composeTestRule.onNodeWithText("Data Management").assertExists()
         composeTestRule.onNodeWithText("About").assertExists()
 
-        // 2. Verify honesty disclosures exist
+        // 2. Verify feedback-cleaned appearance & honesty disclosures
         composeTestRule.onNodeWithText(
             "Zero-server mode: auth tokens & schedule data never leave this device.",
-        ).assertExists()
+        ).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Academic Rhythm Preset").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Solar Dawn (Default)").assertExists()
+        composeTestRule.onNodeWithText("Send Test Notification").assertExists()
         composeTestRule.onNodeWithText("Desktop only").assertExists()
         // The AI section carries the VERBATIM enable-time free-tier disclosure
         // (`05` §5.1): header + the exact consent sentence, never paraphrased.
@@ -157,6 +160,31 @@ class ComposeUiSmokeTest {
             substring = true,
         ).assertExists()
         composeTestRule.onNodeWithText("Reset All Data").assertExists()
+    }
+
+    @Test
+    fun settingsScreen_hidesTestNotificationButton_whenGatedOff() {
+        val testDate = LocalDate.parse("2026-10-25")
+        val engine = QuizRadarEngine.createInMemory(coreDispatcher = Dispatchers.Unconfined)
+        val viewModel = QuizRadarViewModel(engine, coreDispatcher = Dispatchers.Main.immediate) { testDate }
+        viewModel.loadState()
+
+        composeTestRule.setContent {
+            QuizRadarTheme {
+                val state = viewModel.uiState.value
+                if (state is UiState.Ready) {
+                    com.quizradar.app.ui.screens.SettingsScreen(
+                        snapshot = state.snapshot,
+                        viewModel = viewModel,
+                        onNavigateBack = {},
+                        showTestNotificationButton = false,
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Send Test Notification").assertDoesNotExist()
     }
 
     @Test

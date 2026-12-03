@@ -1293,6 +1293,13 @@ impl NativeStore {
         Ok(serde_json::to_string(&snapshot)?)
     }
 
+    /// Returns a JSON array of sorted course codes seen in assessments or cached
+    /// announcement emails that do not match any enrolled course or alias.
+    pub async fn list_unlinked_course_codes(&self) -> Result<String, QuizRadarFfiError> {
+        let codes = self.inner.list_unlinked_course_codes().await?;
+        Ok(serde_json::to_string(&codes)?)
+    }
+
     pub async fn delete_assessment(
         &self,
         id: String,
@@ -3848,5 +3855,32 @@ mod ffi_sync_tests {
         assert_eq!(quota["limit"], 10);
         assert_eq!(quota["remaining"], 9);
         server.verify().await;
+    }
+
+    #[tokio::test]
+    async fn list_unlinked_course_codes_ffi_returns_json_array() {
+        let store = fresh_store();
+        let ref_iso = "2026-11-20";
+        store
+            .upsert_course(
+                r##"{"id":"CSE241","name":"Data Structures","color":"#1a73e8"}"##.to_string(),
+                "[]".to_string(),
+                "2026-11-20T00:00:00Z".to_string(),
+                ref_iso.to_string(),
+            )
+            .await
+            .unwrap();
+        store
+            .upsert_assessment(
+                r#"{"id":"a-1","title":"Quiz 1","course_id":"CSE354","assessment_type":"Class Quiz","source":"Gmail"}"#.to_string(),
+                "2026-11-20T01:00:00Z".to_string(),
+                ref_iso.to_string(),
+            )
+            .await
+            .unwrap();
+
+        let raw = store.list_unlinked_course_codes().await.unwrap();
+        let parsed: Vec<String> = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed, vec!["CSE354".to_string()]);
     }
 }

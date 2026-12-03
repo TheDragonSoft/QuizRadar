@@ -17,8 +17,8 @@
     "core/src/plan/tasks.rs": "393b8f8badc358a850fe51df90c9b907be10749c1dd4f886bfd4e78d3a5dabba",
     "core/src/plan/conflicts.rs": "10e08f36c34eb1fbb628ed5733109d372b6d96cf083854d51ac6fd7b995f2dc3",
     "apps/desktop/src-tauri/src/commands/state.rs": "1e77eaa44969b5861c4bd1f96b95a82adad2968cfd8d49f4106593720de53570",
-    "core/src/store/repo.rs": "95fd75f4baf901a6258b8bf0ff7001e4a3c1a1323c36aeed90df8052204c9e09",
-    "core/src/ffi.rs": "ad7caa11744b41f12e6f0acb8399d8abc804c876469bf0bb9e7703271cbdba3a",
+    "core/src/store/repo.rs": "5e1161f216b4ed509705c26155cc8ac18d7802f1b9a50aa0568187744b093e8c",
+    "core/src/ffi.rs": "17e8fcba49a16516e9d3e420654ad9f12379217bf9a8faf648640ca051e13e69",
     "core/src/store/db.rs": "7bb13b760def20b915a1c214ddad9ea60b8c37702bcd69e9fee780cff4ecd4db"
   },
   "structs": {
@@ -2691,6 +2691,12 @@
         "add_alias: bool",
         "updated_at: String",
         "ref_date_iso: String"
+      ],
+      "returns": "Result<String, QuizRadarFfiError>"
+    },
+    "NativeStore.list_unlinked_course_codes": {
+      "parameters": [
+        "&self"
       ],
       "returns": "Result<String, QuizRadarFfiError>"
     },

@@ -27,10 +27,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quizradar.app.model.StudyRecommendationModel
 import com.quizradar.app.ui.theme.CoursePalette
-import com.quizradar.app.ui.theme.StatusColors
 import com.quizradar.app.ui.theme.quietCardBorder
 import com.quizradar.app.ui.theme.quietCardColors
 import com.quizradar.app.ui.theme.quietCardElevation
@@ -51,23 +51,7 @@ fun StudyRecommendationCard(
     val palette = CoursePalette.get(recommendation.courseId, resolvedColorHex)
     val courseTextColor = CoursePalette.textOnSurface(recommendation.courseId, isDark, resolvedColorHex)
 
-    // The urgency badge is the one tag shape, tinted by the same recipe as the
-    // timeline's urgencyTagStyle (TODAY = error container, TOMORROW = amber
-    // wash) so a badge reads identically on the Tasks and Calendar surfaces.
-    val (urgencyColor, urgencyBg) =
-        when (recommendation.urgencyBadge) {
-            "TODAY" ->
-                MaterialTheme.colorScheme.onErrorContainer to
-                    MaterialTheme.colorScheme.errorContainer
-            "TOMORROW" ->
-                MaterialTheme.colorScheme.onSurface to
-                    StatusColors.warningBadge.copy(alpha = 0.18f)
-            "PAST" ->
-                MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceVariant
-            else ->
-                MaterialTheme.colorScheme.onSecondaryContainer to
-                    MaterialTheme.colorScheme.secondaryContainer
-        }
+    val urgency = urgencyTagStyle(recommendation.daysUntil)
 
     Card(
         onClick = onClick,
@@ -83,7 +67,10 @@ fun StudyRecommendationCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(
                         modifier =
                             Modifier
@@ -96,14 +83,20 @@ fun StudyRecommendationCard(
                         text = "#$index • ${recommendation.courseName ?: recommendation.courseId ?: "General"}",
                         style = MaterialTheme.typography.labelMedium,
                         color = courseTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
 
-                if (recommendation.urgencyBadge != null) {
+                if (urgency != null) {
+                    Spacer(modifier = Modifier.width(12.dp))
                     StatusTag(
-                        text = recommendation.urgencyBadge,
-                        containerColor = urgencyBg,
-                        contentColor = urgencyColor,
+                        text = urgency.label,
+                        containerColor = urgency.container,
+                        contentColor = urgency.content,
+                        tabular = true,
+                        singleLine = true,
                     )
                 }
             }

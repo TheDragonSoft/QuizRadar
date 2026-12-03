@@ -30,7 +30,10 @@ const force = process.argv.includes("--force");
 
 const profile = release ? "release" : "debug";
 const profileDir = release ? "release" : "debug";
-const artifact = path.join(repoRoot, "target", target, profileDir, "quizradar_wasm.wasm");
+const targetRoot = process.env.CARGO_TARGET_DIR
+  ? path.resolve(process.env.CARGO_TARGET_DIR)
+  : path.join(repoRoot, "target");
+const artifact = path.join(targetRoot, target, profileDir, "quizradar_wasm.wasm");
 
 /** Run a command, failing loudly with the actual exit code. */
 function run(cmd, args) {

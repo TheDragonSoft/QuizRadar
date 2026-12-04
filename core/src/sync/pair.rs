@@ -550,10 +550,46 @@ mod tests {
         assert!(parse_lan_pair_uri(&bad_token).is_err());
 
         // Duplicate parameters (parameter smuggling) must be rejected
-        let dup_host = format!(
-            "quizradar://lan?h=8.8.8.8&h=192.168.1.42&p=51823&t={token}&fp={}&v=1",
-            URL_SAFE_NO_PAD.encode(fp)
-        );
-        assert!(parse_lan_pair_uri(&dup_host).is_err());
+        let fp_b64 = URL_SAFE_NO_PAD.encode(fp);
+        for bad_uri in [
+            format!("quizradar://lan?h=8.8.8.8&h=192.168.1.42&p=51823&t={token}&fp={fp_b64}&v=1"),
+            format!("quizradar://lan?h=192.168.1.42&p=51823&p=51824&t={token}&fp={fp_b64}&v=1"),
+            format!("quizradar://lan?h=192.168.1.42&p=51823&t={token}&t={token}&fp={fp_b64}&v=1"),
+            format!("quizradar://lan?h=192.168.1.42&p=51823&t={token}&fp={fp_b64}&fp={fp_b64}&v=1"),
+            format!("quizradar://lan?h=192.168.1.42&p=51823&t={token}&fp={fp_b64}&v=1&v=1"),
+            format!("quizradar://lan?h=192.168.1.42&p=51823&t={token}&fp={fp_b64}&v=2"),
+            format!("quizradar://lan?h=192.168.1.42&p=51823&t={token}&fp={fp_b64}&v=abc"),
+            format!("quizradar://lan?h=192.168.1.42&p=80&t={token}&fp={fp_b64}&v=1"),
+            format!("quizradar://lan?h=not-an-ip&p=51823&t={token}&fp={fp_b64}&v=1"),
+            format!(
+                "quizradar://lan?h=192.168.1.42&p=51823&t={token}&fp={}&v=1",
+                URL_SAFE_NO_PAD.encode([0xABu8; 16])
+            ),
+            format!("quizradar://lan?h=192.168.1.42&p=51823&t={token}&fp=bad!!!&v=1"),
+            "https://example.com/not-lan".to_string(),
+        ] {
+            assert!(
+                parse_lan_pair_uri(&bad_uri).is_err(),
+                "expected URI rejection for {bad_uri}"
+            );
+        }
+    }
+
+    #[test]
+    fn compress_and_decompress_sync_payload_bytes_validation() {
+        let valid = r#"{"schema_version":1,"assessments":[],"schedule":{"courses":[],"slots":[]}}"#;
+        let compressed = compress_sync_payload_bytes(valid).unwrap();
+        assert_eq!(decompress_sync_payload_bytes(&compressed).unwrap(), valid);
+
+        assert!(compress_sync_payload_bytes("{not-json}").is_err());
+        assert!(compress_sync_payload_bytes("[1,2,3]").is_err());
+        assert!(compress_sync_payload_bytes(r#"{"assessments":[]}"#).is_err());
+        assert!(decompress_sync_payload_bytes(&[0, 1, 2, 3]).is_err());
+
+        // Deflated invalid UTF-8 bytes must fail cleanly
+        let bad_utf8_deflated = miniz_oxide::deflate::compress_to_vec(&[0xFF, 0xFE, 0xFD], 6);
+        assert!(decompress_sync_payload_bytes(&bad_utf8_deflated)
+            .unwrap_err()
+            .contains("invalid UTF-8"));
     }
 }

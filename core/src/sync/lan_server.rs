@@ -1189,4 +1189,469 @@ mod tests {
             .unwrap_err();
         assert!(err.contains("non-local address"), "got: {err}");
     }
+
+    async fn send_raw_tls_request(
+        port: u16,
+        fp_b64url: &str,
+        chunks: &[&[u8]],
+    ) -> Result<String, String> {
+        let fp_bytes = URL_SAFE_NO_PAD.decode(fp_b64url.as_bytes()).unwrap();
+        let mut expected_fp = [0u8; 32];
+        expected_fp.copy_from_slice(&fp_bytes);
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let cfg = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(PinnedSha256Verifier { expected_fp }))
+            .with_no_client_auth();
+        let connector = TlsConnector::from(Arc::new(cfg));
+        let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .map_err(|e| e.to_string())?;
+        let server_name = ServerName::IpAddress(IpAddr::V4(Ipv4Addr::LOCALHOST).into());
+        let mut tls = connector
+            .connect(server_name, tcp)
+            .await
+            .map_err(|e| e.to_string())?;
+        for chunk in chunks {
+            tls.write_all(chunk).await.map_err(|e| e.to_string())?;
+            tls.flush().await.map_err(|e| e.to_string())?;
+            if chunks.len() > 1 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }
+        let _ = tls.shutdown().await;
+        let mut resp = Vec::new();
+        let _ = tls.read_to_end(&mut resp).await;
+        Ok(String::from_utf8_lossy(&resp).into_owned())
+    }
+
+    #[tokio::test]
+    async fn host_manager_rejects_public_ip_replaces_session_and_handles_ttl_expiry() {
+        let (host_store, _) = seed_two_stores().await;
+        let manager = LanPairManager::new();
+
+        // Non-private host must be refused.
+        let err = manager
+            .start_for_host(
+                host_store.clone(),
+                Ipv4Addr::new(8, 8, 8, 8),
+                Duration::from_secs(30),
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+        assert!(err.contains("non-private address"), "got: {err}");
+
+        // Starting a second session stops and replaces the first cleanly.
+        let first = manager
+            .start_for_host(
+                host_store.clone(),
+                Ipv4Addr::LOCALHOST,
+                Duration::from_secs(30),
+                |_| {},
+            )
+            .await
+            .unwrap();
+        let second = manager
+            .start_for_host(
+                host_store.clone(),
+                Ipv4Addr::LOCALHOST,
+                Duration::from_secs(30),
+                |_| {},
+            )
+            .await
+            .unwrap();
+        assert_ne!(first.port, second.port);
+        manager.stop().await;
+
+        // Short TTL triggers Expired event and closes the listener.
+        let events: Arc<std::sync::Mutex<Vec<LanPairEvent>>> =
+            Arc::new(std::sync::Mutex::new(Vec::new()));
+        let events_cb = Arc::clone(&events);
+        let expiring = manager
+            .start_for_host(
+                host_store,
+                Ipv4Addr::LOCALHOST,
+                Duration::from_millis(50),
+                move |ev| {
+                    events_cb.lock().unwrap().push(ev);
+                },
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(140)).await;
+        assert!(
+            tokio::net::TcpStream::connect(("127.0.0.1", expiring.port))
+                .await
+                .is_err(),
+            "expired listener must close"
+        );
+        let recorded = events.lock().unwrap();
+        assert!(matches!(
+            recorded.first(),
+            Some(LanPairEvent::Expired { reason }) if reason.contains("timed out")
+        ));
+    }
+
+    #[tokio::test]
+    async fn detect_lan_ipv4_and_manager_start_auto_host() {
+        let detected = detect_lan_ipv4();
+        if let Some(ip) = detected {
+            assert!(
+                ip.is_private() || ip.is_link_local(),
+                "detected IP must be private/link-local: {ip}"
+            );
+        }
+        let (host_store, _) = seed_two_stores().await;
+        let manager = LanPairManager::new();
+        let res = manager.start(host_store, |_| {}).await;
+        if let Some(ip) = detected {
+            let info = res.unwrap();
+            assert_eq!(info.host, ip.to_string());
+            assert_eq!(info.pin.len(), 6);
+            manager.stop().await;
+        } else {
+            let msg = res.unwrap_err();
+            assert!(msg.contains("private Wi-Fi/LAN"), "got: {msg}");
+        }
+    }
+
+    #[tokio::test]
+    async fn client_validation_and_tls_fingerprint_mismatch_errors() {
+        let (host_store, peer_store) = seed_two_stores().await;
+        let peer_payload = peer_store
+            .build_backup_payload(
+                "quizradar-android".to_string(),
+                "2026-11-20T11:05:00Z".to_string(),
+            )
+            .await
+            .unwrap();
+        let valid_fp = URL_SAFE_NO_PAD.encode([0x22u8; 32]);
+
+        assert!(exchange_with_lan_uri("https://example.com", &peer_payload)
+            .await
+            .is_err());
+        assert!(
+            exchange_with_lan_peer("not-an-ip", 51823, "pin:123456", &valid_fp, &peer_payload)
+                .await
+                .unwrap_err()
+                .contains("valid IPv4")
+        );
+        assert!(
+            exchange_with_lan_peer("127.0.0.1", 443, "pin:123456", &valid_fp, &peer_payload)
+                .await
+                .unwrap_err()
+                .contains("Invalid ephemeral pairing port")
+        );
+        assert!(
+            exchange_with_lan_peer("127.0.0.1", 51823, "   ", &valid_fp, &peer_payload)
+                .await
+                .unwrap_err()
+                .contains("Missing pairing token")
+        );
+        assert!(
+            exchange_with_lan_peer("127.0.0.1", 51823, "pin:123456", "!!!", &peer_payload)
+                .await
+                .unwrap_err()
+                .contains("fingerprint encoding")
+        );
+        let short_fp = URL_SAFE_NO_PAD.encode([0x22u8; 16]);
+        assert!(
+            exchange_with_lan_peer("127.0.0.1", 51823, "pin:123456", &short_fp, &peer_payload)
+                .await
+                .unwrap_err()
+                .contains("32 bytes")
+        );
+
+        // Wrong 32-byte fingerprint must fail TLS pinning against a live server.
+        let manager = LanPairManager::new();
+        let info = manager
+            .start_for_host(
+                host_store,
+                Ipv4Addr::LOCALHOST,
+                Duration::from_secs(30),
+                |_| {},
+            )
+            .await
+            .unwrap();
+        let wrong_fp = URL_SAFE_NO_PAD.encode([0xFFu8; 32]);
+        let tls_err = exchange_with_lan_peer(
+            "127.0.0.1",
+            info.port,
+            &format!("pin:{}", info.pin),
+            &wrong_fp,
+            &peer_payload,
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            tls_err.contains("TLS certificate verification failed"),
+            "got: {tls_err}"
+        );
+
+        // Stopping the server and reconnecting hits the TCP connect-refused branch.
+        manager.stop().await;
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        let conn_err = exchange_with_lan_peer(
+            "127.0.0.1",
+            info.port,
+            &format!("pin:{}", info.pin),
+            &info.fingerprint_b64url,
+            &peer_payload,
+        )
+        .await
+        .unwrap_err();
+        assert!(conn_err.contains("Could not connect"), "got: {conn_err}");
+    }
+
+    #[tokio::test]
+    async fn server_handles_http_errors_chunked_body_and_rejection_lockout() {
+        let (host_store, peer_store) = seed_two_stores().await;
+        let peer_payload = peer_store
+            .build_backup_payload(
+                "quizradar-android".to_string(),
+                "2026-11-20T11:05:00Z".to_string(),
+            )
+            .await
+            .unwrap();
+        let manager = LanPairManager::new();
+        let info = manager
+            .start_for_host(
+                host_store.clone(),
+                Ipv4Addr::LOCALHOST,
+                Duration::from_secs(30),
+                |_| {},
+            )
+            .await
+            .unwrap();
+        let parsed = parse_lan_pair_uri(&info.uri).unwrap();
+        let auth = format!("Bearer {}", parsed.token);
+
+        // 1. Plain non-TLS TCP connection closed immediately (TLS accept error).
+        {
+            let mut plain = tokio::net::TcpStream::connect(("127.0.0.1", info.port))
+                .await
+                .unwrap();
+            let _ = plain.write_all(b"NOT_TLS").await;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        // 2. Wrong method/path -> 404 Not Found.
+        let r_404 = send_raw_tls_request(
+            info.port,
+            &info.fingerprint_b64url,
+            &[b"GET /pair HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"],
+        )
+        .await
+        .unwrap();
+        assert!(r_404.starts_with("HTTP/1.1 404"), "got: {r_404}");
+
+        // 3. Invalid UTF-8 headers -> 400 Bad Request.
+        let r_utf8 = send_raw_tls_request(
+            info.port,
+            &info.fingerprint_b64url,
+            &[b"\xff\xfe /pair HTTP/1.1\r\n\r\n"],
+        )
+        .await
+        .unwrap();
+        assert!(r_utf8.starts_with("HTTP/1.1 400"), "got: {r_utf8}");
+
+        // 4. Oversized headers (>16 KiB) -> 431 Request Header Fields Too Large.
+        let huge_hdr = vec![b'X'; MAX_HTTP_HEADER_BYTES + 64];
+        let r_431 = send_raw_tls_request(info.port, &info.fingerprint_b64url, &[&huge_hdr])
+            .await
+            .unwrap();
+        assert!(r_431.starts_with("HTTP/1.1 431"), "got: {r_431}");
+
+        // 5. Missing Content-Length -> 411 Length Required.
+        let req_411 = format!("POST /pair HTTP/1.1\r\nAuthorization: {auth}\r\n\r\n");
+        let r_411 =
+            send_raw_tls_request(info.port, &info.fingerprint_b64url, &[req_411.as_bytes()])
+                .await
+                .unwrap();
+        assert!(r_411.starts_with("HTTP/1.1 411"), "got: {r_411}");
+
+        // 6. Oversized Content-Length -> 413 Payload Too Large.
+        let req_413 = format!(
+            "POST /pair HTTP/1.1\r\nAuthorization: {auth}\r\nContent-Length: {}\r\n\r\n",
+            REFUSE_TRUNCATE_BYTES + 1
+        );
+        let r_413 =
+            send_raw_tls_request(info.port, &info.fingerprint_b64url, &[req_413.as_bytes()])
+                .await
+                .unwrap();
+        assert!(r_413.starts_with("HTTP/1.1 413"), "got: {r_413}");
+
+        // 7. Truncated body EOF -> 400 Bad Request.
+        let req_trunc =
+            format!("POST /pair HTTP/1.1\r\nAuthorization: {auth}\r\nContent-Length: 50\r\n\r\n{{");
+        let r_trunc =
+            send_raw_tls_request(info.port, &info.fingerprint_b64url, &[req_trunc.as_bytes()])
+                .await
+                .unwrap();
+        assert!(r_trunc.starts_with("HTTP/1.1 400"), "got: {r_trunc}");
+
+        // 8. Malformed JSON body -> 400 Bad Request.
+        let req_bad_json = format!(
+            "POST /pair HTTP/1.1\r\nAuthorization: {auth}\r\nContent-Length: 10\r\n\r\n{{not-json}}"
+        );
+        let r_bad_json = send_raw_tls_request(
+            info.port,
+            &info.fingerprint_b64url,
+            &[req_bad_json.as_bytes()],
+        )
+        .await
+        .unwrap();
+        assert!(r_bad_json.starts_with("HTTP/1.1 400"), "got: {r_bad_json}");
+
+        // 9. Multi-chunk valid body succeeds with 200 OK and closes session.
+        let body_bytes = serde_json::to_vec(&peer_payload).unwrap();
+        let mid = body_bytes.len() / 2;
+        let hdr = format!(
+            "POST /pair HTTP/1.1\r\nAuthorization: {auth}\r\nContent-Length: {}\r\n\r\n",
+            body_bytes.len()
+        );
+        let r_ok = send_raw_tls_request(
+            info.port,
+            &info.fingerprint_b64url,
+            &[hdr.as_bytes(), &body_bytes[..mid], &body_bytes[mid..]],
+        )
+        .await
+        .unwrap();
+        assert!(r_ok.starts_with("HTTP/1.1 200 OK"), "got: {r_ok}");
+
+        // 10. Separate session locks out after MAX_REJECTED_ATTEMPTS (16) bad requests.
+        let events: Arc<std::sync::Mutex<Vec<LanPairEvent>>> =
+            Arc::new(std::sync::Mutex::new(Vec::new()));
+        let events_cb = Arc::clone(&events);
+        let lockout_info = manager
+            .start_for_host(
+                host_store,
+                Ipv4Addr::LOCALHOST,
+                Duration::from_secs(30),
+                move |ev| {
+                    events_cb.lock().unwrap().push(ev);
+                },
+            )
+            .await
+            .unwrap();
+        for _ in 0..MAX_REJECTED_ATTEMPTS {
+            let r = send_raw_tls_request(
+                lockout_info.port,
+                &lockout_info.fingerprint_b64url,
+                &[b"GET /nope HTTP/1.1\r\n\r\n"],
+            )
+            .await
+            .unwrap();
+            assert!(r.starts_with("HTTP/1.1 404"));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let recorded = events.lock().unwrap();
+        assert!(matches!(
+            recorded.first(),
+            Some(LanPairEvent::Expired { reason }) if reason.contains("too many invalid attempts")
+        ));
+    }
+
+    #[test]
+    fn lan_server_helpers_cover_constant_time_fallback_rt_and_tls12_verifier() {
+        assert!(constant_time_eq(b"secret", b"secret"));
+        assert!(!constant_time_eq(b"secret", b"secrex"));
+        assert!(!constant_time_eq(b"short", b"longer"));
+
+        assert_eq!(find_header_end(b"no-crlf-here"), None);
+        assert_eq!(find_header_end(b"GET / HTTP/1.1\r\n\r\nbody"), Some(14));
+
+        // Call resolve_lan_tokio_handle outside a tokio runtime on a dedicated OS thread.
+        let handle = std::thread::spawn(resolve_lan_tokio_handle)
+            .join()
+            .unwrap()
+            .unwrap();
+        let val = handle.block_on(async { 42u32 });
+        assert_eq!(val, 42);
+
+        // Direct check of PinnedSha256Verifier::verify_tls12_signature & verify_server_cert.
+        let (cert, _key, fp) = generate_ephemeral_cert(Ipv4Addr::LOCALHOST).unwrap();
+        let verifier = PinnedSha256Verifier { expected_fp: fp };
+        assert!(verifier
+            .verify_server_cert(
+                &cert,
+                &[],
+                &ServerName::IpAddress(IpAddr::V4(Ipv4Addr::LOCALHOST).into()),
+                &[],
+                UnixTime::now(),
+            )
+            .is_ok());
+        let bad_verifier = PinnedSha256Verifier {
+            expected_fp: [0x00u8; 32],
+        };
+        assert!(bad_verifier
+            .verify_server_cert(
+                &cert,
+                &[],
+                &ServerName::IpAddress(IpAddr::V4(Ipv4Addr::LOCALHOST).into()),
+                &[],
+                UnixTime::now(),
+            )
+            .is_err());
+        assert!(!verifier.supported_verify_schemes().is_empty());
+    }
+
+    #[tokio::test]
+    async fn tls12_client_exercises_verify_tls12_signature_against_live_host() {
+        let (host_store, peer_store) = seed_two_stores().await;
+        let peer_payload = peer_store
+            .build_backup_payload(
+                "quizradar-android".to_string(),
+                "2026-11-20T11:05:00Z".to_string(),
+            )
+            .await
+            .unwrap();
+        let manager = LanPairManager::new();
+        let info = manager
+            .start_for_host(
+                host_store,
+                Ipv4Addr::LOCALHOST,
+                Duration::from_secs(30),
+                |_| {},
+            )
+            .await
+            .unwrap();
+        let parsed = parse_lan_pair_uri(&info.uri).unwrap();
+        let fp_bytes = URL_SAFE_NO_PAD
+            .decode(info.fingerprint_b64url.as_bytes())
+            .unwrap();
+        let mut expected_fp = [0u8; 32];
+        expected_fp.copy_from_slice(&fp_bytes);
+
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let cfg = ClientConfig::builder_with_provider(provider)
+            .with_protocol_versions(&[&rustls::version::TLS12])
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(PinnedSha256Verifier { expected_fp }))
+            .with_no_client_auth();
+        let connector = TlsConnector::from(Arc::new(cfg));
+        let tcp = tokio::net::TcpStream::connect(("127.0.0.1", info.port))
+            .await
+            .unwrap();
+        let server_name = ServerName::IpAddress(IpAddr::V4(Ipv4Addr::LOCALHOST).into());
+        let mut tls = connector.connect(server_name, tcp).await.unwrap();
+        let body = serde_json::to_vec(&peer_payload).unwrap();
+        let req = format!(
+            "POST /pair HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            info.port,
+            parsed.token,
+            body.len()
+        );
+        tls.write_all(req.as_bytes()).await.unwrap();
+        tls.write_all(&body).await.unwrap();
+        tls.flush().await.unwrap();
+        let mut resp = Vec::new();
+        let _ = tls.read_to_end(&mut resp).await;
+        let resp_str = String::from_utf8_lossy(&resp);
+        assert!(resp_str.starts_with("HTTP/1.1 200 OK"), "got: {resp_str}");
+    }
 }

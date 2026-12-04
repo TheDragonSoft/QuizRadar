@@ -803,6 +803,7 @@ private fun Step2AiConsent(
 // =============================================================================
 // STEP 3: TIMETABLE & COURSES (import requires the AI-consent step; A14/A07)
 // =============================================================================
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Step3Timetable(
     snapshot: AppSnapshotModel,

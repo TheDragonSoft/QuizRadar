@@ -4050,5 +4050,18 @@ mod ffi_sync_tests {
         assert!(ev_raw.contains("completed"));
         assert!(ev_raw.contains("mergeReport"));
         host.stop_lan_pair_session().await.unwrap();
+
+        // Invalid host override and auto-detect (None) branches
+        assert!(host
+            .start_lan_pair_session(Some("not-an-ip".to_string()))
+            .await
+            .is_err());
+        let auto_res = host.start_lan_pair_session(None).await;
+        if crate::sync::lan_server::detect_lan_ipv4().is_some() {
+            assert!(auto_res.is_ok());
+            host.stop_lan_pair_session().await.unwrap();
+        } else {
+            assert!(auto_res.is_err());
+        }
     }
 }

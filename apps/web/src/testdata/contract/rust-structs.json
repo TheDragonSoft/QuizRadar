@@ -18,7 +18,7 @@
     "core/src/plan/conflicts.rs": "10e08f36c34eb1fbb628ed5733109d372b6d96cf083854d51ac6fd7b995f2dc3",
     "apps/desktop/src-tauri/src/commands/state.rs": "1e77eaa44969b5861c4bd1f96b95a82adad2968cfd8d49f4106593720de53570",
     "core/src/store/repo.rs": "5e1161f216b4ed509705c26155cc8ac18d7802f1b9a50aa0568187744b093e8c",
-    "core/src/ffi.rs": "ad5667b95754fae6b74149e21a1c514edd3af721ba005c9bb0df2d9199dc60f1",
+    "core/src/ffi.rs": "c0d59bb45bb34a2203aef92cd97306e2d04f02278225619c0efd6287b77ba1c3",
     "core/src/store/db.rs": "7bb13b760def20b915a1c214ddad9ea60b8c37702bcd69e9fee780cff4ecd4db"
   },
   "structs": {

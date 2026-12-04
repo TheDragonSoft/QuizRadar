@@ -93,7 +93,7 @@ class ComposeUiSmokeTest {
         composeTestRule.waitForIdle()
         // The Session segment renders the Pomodoro timer; its bottom cadence tile
         // ("Deep Focus") is the stable marker of that section.
-        composeTestRule.onNodeWithText("Deep Focus").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Deep Focus").performScrollTo().assertIsDisplayed()
 
         // 5. Navigate back to Dashboard
         composeTestRule.onNodeWithTag("bottom-nav-Dashboard").performClick()

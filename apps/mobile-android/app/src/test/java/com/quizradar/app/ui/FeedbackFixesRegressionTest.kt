@@ -3,11 +3,13 @@ package com.quizradar.app.ui
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.quizradar.app.core.QuizRadarEngine
 import com.quizradar.app.model.AppSnapshotModel
@@ -125,10 +127,17 @@ class FeedbackFixesRegressionTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Score").performTextInput("25")
-        composeTestRule.onNodeWithText("Max").performTextInput("20")
-        composeTestRule.onNodeWithText("Save Grade").performClick()
-        composeTestRule.onNodeWithText("Achieved score cannot exceed max score").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Score").performScrollTo().performTextInput("25")
+        composeTestRule.onNodeWithText("Max").performScrollTo().performTextInput("20")
+        composeTestRule
+            .onNodeWithText("Save Grade")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitForIdle()
+        composeTestRule
+            .onNodeWithText("Achieved score cannot exceed max score")
+            .performScrollTo()
+            .assertIsDisplayed()
         assertFalse(saveCalled)
     }
 
@@ -161,11 +170,14 @@ class FeedbackFixesRegressionTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Score").performTextInput("18")
-        composeTestRule.onNodeWithText("Max").performTextInput("20")
-        composeTestRule.onNodeWithText("Weight %").performTextInput("15")
-        composeTestRule.onNodeWithText("Save Grade").performClick()
-        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Score").performScrollTo().performTextInput("18")
+        composeTestRule.onNodeWithText("Max").performScrollTo().performTextInput("20")
+        composeTestRule.onNodeWithText("Weight %").performScrollTo().performTextInput("15")
+        composeTestRule
+            .onNodeWithText("Save Grade")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitUntil(timeoutMillis = 2_000) { savedTuple != null }
 
         assertEquals(Triple(18.0, 20.0, 15.0), savedTuple)
     }
@@ -281,14 +293,38 @@ class FeedbackFixesRegressionTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Course Code *").performTextInput("CS354")
-        composeTestRule.onNodeWithText("Course Name *").performTextInput("Operating Systems")
-        composeTestRule.onNodeWithText("Select detected unregistered code (1)").performScrollTo().performClick()
-        composeTestRule.onNodeWithText("CSE354 (2 items)").performClick()
-        composeTestRule.onNodeWithText("Add custom code / alias").performScrollTo().performTextInput("COMP354")
-        composeTestRule.onNodeWithText("Add").performClick()
-        composeTestRule.onNodeWithText("Create Course").performScrollTo().performClick()
+        composeTestRule
+            .onNodeWithText("Course Code (e.g. CSE241)")
+            .performScrollTo()
+            .performTextInput("CS354")
+        composeTestRule
+            .onNodeWithText("Course Name (e.g. Data Structures)")
+            .performScrollTo()
+            .performTextInput("Operating Systems")
+        composeTestRule
+            .onNodeWithText("Select detected unregistered code (1)")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.waitForIdle()
+        composeTestRule
+            .onNodeWithText("CSE354 (2 items)")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitForIdle()
+        composeTestRule
+            .onNodeWithText("Add custom code / alias")
+            .performScrollTo()
+            .performTextInput("COMP354")
+        composeTestRule.waitForIdle()
+        composeTestRule
+            .onNodeWithText("Add")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitForIdle()
+        composeTestRule
+            .onNodeWithText("Create Course")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitUntil(timeoutMillis = 2_000) { savedCourse != null }
 
         assertEquals("CS354", savedCourse?.id)
         assertEquals(listOf("CSE354", "COMP354"), savedCourse?.aliases)

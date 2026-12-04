@@ -13,7 +13,9 @@ import com.quizradar.app.core.QuizRadarEngine
 import com.quizradar.app.model.AppSnapshotModel
 import com.quizradar.app.model.AssessmentModel
 import com.quizradar.app.model.CourseModel
+import com.quizradar.app.model.DashboardSummaryModel
 import com.quizradar.app.model.ScheduleDataModel
+import com.quizradar.app.model.StudyTasksPayloadModel
 import com.quizradar.app.ui.detail.CourseEditorSheet
 import com.quizradar.app.ui.detail.GradeEditorSheet
 import com.quizradar.app.ui.detail.buildUnlinkedCourseCodeOptions
@@ -80,6 +82,8 @@ class FeedbackFixesRegressionTest {
                         AssessmentModel(id = "a2", title = "Quiz 2", courseId = "cse354"),
                         AssessmentModel(id = "a3", title = "Quiz 3", courseId = "CS101"),
                     ),
+                dashboard = DashboardSummaryModel(referenceDate = LocalDate.of(2026, 11, 20)),
+                tasks = StudyTasksPayloadModel(),
             )
 
         val (codes, counts) =

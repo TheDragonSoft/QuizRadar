@@ -2,6 +2,7 @@ package com.quizradar.app.ui
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -225,9 +226,9 @@ class FeedbackFixesRegressionTest {
 
         composeTestRule.setContent {
             QuizRadarTheme {
-                val state = viewModel.uiState.value
-                if (state is UiState.Ready) {
-                    FocusScreen(snapshot = state.snapshot, viewModel = viewModel)
+                when (val state = viewModel.uiState.collectAsState().value) {
+                    is UiState.Ready -> FocusScreen(snapshot = state.snapshot, viewModel = viewModel)
+                    else -> Unit
                 }
             }
         }

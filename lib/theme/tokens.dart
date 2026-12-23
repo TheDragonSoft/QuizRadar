@@ -379,6 +379,75 @@ extension ObservatoryThemeX on BuildContext {
       ObservatoryColors.obsidianNight;
 }
 
+/// Curated, accessible Celestial Observatory subject palette (works across
+/// Solar Dawn, Obsidian Night, and Pitch Black).
+const List<String> kCourseColorPalette = [
+  '#2563EB', // Cobalt
+  '#7C3AED', // Violet
+  '#059669', // Emerald
+  '#D97706', // Amber
+  '#E11D48', // Rose
+  '#0891B2', // Cyan
+  '#4F46E5', // Indigo
+  '#EA580C', // Burnt Orange
+  '#0D9488', // Teal
+  '#C026D3', // Fuchsia
+];
+
+const String kDefaultCourseColorHex = '#2563EB';
+
+/// Assigns distinct palette colors to courses whenever multiple courses share
+/// the default `#2563EB` (e.g., after Moodle sync or OCR import) while
+/// preserving any non-default custom color a user explicitly chose.
+List<Course> assignDistinctCourseColors(List<Course> courses) {
+  if (courses.length <= 1) return courses;
+
+  final defaultCount = courses
+      .where((c) => c.colorHex.trim().toUpperCase() == kDefaultCourseColorHex)
+      .length;
+  if (defaultCount <= 1) return courses;
+
+  // Preserve custom colors first; deterministically assign unused palette hues
+  // to courses still on the default blue.
+  final used = <String>{
+    for (final c in courses)
+      if (c.colorHex.trim().toUpperCase() != kDefaultCourseColorHex)
+        c.colorHex.trim().toUpperCase(),
+  };
+
+  final sortedIds = courses
+      .where((c) => c.colorHex.trim().toUpperCase() == kDefaultCourseColorHex)
+      .map((c) => c.id)
+      .toList()
+    ..sort();
+
+  final assigned = <String, String>{};
+  var paletteIdx = 0;
+  for (final id in sortedIds) {
+    String? pick;
+    for (var tries = 0; tries < kCourseColorPalette.length; tries++) {
+      final candidate =
+          kCourseColorPalette[(paletteIdx + tries) % kCourseColorPalette.length];
+      if (!used.contains(candidate.toUpperCase())) {
+        pick = candidate;
+        paletteIdx = (paletteIdx + tries + 1) % kCourseColorPalette.length;
+        break;
+      }
+    }
+    pick ??= kCourseColorPalette[paletteIdx++ % kCourseColorPalette.length];
+    used.add(pick.toUpperCase());
+    assigned[id] = pick;
+  }
+
+  return [
+    for (final c in courses)
+      if (assigned.containsKey(c.id))
+        c.copyWith(colorHex: assigned[c.id])
+      else
+        c,
+  ];
+}
+
 Color parseHexColor(String hex, {Color fallback = const Color(0xFF2563EB)}) {
   final clean = hex.replaceFirst('#', '').trim();
   if (clean.length == 6) {

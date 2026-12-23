@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../theme/tokens.dart';
 import '../models/models.dart';
 import 'vision_extractor.dart';
 
@@ -124,7 +125,7 @@ class TimetableOcrParser {
 
     return ExtractedTimetableResult(
       schedule: ScheduleData(
-        courses: coursesById.values.toList(),
+        courses: assignDistinctCourseColors(coursesById.values.toList()),
         slots: indexedSlots,
       ),
       droppedRows: unrecovered,
@@ -141,7 +142,7 @@ class TimetableOcrParser {
     final detailed = _parsePassDetailed(rows);
     return ExtractedTimetableResult(
       schedule: ScheduleData(
-        courses: detailed.courses,
+        courses: assignDistinctCourseColors(detailed.courses),
         slots: detailed.slots,
       ),
       droppedRows: detailed.dropped,

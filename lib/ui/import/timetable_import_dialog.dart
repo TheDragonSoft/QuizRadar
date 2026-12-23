@@ -198,7 +198,7 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
                   const SizedBox(height: 8),
                   for (final s in _result!.schedule.slots.take(10))
                     Text(
-                      '${_dayNames[s.dayIndex.clamp(0, 6)]} ${s.startTime}–${s.endTime} · ${s.courseId} (${s.room ?? '—'})',
+                      '${_dayNames[s.dayIndex.clamp(0, 6)]} ${s.startTime}–${s.endTime} · ${_result!.schedule.findCourse(s.courseId)?.name ?? s.courseId} (${s.room ?? '—'})',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: c.inkMuted,

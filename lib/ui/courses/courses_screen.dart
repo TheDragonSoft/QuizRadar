@@ -190,77 +190,128 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
         TextEditingController(text: existing?.aliases.join(', ') ?? '');
     final creditsCtrl =
         TextEditingController(text: existing?.credits?.toString() ?? '');
+    var selectedColorHex = existing?.colorHex ??
+        kCourseColorPalette[
+            (ref.read(appControllerProvider).value?.courses.length ?? 0) %
+                kCourseColorPalette.length];
 
     try {
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(existing == null ? 'Add course' : 'Edit ${existing.id}'),
-          content: SingleChildScrollView(
-            child: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: codeCtrl,
-                    enabled: existing == null,
-                    decoration: const InputDecoration(
-                      labelText: 'Course code (e.g. CSE241)',
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: Text(
+              existing == null ? 'Add course' : 'Edit ${existing.name}',
+            ),
+            content: SingleChildScrollView(
+              child: SizedBox(
+                width: 360,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: codeCtrl,
+                      enabled: existing == null,
+                      decoration: const InputDecoration(
+                        labelText: 'Course code (e.g. CSE241)',
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Course title'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: aliasesCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Alternate codes (comma-separated, e.g. CSE452)',
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(labelText: 'Course title'),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: creditsCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Credits (optional)'),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: aliasesCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Alternate codes (comma-separated, e.g. CSE452)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: creditsCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Credits (optional)'),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Subject color',
+                      style: Theme.of(ctx).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final hex in kCourseColorPalette)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: () => setDialogState(
+                              () => selectedColorHex = hex,
+                            ),
+                            child: Container(
+                              width: 26,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: parseHexColor(hex),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: selectedColorHex.toUpperCase() ==
+                                          hex.toUpperCase()
+                                      ? ctx.obs.ink
+                                      : Colors.transparent,
+                                  width: 2.2,
+                                ),
+                              ),
+                              child: selectedColorHex.toUpperCase() ==
+                                      hex.toUpperCase()
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 14,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  final id = codeCtrl.text.trim().toUpperCase();
+                  if (id.isEmpty) return;
+                  final aliases = aliasesCtrl.text
+                      .split(',')
+                      .map((s) => s.trim().toUpperCase())
+                      .where((s) => s.isNotEmpty)
+                      .toList();
+                  final course = Course(
+                    id: id,
+                    name: nameCtrl.text.trim().isEmpty ? id : nameCtrl.text.trim(),
+                    moodleId: existing?.moodleId,
+                    aliases: aliases,
+                    colorHex: selectedColorHex,
+                    credits: double.tryParse(creditsCtrl.text.trim()),
+                    instructorName: existing?.instructorName,
+                    instructorEmail: existing?.instructorEmail,
+                  );
+                  await ref.read(appControllerProvider.notifier).saveCourse(course);
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                },
+                child: const Text('Save'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final id = codeCtrl.text.trim().toUpperCase();
-                if (id.isEmpty) return;
-                final aliases = aliasesCtrl.text
-                    .split(',')
-                    .map((s) => s.trim().toUpperCase())
-                    .where((s) => s.isNotEmpty)
-                    .toList();
-                final course = Course(
-                  id: id,
-                  name: nameCtrl.text.trim().isEmpty ? id : nameCtrl.text.trim(),
-                  moodleId: existing?.moodleId,
-                  aliases: aliases,
-                  colorHex: existing?.colorHex ?? '#2563EB',
-                  credits: double.tryParse(creditsCtrl.text.trim()),
-                  instructorName: existing?.instructorName,
-                  instructorEmail: existing?.instructorEmail,
-                );
-                await ref.read(appControllerProvider.notifier).saveCourse(course);
-                if (ctx.mounted) Navigator.of(ctx).pop();
-              },
-              child: const Text('Save'),
-            ),
-          ],
         ),
       );
     } finally {

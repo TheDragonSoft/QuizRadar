@@ -176,20 +176,25 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
 
     for (final a in s.radarAssessments(now).take(24)) {
       final course = s.schedule.findCourse(a.courseId);
+      final subject = (course != null && course.name.trim().isNotEmpty)
+          ? course.name.trim()
+          : (a.courseName?.trim().isNotEmpty ?? false)
+              ? a.courseName!.trim()
+              : a.courseId;
       entries.add(
         _PaletteEntry(
           group: 'Assessments',
           title: a.title,
           subtitle: [
-            if (a.courseId != null) a.courseId!,
+            if (subject != null) subject,
             a.type.label,
             if (a.room != null) 'Room ${a.room}',
           ].join(' · '),
           trailingMono: a.dateIso ?? 'TBD',
           icon: Icons.event_note_outlined,
-          accentDot: parseHexColor(course?.colorHex ?? '#2563EB'),
+          accentDot: parseHexColor(course?.colorHex ?? kDefaultCourseColorHex),
           searchBlob:
-              '${a.title} ${a.courseId ?? ''} ${a.courseName ?? ''} ${a.room ?? ''} ${a.type.label}',
+              '${a.title} ${a.courseId ?? ''} ${a.courseName ?? ''} ${course?.name ?? ''} ${a.room ?? ''} ${a.type.label}',
           onRun: () => widget.onSelectAssessment(a),
         ),
       );
@@ -199,8 +204,13 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
       entries.add(
         _PaletteEntry(
           group: 'Courses',
-          title: '${course.id} — ${course.name}',
-          subtitle: course.instructorName,
+          title: course.name.trim().isNotEmpty ? course.name.trim() : course.id,
+          subtitle: [
+            course.id,
+            if (course.instructorName != null &&
+                course.instructorName!.trim().isNotEmpty)
+              course.instructorName!.trim(),
+          ].join(' · '),
           icon: Icons.menu_book_outlined,
           accentDot: parseHexColor(course.colorHex),
           searchBlob:

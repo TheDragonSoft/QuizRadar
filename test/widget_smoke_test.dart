@@ -92,7 +92,7 @@ void main() {
 
     await tester.tap(find.text('Settings'));
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Appearance'), findsWidgets);
 
     // Switch through Solar Dawn -> Pitch Black -> Obsidian Night
     await tester.tap(find.text(AppThemeMode.solarDawn.label));
@@ -279,8 +279,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Open desktop ChangeInspector with long body at 960px (leaving 340px pane)
-    await tester.tap(find.text('CSE241 · Long professor update'));
+    // Open desktop ChangeInspector with long body at 960px (leaving 370px pane)
+    await tester.tap(find.text('Long professor update'));
     await tester.pump(const Duration(milliseconds: 200));
 
     // Switch to Schedule while inspector stays open at 960px
@@ -362,7 +362,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Settings'));
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Appearance'), findsWidgets);
   });
 
   testWidgets('1440x900 desktop opens Ctrl+K command palette, filters, and jumps to course', (
@@ -436,15 +436,17 @@ void main() {
       'Machine Learning',
     );
     await tester.pump(const Duration(milliseconds: 150));
-    await tester.tap(find.text('CSE263 — Machine Learning and Pattern Recognition'));
+    await tester.tap(find.text('Machine Learning and Pattern Recognition').last);
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('Machine Learning and Pattern Recognition'), findsWidgets);
 
-    // Verify 2-column Settings renders cleanly at 1440x900
+    // Verify sticky category sidebar desktop Settings renders cleanly at 1440x900
     await tester.tap(find.text('Settings').first);
     await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Appearance'), findsWidgets);
+    await tester.tap(find.text('Timetable AI & Feeds'));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Timetable AI import'), findsOneWidget);
-    expect(find.text('Appearance'), findsOneWidget);
   });
 }

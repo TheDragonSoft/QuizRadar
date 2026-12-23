@@ -40,7 +40,11 @@ class AssessmentInspector extends ConsumerWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                course != null ? '${course.id} · ${course.name}' : assessment.type.label,
+                course != null && course.name.trim().isNotEmpty
+                    ? course.name.trim()
+                    : assessment.courseName?.trim().isNotEmpty == true
+                        ? assessment.courseName!.trim()
+                        : assessment.type.label,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,

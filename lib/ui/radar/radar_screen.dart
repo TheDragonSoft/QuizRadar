@@ -88,6 +88,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
             ? null
             : _ChangesStrip(
                 events: unseenChanges,
+                schedule: appState.schedule,
                 onSelect: widget.onSelectChange,
                 onMarkAllSeen: () => ref
                     .read(appControllerProvider.notifier)
@@ -134,16 +135,31 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                     onSelected: (_) => setState(() => _courseFilter = null),
                   ),
                   for (final course in appState.courses)
-                    FilterChip(
-                      label: Text(course.id),
-                      selected: _courseFilter == course.id,
-                      avatar: CircleAvatar(
-                        radius: 5,
-                        backgroundColor: parseHexColor(course.colorHex),
-                      ),
-                      onSelected: (_) => setState(
-                        () => _courseFilter =
-                            _courseFilter == course.id ? null : course.id,
+                    Tooltip(
+                      message: course.name.trim().isNotEmpty
+                          ? course.name.trim()
+                          : course.id,
+                      waitDuration: const Duration(milliseconds: 500),
+                      child: FilterChip(
+                        label: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 190),
+                          child: Text(
+                            course.name.trim().isNotEmpty
+                                ? course.name.trim()
+                                : course.id,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        selected: _courseFilter == course.id,
+                        avatar: CircleAvatar(
+                          radius: 5,
+                          backgroundColor: parseHexColor(course.colorHex),
+                        ),
+                        onSelected: (_) => setState(
+                          () => _courseFilter =
+                              _courseFilter == course.id ? null : course.id,
+                        ),
                       ),
                     ),
                 ],
@@ -973,11 +989,13 @@ class _EmptyNextUp extends StatelessWidget {
 class _ChangesStrip extends StatelessWidget {
   const _ChangesStrip({
     required this.events,
+    required this.schedule,
     required this.onSelect,
     required this.onMarkAllSeen,
   });
 
   final List<ChangeEvent> events;
+  final ScheduleData schedule;
   final ValueChanged<ChangeEvent> onSelect;
   final VoidCallback onMarkAllSeen;
 
@@ -1027,9 +1045,7 @@ class _ChangesStrip extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            ev.courseId != null
-                                ? '${ev.courseId} · ${ev.title}'
-                                : ev.title,
+                            ev.title,
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
@@ -1040,7 +1056,17 @@ class _ChangesStrip extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            ev.summary,
+                            () {
+                              final courseName =
+                                  schedule.findCourse(ev.courseId)?.name.trim();
+                              final prefix = (courseName != null &&
+                                      courseName.isNotEmpty)
+                                  ? courseName
+                                  : ev.courseId;
+                              return prefix != null
+                                  ? '$prefix · ${ev.summary}'
+                                  : ev.summary;
+                            }(),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: c.inkMuted,
@@ -1250,13 +1276,18 @@ class _AssessmentRow extends StatelessWidget {
                     runSpacing: 2,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (assessment.courseId != null)
+                      if ((course?.name.trim().isNotEmpty ?? false) ||
+                          (assessment.courseName?.trim().isNotEmpty ?? false) ||
+                          assessment.courseId != null)
                         Text(
-                          assessment.courseId!,
-                          style: ObservatoryType.mono(
-                            ctx,
-                            size: 11.5,
-                            weight: FontWeight.w600,
+                          course?.name.trim().isNotEmpty == true
+                              ? course!.name.trim()
+                              : assessment.courseName?.trim().isNotEmpty == true
+                                  ? assessment.courseName!.trim()
+                                  : assessment.courseId!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
                             color: c.ink,
                           ),
                         ),

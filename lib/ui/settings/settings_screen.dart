@@ -10,6 +10,15 @@ import 'settings_edge_ai_card.dart';
 import 'settings_notifications_card.dart';
 import 'settings_sync_cards.dart';
 
+enum _SettingsSection {
+  appearance,
+  moodle,
+  googleBackup,
+  alerts,
+  aiAndFeeds,
+  updates,
+}
+
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -25,6 +34,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _geminiKeyCtrl = TextEditingController();
   final _localUrlCtrl = TextEditingController();
   final _localModelCtrl = TextEditingController();
+  _SettingsSection _activeSection = _SettingsSection.appearance;
   String? _statusMessage;
   bool _busy = false;
   bool _localSeeded = false;
@@ -80,7 +90,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isCompact = constraints.maxWidth < 600;
-        final isTwoCol = constraints.maxWidth >= 900;
+        final isDesktopSettings = constraints.maxWidth >= 820;
 
         final statusBanner = _statusMessage == null
             ? null
@@ -520,11 +530,118 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         // 7. Updates
         final updatesCard = SettingsUpdatesCard(onStatus: _setStatus);
 
+        if (isDesktopSettings) {
+          final navItems = [
+            (
+              _SettingsSection.appearance,
+              'Appearance',
+              Icons.palette_outlined,
+              false,
+            ),
+            (
+              _SettingsSection.moodle,
+              'Moodle',
+              Icons.school_outlined,
+              appState.moodleConnected,
+            ),
+            (
+              _SettingsSection.googleBackup,
+              'Google & Backup',
+              Icons.cloud_outlined,
+              appState.gmailConnected,
+            ),
+            (
+              _SettingsSection.alerts,
+              'Alerts',
+              Icons.notifications_outlined,
+              false,
+            ),
+            (
+              _SettingsSection.aiAndFeeds,
+              'Timetable AI & Feeds',
+              Icons.auto_awesome_outlined,
+              false,
+            ),
+            (
+              _SettingsSection.updates,
+              'Updates',
+              Icons.system_update_alt_rounded,
+              false,
+            ),
+          ];
+
+          Widget wrapSection(List<Widget> children) => Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(28, 24, 28, 48),
+                children: [
+                  if (statusBanner != null) statusBanner,
+                  ...children,
+                ],
+              ),
+            ),
+          );
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 224,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 14, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 10, bottom: 16),
+                        child: Text(
+                          'Settings',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                      ),
+                      for (final item in navItems)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: _SettingsNavItem(
+                            label: item.$2,
+                            icon: item.$3,
+                            selected: _activeSection == item.$1,
+                            connectedDot: item.$4,
+                            onTap: () =>
+                                setState(() => _activeSection = item.$1),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              VerticalDivider(width: 1, thickness: 1, color: c.hairline),
+              Expanded(
+                // IndexedStack preserves active child state (e.g., an in-flight
+                // Edge AI model download) when switching between sections.
+                child: IndexedStack(
+                  index: _activeSection.index,
+                  children: [
+                    wrapSection([appearanceCard]),
+                    wrapSection([moodleCard]),
+                    wrapSection([googleCard]),
+                    wrapSection([alertsCard]),
+                    wrapSection([aiCard, const SizedBox(height: 16), icsCard]),
+                    wrapSection([updatesCard]),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: isTwoCol ? 1120 : (isCompact ? double.infinity : 740),
+              maxWidth: isCompact ? double.infinity : 680,
             ),
             child: ListView(
               padding: EdgeInsets.fromLTRB(
@@ -537,57 +654,83 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
                 const SizedBox(height: 18),
                 if (statusBanner != null) statusBanner,
-                if (isTwoCol)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          children: [
-                            appearanceCard,
-                            const SizedBox(height: 16),
-                            moodleCard,
-                            const SizedBox(height: 16),
-                            googleCard,
-                            const SizedBox(height: 16),
-                            updatesCard,
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            alertsCard,
-                            const SizedBox(height: 16),
-                            icsCard,
-                            const SizedBox(height: 16),
-                            aiCard,
-                          ],
-                        ),
-                      ),
-                    ],
-                  )
-                else ...[
-                  appearanceCard,
-                  const SizedBox(height: 16),
-                  moodleCard,
-                  const SizedBox(height: 16),
-                  googleCard,
-                  const SizedBox(height: 16),
-                  alertsCard,
-                  const SizedBox(height: 16),
-                  icsCard,
-                  const SizedBox(height: 16),
-                  aiCard,
-                  const SizedBox(height: 16),
-                  updatesCard,
-                ],
+                appearanceCard,
+                const SizedBox(height: 16),
+                moodleCard,
+                const SizedBox(height: 16),
+                googleCard,
+                const SizedBox(height: 16),
+                alertsCard,
+                const SizedBox(height: 16),
+                icsCard,
+                const SizedBox(height: 16),
+                aiCard,
+                const SizedBox(height: 16),
+                updatesCard,
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _SettingsNavItem extends StatelessWidget {
+  const _SettingsNavItem({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.connectedDot,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final bool connectedDot;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    return Material(
+      color: selected ? c.accentSoft : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Row(
+            children: [
+              Icon(icon, size: 17, color: selected ? c.accent : c.inkMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? c.ink : c.inkMuted,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (connectedDot)
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: c.calm,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -10,6 +10,7 @@ import 'package:quizradar/core/ai/vision_extractor.dart';
 import 'package:quizradar/core/models/models.dart';
 import 'package:quizradar/platform/google_oauth.dart';
 import 'package:quizradar/platform/notifications.dart';
+import 'package:quizradar/theme/tokens.dart';
 
 class _StubAdapter implements HttpClientAdapter {
   _StubAdapter(this.handler);
@@ -474,6 +475,11 @@ Here is the extracted schedule:
       expect(thuTut.endTime, '15:00');
       expect(thuTut.room, 'D222 O');
       expect(thuTut.slotType, 'Tutorial');
+
+      // Every parsed course automatically receives a distinct subject color!
+      final uniqueColors =
+          res.schedule.courses.map((c) => c.colorHex.toUpperCase()).toSet();
+      expect(uniqueColors.length, 6);
     });
   });
 
@@ -581,6 +587,40 @@ Here is the extracted schedule:
       ]);
       expect(many.$1, '3 new QuizRadar updates');
       expect(many.$2, 'Grade posted · Deadline shifted (+1 more)');
+    });
+  });
+
+  group('Subject color palette assignment', () {
+    test('handles single course, custom colors, mixed defaults, and 11+ wraparound', () {
+      const single = [Course(id: 'CSE241', name: 'EDA')];
+      expect(assignDistinctCourseColors(single).single.colorHex, kDefaultCourseColorHex);
+
+      const allCustom = [
+        Course(id: 'A', name: 'A', colorHex: '#7C3AED'),
+        Course(id: 'B', name: 'B', colorHex: '#059669'),
+      ];
+      final kept = assignDistinctCourseColors(allCustom);
+      expect(kept.map((c) => c.colorHex).toList(), ['#7C3AED', '#059669']);
+
+      const mixed = [
+        Course(id: 'C1', name: 'Custom Rose', colorHex: '#E11D48'),
+        Course(id: 'C2', name: 'Default 1'),
+        Course(id: 'C3', name: 'Default 2'),
+      ];
+      final resMixed = assignDistinctCourseColors(mixed);
+      expect(resMixed[0].colorHex, '#E11D48');
+      expect(resMixed.map((c) => c.colorHex.toUpperCase()).toSet().length, 3);
+
+      final twelve = List.generate(
+        12,
+        (i) => Course(id: 'SUB${i.toString().padLeft(2, '0')}', name: 'Subject $i'),
+      );
+      final resTwelve = assignDistinctCourseColors(twelve);
+      expect(resTwelve.length, 12);
+      expect(
+        resTwelve.map((c) => c.colorHex.toUpperCase()).toSet().length,
+        kCourseColorPalette.length,
+      );
     });
   });
 }

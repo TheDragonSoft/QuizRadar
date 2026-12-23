@@ -877,8 +877,16 @@ class _CompactDeadlinesCell extends StatelessWidget {
     final visible = dayExams.take(2).toList();
     final extra = dayExams.length - visible.length;
 
+    final now = DateTime.now();
+    final isToday =
+        date.year == now.year && date.month == now.month && date.day == now.day;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       decoration: BoxDecoration(
+        color: isToday
+            ? c.accent.withValues(alpha: isDark ? 0.065 : 0.04)
+            : null,
         border: Border(left: BorderSide(color: c.hairline)),
       ),
       padding: const EdgeInsets.fromLTRB(5, 5, 5, 5),
@@ -998,9 +1006,15 @@ class _HourlyDayColumn extends StatelessWidget {
         isToday && nowMinutes >= startHour * 60 && nowMinutes <= endHour * 60;
     final nowTop = ((nowMinutes - startHour * 60) / 60.0) * hourHeight;
 
+    final nowLabel =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       decoration: BoxDecoration(
-        color: isToday ? c.accentSoft.withValues(alpha: 0.22) : null,
+        color: isToday
+            ? c.accent.withValues(alpha: isDark ? 0.065 : 0.04)
+            : null,
         border: Border(left: BorderSide(color: c.hairline)),
       ),
       child: Stack(
@@ -1019,21 +1033,39 @@ class _HourlyDayColumn extends StatelessWidget {
           for (final item in placed) _buildPositionedSlot(context, item),
           if (showNowLine)
             Positioned(
-              top: math.max(0.0, nowTop - 3.5),
+              top: math.max(0.0, nowTop - 8.0),
               left: 0,
               right: 0,
-              child: Row(
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: c.accent,
-                      shape: BoxShape.circle,
+              child: IgnorePointer(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.critical,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        nowLabel,
+                        style: ObservatoryType.mono(
+                          context,
+                          size: 9,
+                          weight: FontWeight.w700,
+                          color: Theme.of(context).colorScheme.onError,
+                        ),
+                      ),
                     ),
-                  ),
-                  Expanded(child: Container(height: 1.5, color: c.accent)),
-                ],
+                    Expanded(
+                      child: Container(
+                        height: 1.5,
+                        color: c.critical.withValues(alpha: 0.82),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -1060,101 +1092,96 @@ class _HourlyDayColumn extends StatelessWidget {
     final width = math.max(20.0, laneWidth - (item.laneCount > 1 ? 3.0 : 0.0));
 
     final course = appState.schedule.findCourse(slot.courseId);
-    final color = parseHexColor(course?.colorHex ?? '#2563EB');
+    final subjectName =
+        (course != null && course.name.trim().isNotEmpty)
+            ? course.name.trim()
+            : slot.courseId;
+    final color = parseHexColor(course?.colorHex ?? kDefaultCourseColorHex);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
     final compactThreshold = 46.0 * textScale;
-    final roomThreshold = 70.0 * textScale;
+    final roomThreshold = 68.0 * textScale;
+    final twoLineTitleThreshold = 76.0 * textScale;
+    final metaLine =
+        [slot.slotType, slot.room].whereType<String>().join(' · ');
+
+    final tooltipMsg = [
+      subjectName,
+      '${slot.startTime}–${slot.endTime}',
+      if (metaLine.isNotEmpty) metaLine,
+    ].join(' · ');
 
     return Positioned(
       top: top,
       left: left,
       width: width,
       height: height,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: item.laneCount > 1 ? 5 : 8,
-          vertical: height < compactThreshold ? 3 : 6,
-        ),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: color.withValues(alpha: 0.42), width: 1),
-        ),
-        clipBehavior: Clip.hardEdge,
-        child: height < compactThreshold
-            ? Row(
-                children: [
-                  Container(
-                    width: 5,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
+      child: Tooltip(
+        message: tooltipMsg,
+        waitDuration: const Duration(milliseconds: 450),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: item.laneCount > 1 ? 5 : 8,
+            vertical: height < compactThreshold ? 3 : 5,
+          ),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: isDark ? 0.22 : 0.14),
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: color.withValues(alpha: isDark ? 0.56 : 0.48),
+              width: 1,
+            ),
+          ),
+          clipBehavior: Clip.hardEdge,
+          child: height < compactThreshold
+              ? Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    subjectName,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: c.ink,
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      '${slot.courseId} · ${slot.startTime}',
-                      style: ObservatoryType.mono(
-                        context,
-                        size: 10.5,
-                        weight: FontWeight.w600,
-                        color: c.ink,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: color,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Text(
-                          slot.courseId,
-                          style: ObservatoryType.mono(
-                            context,
-                            size: 11.5,
-                            weight: FontWeight.w600,
-                            color: c.ink,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${slot.startTime}–${slot.endTime}',
-                    style: ObservatoryType.mono(context, size: 10.5),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (height >= roomThreshold &&
-                      (slot.room != null || slot.slotType != null))
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      [slot.slotType, slot.room].whereType<String>().join(' · '),
-                      style: TextStyle(fontSize: 11, color: c.inkMuted),
+                      subjectName,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.2,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
+                      ),
+                      maxLines: height >= twoLineTitleThreshold &&
+                              metaLine.isEmpty
+                          ? 2
+                          : 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${slot.startTime}–${slot.endTime}',
+                      style: ObservatoryType.mono(context, size: 10),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                ],
-              ),
+                    if (height >= roomThreshold && metaLine.isNotEmpty)
+                      Text(
+                        metaLine,
+                        style: TextStyle(fontSize: 10.5, color: c.inkMuted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+        ),
       ),
     );
   }

@@ -195,7 +195,13 @@ class _DayAssessmentTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       [
-                        if (assessment.courseId != null) assessment.courseId!,
+                        if (course != null && course!.name.trim().isNotEmpty)
+                          course!.name.trim()
+                        else if (assessment.courseName != null &&
+                            assessment.courseName!.trim().isNotEmpty)
+                          assessment.courseName!.trim()
+                        else if (assessment.courseId != null)
+                          assessment.courseId!,
                         assessment.type.label,
                         if (assessment.room != null &&
                             assessment.room!.trim().isNotEmpty)
@@ -252,7 +258,9 @@ class _DaySlotTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  course != null ? '${slot.courseId} · ${course!.name}' : slot.courseId,
+                  (course != null && course!.name.trim().isNotEmpty)
+                      ? course!.name.trim()
+                      : slot.courseId,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,

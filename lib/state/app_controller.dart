@@ -16,6 +16,7 @@ import '../core/plan/planner.dart';
 import '../platform/google_oauth.dart';
 import '../platform/notifications.dart';
 import '../platform/secure_store.dart';
+import '../theme/tokens.dart';
 
 class AppState {
   const AppState({
@@ -186,7 +187,12 @@ class AppController extends AsyncNotifier<AppState> {
 
   @override
   Future<AppState> build() async {
-    final courses = await _db.loadCourses();
+    var courses = await _db.loadCourses();
+    final colorized = assignDistinctCourseColors(courses);
+    if (_colorsChanged(courses, colorized)) {
+      await _db.saveCourses(colorized);
+      courses = colorized;
+    }
     final slots = await _db.loadSlots();
     final assessments = await _db.loadAssessments();
     final grades = await _db.loadGradeItems();
@@ -663,7 +669,12 @@ class AppController extends AsyncNotifier<AppState> {
         await _db.addChangeEvents(newChanges);
       }
 
-      final nextCourses = await _db.loadCourses();
+      var nextCourses = await _db.loadCourses();
+      final colorizedCourses = assignDistinctCourseColors(nextCourses);
+      if (_colorsChanged(nextCourses, colorizedCourses)) {
+        await _db.saveCourses(colorizedCourses);
+        nextCourses = colorizedCourses;
+      }
       final nextAssessments = await _db.loadAssessments();
       final nextGrades = await _db.loadGradeItems();
       final nextPosts = await _db.loadForumPosts();
@@ -777,16 +788,47 @@ class AppController extends AsyncNotifier<AppState> {
 
   Future<void> applyExtractedSchedule(ScheduleData extracted) async {
     final cur = state.value ?? const AppState();
-    await _db.saveCourses(extracted.courses);
+    final existingById = {for (final c in cur.courses) c.id: c};
+    final mergedCourses = <Course>[];
+    for (final c in extracted.courses) {
+      final prev = existingById[c.id];
+      if (prev != null) {
+        mergedCourses.add(
+          prev.copyWith(
+            name: c.name.isNotEmpty && c.name != c.id ? c.name : prev.name,
+            colorHex: prev.colorHex != kDefaultCourseColorHex
+                ? prev.colorHex
+                : c.colorHex,
+          ),
+        );
+      } else {
+        mergedCourses.add(c);
+      }
+    }
+    await _db.saveCourses(mergedCourses);
+    var allCourses = await _db.loadCourses();
+    final colorized = assignDistinctCourseColors(allCourses);
+    if (_colorsChanged(allCourses, colorized)) {
+      await _db.saveCourses(colorized);
+      allCourses = colorized;
+    }
     await _db.replaceAllSlots(extracted.slots);
     await _db.setConfig('onboarding_done', '1');
     state = AsyncData(
       cur.copyWith(
-        courses: await _db.loadCourses(),
+        courses: allCourses,
         slots: await _db.loadSlots(),
         onboardingDone: true,
       ),
     );
+  }
+
+  static bool _colorsChanged(List<Course> before, List<Course> after) {
+    if (before.length != after.length) return true;
+    for (var i = 0; i < before.length; i++) {
+      if (before[i].colorHex != after[i].colorHex) return true;
+    }
+    return false;
   }
 
   Future<void> pushDriveBackup(String googleAccessToken) async {

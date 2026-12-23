@@ -16,8 +16,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
 /**
- * Handles Android Share Sheet (`ACTION_SEND` for `image/*`) intents cleanly
- * across both cold starts (`consumeInitialShare`) and warm starts
+ * Handles Android Share Sheet (`ACTION_SEND` for image MIME types) intents
+ * cleanly across both cold starts (`consumeInitialShare`) and warm starts
  * (`onSharedImage` push), with a hard 15 MB memory cap and magic-byte/MIME
  * validation.
  */

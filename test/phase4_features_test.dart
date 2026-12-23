@@ -1,0 +1,405 @@
+import 'package:dio/dio.dart' hide CancelToken;
+import 'package:flutter/services.dart';
+import 'package:flutter_edge_ai/flutter_edge_ai.dart';
+import 'package:flutter_edge_ai_litertlm/flutter_edge_ai_litertlm.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:quizradar/core/ai/edge_ai_service.dart';
+import 'package:quizradar/core/ai/vision_extractor.dart';
+import 'package:quizradar/core/models/models.dart';
+import 'package:quizradar/platform/google_oauth.dart';
+import 'package:quizradar/platform/notifications.dart';
+
+class _StubAdapter implements HttpClientAdapter {
+  _StubAdapter(this.handler);
+  final ResponseBody Function(RequestOptions options) handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      handler(options);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _FakeEdgeDriver implements EdgeAiDriver {
+  final Map<String, EdgeDriverInstallation> installs = {};
+  String rawOutput = '{}';
+  bool initialized = false;
+  int generateCalls = 0;
+
+  @override
+  Future<void> initialize() async {
+    initialized = true;
+  }
+
+  @override
+  Future<List<EdgeDriverInstallation>> listInstallations() async =>
+      installs.values.toList();
+
+  @override
+  Future<void> installVariant(
+    LiteRtLmVariant variant, {
+    void Function(int percent)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    onProgress?.call(25);
+    onProgress?.call(100);
+    for (final k in installs.keys.toList()) {
+      final prev = installs[k]!;
+      installs[k] = EdgeDriverInstallation(
+        installationId: prev.installationId,
+        catalogVariant: prev.catalogVariant,
+        isActive: false,
+        isInstalled: prev.isInstalled,
+      );
+    }
+    final id = 'inst_${variant.id}';
+    installs[id] = EdgeDriverInstallation(
+      installationId: id,
+      catalogVariant: variant.id,
+      isActive: true,
+      isInstalled: true,
+    );
+  }
+
+  @override
+  Future<void> activateInstallation(String installationId) async {
+    for (final k in installs.keys.toList()) {
+      final prev = installs[k]!;
+      installs[k] = EdgeDriverInstallation(
+        installationId: prev.installationId,
+        catalogVariant: prev.catalogVariant,
+        isActive: k == installationId,
+        isInstalled: prev.isInstalled,
+      );
+    }
+  }
+
+  @override
+  Future<void> uninstallInstallation(String installationId) async {
+    installs.remove(installationId);
+  }
+
+  @override
+  Future<String> generateFromImage({
+    required LiteRtLmVariant variant,
+    required Uint8List imageBytes,
+    required String prompt,
+  }) async {
+    generateCalls++;
+    return rawOutput;
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Android native Google OAuth PKCE', () {
+    test('uses single-slash custom scheme redirect URI and public client ID', () {
+      expect(
+        GoogleOAuthClient.androidRedirectUri,
+        'com.quizradar.app:/oauth/google',
+      );
+      expect(
+        GoogleOAuthClient.defaultAndroidClientId,
+        endsWith('.apps.googleusercontent.com'),
+      );
+    });
+
+    test('extractAuthCodeFromCallback validates state, errors, and code', () {
+      expect(
+        () => GoogleOAuthClient.extractAuthCodeFromCallback(
+          Uri.parse('com.quizradar.app:/oauth/google?code=abc&state=wrong'),
+          expectedState: 'expected123',
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => GoogleOAuthClient.extractAuthCodeFromCallback(
+          Uri.parse(
+            'com.quizradar.app:/oauth/google?error=access_denied&state=expected123',
+          ),
+          expectedState: 'expected123',
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => GoogleOAuthClient.extractAuthCodeFromCallback(
+          Uri.parse('com.quizradar.app:/oauth/google?state=expected123'),
+          expectedState: 'expected123',
+        ),
+        throwsStateError,
+      );
+      final code = GoogleOAuthClient.extractAuthCodeFromCallback(
+        Uri.parse('com.quizradar.app:/oauth/google?code=ok_code&state=expected123'),
+        expectedState: 'expected123',
+      );
+      expect(code, 'ok_code');
+    });
+
+    test('signInAndroidCustomScheme exchanges PKCE code without client_secret', () async {
+      const channel = MethodChannel('test.quizradar.oauth');
+      final pkce = GoogleOAuthClient.generatePkce();
+      String? launchedUrl;
+      Map<String, dynamic>? tokenBody;
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            expect(call.method, 'launchAndAwaitRedirect');
+            final args = Map<String, dynamic>.from(call.arguments as Map);
+            launchedUrl = args['authUrl'] as String;
+            expect(args['scheme'], 'com.quizradar.app');
+            return 'com.quizradar.app:/oauth/google?code=auth_42&state=${pkce.state}';
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final dio = Dio()
+        ..httpClientAdapter = _StubAdapter((options) {
+          tokenBody = Map<String, dynamic>.from(options.data as Map);
+          return ResponseBody.fromString(
+            '{"access_token":"at_android","refresh_token":"rt_android","expires_in":3600}',
+            200,
+            headers: {
+              Headers.contentTypeHeader: ['application/json'],
+            },
+          );
+        });
+
+      final client = GoogleOAuthClient(dio: dio, androidChannel: channel);
+      final tokens = await client.signInAndroidCustomScheme(
+        clientId: GoogleOAuthClient.defaultAndroidClientId,
+        pkceOverride: pkce,
+      );
+
+      expect(launchedUrl, isNotNull);
+      final authUri = Uri.parse(launchedUrl!);
+      expect(authUri.queryParameters['redirect_uri'], 'com.quizradar.app:/oauth/google');
+      expect(authUri.queryParameters['code_challenge_method'], 'S256');
+      expect(authUri.queryParameters['state'], pkce.state);
+
+      expect(tokenBody?['code'], 'auth_42');
+      expect(tokenBody?['code_verifier'], pkce.verifier);
+      expect(tokenBody?['redirect_uri'], 'com.quizradar.app:/oauth/google');
+      expect(tokenBody?.containsKey('client_secret'), isFalse);
+      expect(tokens.accessToken, 'at_android');
+      expect(tokens.refreshToken, 'rt_android');
+    });
+
+    test('signInAndroidCustomScheme surfaces cancellation cleanly', () async {
+      const channel = MethodChannel('test.quizradar.oauth.cancel');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            throw PlatformException(
+              code: 'CANCELLED',
+              message: 'Google sign-in was cancelled.',
+            );
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final client = GoogleOAuthClient(androidChannel: channel);
+      await expectLater(
+        client.signInAndroidCustomScheme(
+          clientId: GoogleOAuthClient.defaultAndroidClientId,
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
+
+  group('On-Device Edge AI (LiteRT-LM)', () {
+    test('curated vision models are ungated and support images', () {
+      expect(EdgeAiService.curatedModels.length, 3);
+      for (final m in EdgeAiService.curatedModels) {
+        expect(m.variant.supportsImage, isTrue);
+        expect(m.variant.file.gated, isFalse);
+        expect(m.variant.file.sha256, isNotEmpty);
+      }
+      expect(EdgeAiService.modelById(null).id, EdgeAiService.defaultModelId);
+    });
+
+    test('rejects PDF mime types and uninstalled models honestly', () async {
+      final driver = _FakeEdgeDriver();
+      final service = EdgeAiService(driver: driver);
+      final extractor = VisionExtractor(edgeAi: service);
+
+      await expectLater(
+        extractor.extractTimetable(
+          bytes: Uint8List.fromList([1, 2, 3]),
+          mimeType: 'application/pdf',
+          mode: AiBackendMode.onDeviceEdge,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      await expectLater(
+        extractor.extractTimetable(
+          bytes: Uint8List.fromList([1, 2, 3]),
+          mimeType: 'image/png',
+          mode: AiBackendMode.onDeviceEdge,
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('downloads, activates, and extracts validated timetable JSON', () async {
+      final driver = _FakeEdgeDriver()
+        ..rawOutput = '''
+Here is the extracted schedule:
+```json
+{
+  "semester": "Fall 2026",
+  "courses": [
+    {"id": "CSE252", "name": "Embedded Systems Design"},
+    {"id": "", "name": "Broken Row"}
+  ],
+  "slots": [
+    {"id": "s1", "courseId": "CSE252", "dayIndex": 1, "startTime": "09:00", "endTime": "10:30", "room": "B102"},
+    {"id": "bad", "courseId": "CSE252", "dayIndex": 9, "startTime": "99:00", "endTime": "10:30"}
+  ]
+}
+```
+''';
+      final service = EdgeAiService(driver: driver);
+      final model = EdgeAiService.curatedModels.first;
+      final progress = <int>[];
+      await service.downloadAndActivate(model, onProgress: progress.add);
+      expect(progress, [25, 100]);
+
+      final states = await service.listModelStates();
+      expect(states.first.installed, isTrue);
+      expect(states.first.active, isTrue);
+
+      final extractor = VisionExtractor(edgeAi: service);
+      final res = await extractor.extractTimetable(
+        bytes: Uint8List.fromList([137, 80, 78, 71]),
+        mimeType: 'image/png',
+        mode: AiBackendMode.onDeviceEdge,
+        edgeModelId: model.id,
+      );
+
+      expect(driver.generateCalls, 1);
+      expect(res.modelUsed, contains('On-Device'));
+      expect(res.schedule.courses.length, 1);
+      expect(res.schedule.slots.length, 1);
+      expect(res.droppedRows, 2);
+    });
+  });
+
+  group('Local Notifications planner', () {
+    test('schedules 24h & 2h reminders for timed exams and never fabricates time', () {
+      final now = DateTime(2026, 12, 20, 10, 0);
+      final items = [
+        // Timed upcoming exam -> both 24h and 2h reminders
+        const Assessment(
+          id: 'a1',
+          courseId: 'CSE252',
+          title: 'Midterm Exam',
+          type: AssessmentType.midtermExam,
+          source: AssessmentSource.moodle,
+          dateIso: '2026-12-23',
+          startTime: '14:00',
+          room: 'C203',
+        ),
+        // Untimed upcoming assignment -> 24h only, no fabricated hour
+        const Assessment(
+          id: 'a2',
+          courseId: 'CSE263',
+          title: 'Lab Report',
+          type: AssessmentType.assignment,
+          source: AssessmentSource.moodle,
+          dateIso: '2026-12-24',
+        ),
+        // Already submitted -> skipped
+        const Assessment(
+          id: 'a3',
+          courseId: 'CSE252',
+          title: 'Done Quiz',
+          type: AssessmentType.classQuiz,
+          source: AssessmentSource.moodle,
+          dateIso: '2026-12-23',
+          startTime: '10:00',
+          submissionStatus: SubmissionStatus.submitted,
+        ),
+        // Undated -> skipped
+        const Assessment(
+          id: 'a4',
+          courseId: 'CSE354',
+          title: 'TBA Project',
+          type: AssessmentType.assignment,
+          source: AssessmentSource.manual,
+        ),
+      ];
+
+      final scheduled = NotificationService.buildExamReminders(
+        items,
+        nowLocal: now,
+      );
+      expect(scheduled.length, 3);
+      // Sorted chronologically by fire time:
+      // 0: a1 (24h before Dec 23 14:00 = Dec 22 14:00)
+      // 1: a2 (24h before Dec 24 09:00 = Dec 23 09:00)
+      // 2: a1 (2h before Dec 23 14:00 = Dec 23 12:00)
+      expect(scheduled[0].assessmentId, 'a1');
+      expect(scheduled[0].body, 'Tomorrow at 14:00 · Room C203');
+      expect(scheduled[1].assessmentId, 'a2');
+      expect(scheduled[1].body, 'Tomorrow');
+      expect(scheduled[2].assessmentId, 'a1');
+      expect(scheduled[2].title, 'In 2 hours · CSE252');
+      for (final r in scheduled) {
+        expect(r.id, inInclusiveRange(10000, 19999));
+      }
+    });
+
+    test('formatChangeAlert formats single and batched updates cleanly', () {
+      final one = NotificationService.formatChangeAlert([
+        const ChangeEvent(
+          id: 'c1',
+          kind: ChangeKind.gradeAdded,
+          courseId: 'CSE252',
+          title: 'Grade posted',
+          summary: 'Assignment 2: 8.5 / 10',
+          detectedAtIso: '2026-12-23T12:00:00Z',
+        ),
+      ]);
+      expect(one.$1, 'CSE252 · Grade posted');
+      expect(one.$2, 'Assignment 2: 8.5 / 10');
+
+      final many = NotificationService.formatChangeAlert([
+        const ChangeEvent(
+          id: 'c1',
+          kind: ChangeKind.gradeAdded,
+          title: 'Grade posted',
+          summary: '8.5/10',
+          detectedAtIso: '2026-12-23T12:00:00Z',
+        ),
+        const ChangeEvent(
+          id: 'c2',
+          kind: ChangeKind.deadlineExtended,
+          title: 'Deadline shifted',
+          summary: 'Moved to Friday',
+          detectedAtIso: '2026-12-23T12:00:00Z',
+        ),
+        const ChangeEvent(
+          id: 'c3',
+          kind: ChangeKind.professorEmail,
+          title: 'New email',
+          summary: 'Room change',
+          detectedAtIso: '2026-12-23T12:00:00Z',
+        ),
+      ]);
+      expect(many.$1, '3 new QuizRadar updates');
+      expect(many.$2, 'Grade posted · Deadline shifted (+1 more)');
+    });
+  });
+}

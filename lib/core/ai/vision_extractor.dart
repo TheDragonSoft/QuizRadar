@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../models/models.dart';
+import 'edge_ai_service.dart';
 
 class ExtractedTimetableResult {
   const ExtractedTimetableResult({
@@ -18,25 +19,27 @@ class ExtractedTimetableResult {
 
 /// Optional, strictly opt-in timetable & syllabus structured extractor.
 ///
-/// Supports two pluggable backends:
-/// 1. BYOK Google Gemini (`x-goog-api-key` header, Flash-Lite / Flash ladder)
-/// 2. Local OpenAI-compatible server (e.g. Ollama `http://localhost:11434/v1`
-///    running `qwen2.5vl:3b` or `gemma3:4b` for 100% offline Windows parsing)
+/// Supports three pluggable backends:
+/// 1. On-Device Edge AI (LiteRT-LM `.litertlm` vision models — 100% offline on phone & desktop)
+/// 2. BYOK Google Gemini (`x-goog-api-key` header, Flash-Lite / Flash ladder)
+/// 3. Local OpenAI-compatible server (e.g. Ollama `http://localhost:11434/v1`
+///    running `qwen2.5vl:3b` or `gemma3:4b`)
 class VisionExtractor {
-  VisionExtractor({Dio? dio})
+  VisionExtractor({Dio? dio, EdgeAiService? edgeAi})
     : _dio = dio ??
           Dio(
             BaseOptions(
               connectTimeout: const Duration(seconds: 20),
               receiveTimeout: const Duration(seconds: 60),
             ),
-          );
+          ),
+      _edgeAi = edgeAi ?? EdgeAiService();
 
   static const String verbatimDisclosure =
       "Your timetable images or syllabus files are sent to Google's Gemini API "
       'when cloud AI import is used. On Google\'s free tier, Google may use '
-      'that content to improve its products. Switch to Off or Local AI to stay '
-      'fully local.';
+      'that content to improve its products. Switch to Off, On-Device AI, or '
+      'Local Server to stay fully local.';
 
   static const List<String> geminiModels = [
     'gemini-2.5-flash-lite',
@@ -44,7 +47,7 @@ class VisionExtractor {
     'gemini-flash-latest',
   ];
 
-  static const String _timetablePrompt = '''
+  static const String timetablePrompt = '''
 Extract the student's university weekly timetable from this image or document.
 HONESTY RULES (strict):
 - Never invent a semester, room, time, or course not printed on the document.
@@ -59,17 +62,30 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
 ''';
 
   final Dio _dio;
+  final EdgeAiService _edgeAi;
 
   Future<ExtractedTimetableResult> extractTimetable({
     required Uint8List bytes,
     required String mimeType,
     required AiBackendMode mode,
     String? geminiApiKey,
+    String? edgeModelId,
     String localBaseUrl = 'http://localhost:11434/v1',
     String localModel = 'qwen2.5vl:3b',
   }) async {
     if (mode == AiBackendMode.off) {
       throw StateError('AI import is turned off in Settings.');
+    }
+
+    if (mode == AiBackendMode.onDeviceEdge) {
+      final model = EdgeAiService.modelById(edgeModelId);
+      final rawJson = await _edgeAi.extractRawJson(
+        model: model,
+        bytes: bytes,
+        mimeType: mimeType,
+        prompt: timetablePrompt,
+      );
+      return parseTimetableJson(rawJson, '${model.name} (On-Device)');
     }
 
     final b64 = base64Encode(bytes);
@@ -80,7 +96,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
         mimeType: mimeType,
         base64Data: b64,
       );
-      return _parseTimetableJson(rawJson, localModel);
+      return parseTimetableJson(rawJson, localModel);
     }
 
     final key = (geminiApiKey ?? '').trim();
@@ -97,7 +113,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
           mimeType: mimeType,
           base64Data: b64,
         );
-        return _parseTimetableJson(rawJson, model);
+        return parseTimetableJson(rawJson, model);
       } on DioException catch (e) {
         final status = e.response?.statusCode ?? 0;
         if (status == 404 || status == 503) {
@@ -123,7 +139,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
         'contents': [
           {
             'parts': [
-              {'text': _timetablePrompt},
+              {'text': timetablePrompt},
               {
                 'inline_data': {'mime_type': mimeType, 'data': base64Data},
               },
@@ -180,7 +196,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
           {
             'role': 'user',
             'content': [
-              {'type': 'text', 'text': _timetablePrompt},
+              {'type': 'text', 'text': timetablePrompt},
               {
                 'type': 'image_url',
                 'image_url': {'url': 'data:$mimeType;base64,$base64Data'},
@@ -195,10 +211,20 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     return ((choices.first as Map)['message'] as Map)['content']?.toString() ?? '{}';
   }
 
-  ExtractedTimetableResult _parseTimetableJson(String rawText, String model) {
-    final cleaned = rawText
+  /// Parses & strictly validates structured JSON from any backend (cloud or on-device).
+  static ExtractedTimetableResult parseTimetableJson(
+    String rawText,
+    String model,
+  ) {
+    var cleaned = rawText
         .replaceAll(RegExp(r'^```(?:json)?\s*|\s*```$'), '')
         .trim();
+    // Small on-device VLMs sometimes wrap JSON in a short preamble/postamble.
+    final firstBrace = cleaned.indexOf('{');
+    final lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace != -1 && lastBrace > firstBrace) {
+      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
+    }
     final map = jsonDecode(cleaned) as Map<String, dynamic>;
 
     final courses = <Course>[];
@@ -224,7 +250,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
       final et = item['endTime']?.toString() ?? '';
       final cid = item['courseId']?.toString() ?? '';
       final rawDay = item['dayIndex'];
-      final dayIndex = rawDay is int ? rawDay : null;
+      final dayIndex = rawDay is int ? rawDay : int.tryParse('$rawDay');
       if (cid.isEmpty ||
           dayIndex == null ||
           dayIndex < 0 ||

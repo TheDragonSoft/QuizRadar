@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/ai/edge_ai_service.dart';
 import '../../core/ai/vision_extractor.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
@@ -33,14 +34,17 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
     if (appState.aiBackendMode == AiBackendMode.off) {
       setState(() {
         _error =
-            'AI import is currently Off. Enable Gemini BYOK or Local AI in Settings first.';
+            'AI import is currently Off. Enable On-Device AI, Gemini Key, or Local Server in Settings first.';
       });
       return;
     }
 
+    final isOnDevice = appState.aiBackendMode == AiBackendMode.onDeviceEdge;
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp', 'pdf'],
+      allowedExtensions: isOnDevice
+          ? const ['png', 'jpg', 'jpeg', 'webp']
+          : const ['png', 'jpg', 'jpeg', 'webp', 'pdf'],
       withData: true,
     );
     if (!mounted || picked == null || picked.files.isEmpty) return;
@@ -72,11 +76,14 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
 
     try {
       final apiKey = await ref.read(secureStoreProvider).readGeminiApiKey();
-      final res = await VisionExtractor().extractTimetable(
+      final res = await VisionExtractor(
+        edgeAi: ref.read(edgeAiServiceProvider),
+      ).extractTimetable(
         bytes: bytes,
         mimeType: mime,
         mode: appState.aiBackendMode,
         geminiApiKey: apiKey,
+        edgeModelId: appState.edgeAiModelId,
         localBaseUrl: appState.localAiUrl,
         localModel: appState.localAiModel,
       );
@@ -103,7 +110,9 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Backend: ${appState.aiBackendMode.label}',
+                appState.aiBackendMode == AiBackendMode.onDeviceEdge
+                    ? 'Backend: On-Device (${EdgeAiService.modelById(appState.edgeAiModelId).name})'
+                    : 'Backend: ${appState.aiBackendMode.label}',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -112,7 +121,9 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                VisionExtractor.verbatimDisclosure,
+                appState.aiBackendMode == AiBackendMode.onDeviceEdge
+                    ? 'Your timetable image is analyzed 100% locally on this device — zero cloud uploads. Choose a PNG, JPG, or WebP screenshot.'
+                    : VisionExtractor.verbatimDisclosure,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 14),
@@ -128,7 +139,9 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
                 label: Text(
                   _extracting
                       ? 'Analyzing ${_fileName ?? 'file'}…'
-                      : 'Choose image or PDF',
+                      : (appState.aiBackendMode == AiBackendMode.onDeviceEdge
+                            ? 'Choose timetable screenshot'
+                            : 'Choose image or PDF'),
                 ),
               ),
               if (_error != null) ...[

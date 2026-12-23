@@ -30,6 +30,7 @@ enum CalendarViewMode {
 
 enum AiBackendMode {
   off('Off (Fully local)'),
+  onDeviceEdge('On-Device AI (LiteRT-LM)'),
   geminiByok('Gemini (BYOK)'),
   localOpenAi('Local AI (Ollama / OpenAI-compatible)');
 

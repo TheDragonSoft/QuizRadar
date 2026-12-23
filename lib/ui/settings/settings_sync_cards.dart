@@ -138,7 +138,8 @@ class _SettingsGoogleAndBackupCardState
     if (!_seeded &&
         stored != null &&
         stored.isNotEmpty &&
-        stored != GoogleOAuthClient.defaultClientId) {
+        stored != GoogleOAuthClient.defaultClientId &&
+        stored != GoogleOAuthClient.defaultAndroidClientId) {
       _clientIdCtrl.text = stored;
       _seeded = true;
     }
@@ -213,7 +214,7 @@ class _SettingsGoogleAndBackupCardState
                   ),
                 ],
               )
-            else if (Platform.isAndroid || Platform.isIOS) ...[
+            else if (!GoogleOAuthClient.isSupportedPlatform) ...[
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -232,7 +233,7 @@ class _SettingsGoogleAndBackupCardState
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        '1-click Sign in with Google works on Windows desktop. Native Android Google Sign-In is coming next — use Offline JSON backup below in the meantime.',
+                        '1-click Sign in with Google works on Android and Desktop. Use Offline JSON backup below on this platform.',
                         style: TextStyle(fontSize: 12.5, color: c.inkMuted),
                       ),
                     ),

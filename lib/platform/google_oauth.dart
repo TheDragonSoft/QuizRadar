@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class GoogleTokenPair {
@@ -36,18 +37,30 @@ class PkcePair {
 /// Pure-Dart OAuth 2.0 PKCE (RFC 7636, S256) client for Google Gmail
 /// (`gmail.readonly`) + Google Drive AppData (`drive.appdata`).
 ///
-/// Desktop uses an ephemeral loopback HTTP listener on `127.0.0.1:<random>`
-/// with a single-use 128-bit `state` and strict 3-minute timeout.
+/// - Desktop (Windows/Linux/macOS): ephemeral loopback HTTP listener on
+///   `127.0.0.1:<random>` with single-use 128-bit `state`.
+/// - Android: custom URI scheme `com.quizradar.app:/oauth/google` via a
+///   zero-dependency Kotlin `MethodChannel` (`com.quizradar.app/oauth`) and
+///   public Android PKCE client ID (no client secret).
 class GoogleOAuthClient {
-  GoogleOAuthClient({Dio? dio})
-    : _dio = dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 25),
-              contentType: Headers.formUrlEncodedContentType,
+  GoogleOAuthClient({
+    Dio? dio,
+    MethodChannel? androidChannel,
+  }) : _dio = dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 15),
+                receiveTimeout: const Duration(seconds: 25),
+                contentType: Headers.formUrlEncodedContentType,
+              ),
             ),
-          );
+       _androidChannel = androidChannel ?? const MethodChannel(androidChannelName);
+
+  static const String androidChannelName = 'com.quizradar.app/oauth';
+  static const String androidRedirectScheme = 'com.quizradar.app';
+
+  /// Google Android OAuth requires a single-slash custom scheme redirect URI.
+  static const String androidRedirectUri = 'com.quizradar.app:/oauth/google';
 
   static const String authEndpoint =
       'https://accounts.google.com/o/oauth2/v2/auth';
@@ -61,11 +74,28 @@ class GoogleOAuthClient {
         '620389124802-240hg7bfb77n9p9ssdp33164q7q22siq.apps.googleusercontent.com',
   );
 
+  /// Public Android OAuth client ID registered for `com.quizradar.app`
+  /// (PKCE only — Google Android OAuth clients do NOT use a client secret).
+  static const String defaultAndroidClientId = String.fromEnvironment(
+    'GOOGLE_ANDROID_CLIENT_ID',
+    defaultValue:
+        '620389124802-0t528qfv61n0q0l87088flfmabvh842j.apps.googleusercontent.com',
+  );
+
   /// Optional build-time secret injected only by CI (`--dart-define=GOOGLE_CLIENT_SECRET=...`)
-  /// for Google's Installed-app token exchange. Never committed to source.
+  /// for Google's Desktop Installed-app token exchange. Never used on Android.
   static const String defaultClientSecret = String.fromEnvironment(
     'GOOGLE_CLIENT_SECRET',
   );
+
+  static String get platformDefaultClientId =>
+      Platform.isAndroid ? defaultAndroidClientId : defaultClientId;
+
+  static bool get isSupportedPlatform =>
+      Platform.isAndroid ||
+      Platform.isWindows ||
+      Platform.isLinux ||
+      Platform.isMacOS;
 
   static const List<String> scopes = [
     'https://www.googleapis.com/auth/gmail.readonly',
@@ -74,6 +104,7 @@ class GoogleOAuthClient {
   ];
 
   final Dio _dio;
+  final MethodChannel _androidChannel;
 
   static PkcePair generatePkce() {
     final rand = Random.secure();
@@ -103,6 +134,101 @@ class GoogleOAuthClient {
     },
   );
 
+  /// Validates an OAuth redirect URI's `state`, `error`, and `code` parameters.
+  /// Throws a [StateError] on state mismatch, denial, or missing code.
+  static String extractAuthCodeFromCallback(
+    Uri callbackUri, {
+    required String expectedState,
+  }) {
+    final returnedState = callbackUri.queryParameters['state'];
+    if (returnedState != expectedState) {
+      throw StateError('Invalid OAuth state. Please retry Google sign-in.');
+    }
+    final error = callbackUri.queryParameters['error'];
+    if (error != null && error.isNotEmpty) {
+      throw StateError('Google sign-in denied: $error');
+    }
+    final code = callbackUri.queryParameters['code'];
+    if (code == null || code.isEmpty) {
+      throw StateError('Missing authorization code in OAuth callback.');
+    }
+    return code;
+  }
+
+  /// Signs in on the current platform (Android custom scheme or Desktop loopback).
+  Future<GoogleTokenPair> signIn({
+    required String clientId,
+    String? clientSecret,
+    Duration timeout = const Duration(minutes: 3),
+  }) {
+    if (Platform.isAndroid) {
+      return signInAndroidCustomScheme(
+        clientId: clientId,
+        timeout: timeout,
+      );
+    }
+    return signInLoopback(
+      clientId: clientId,
+      clientSecret: clientSecret,
+      timeout: timeout,
+    );
+  }
+
+  /// Runs interactive PKCE OAuth on Android using `com.quizradar.app:/oauth/google`.
+  Future<GoogleTokenPair> signInAndroidCustomScheme({
+    required String clientId,
+    Duration timeout = const Duration(minutes: 3),
+    PkcePair? pkceOverride,
+  }) async {
+    final trimmedId = clientId.trim();
+    if (trimmedId.isEmpty) {
+      throw ArgumentError('Missing Google Android OAuth Client ID.');
+    }
+    final pkce = pkceOverride ?? generatePkce();
+    final authUri = buildAuthorizeUri(
+      clientId: trimmedId,
+      redirectUri: androidRedirectUri,
+      pkce: pkce,
+    );
+
+    final String? rawCallback;
+    try {
+      rawCallback = await _androidChannel
+          .invokeMethod<String>('launchAndAwaitRedirect', {
+            'authUrl': authUri.toString(),
+            'scheme': androidRedirectScheme,
+          })
+          .timeout(
+            timeout,
+            onTimeout: () =>
+                throw TimeoutException('Google sign-in timed out.'),
+          );
+    } on PlatformException catch (e) {
+      if (e.code == 'CANCELLED') {
+        throw StateError(e.message ?? 'Google sign-in was cancelled.');
+      }
+      throw StateError(e.message ?? 'Android Google sign-in failed.');
+    }
+
+    if (rawCallback == null || rawCallback.isEmpty) {
+      throw StateError('Google sign-in returned no callback URI.');
+    }
+
+    final callbackUri = Uri.parse(rawCallback);
+    final code = extractAuthCodeFromCallback(
+      callbackUri,
+      expectedState: pkce.state,
+    );
+
+    // Android OAuth clients are public PKCE clients (never pass client_secret).
+    return exchangeCode(
+      clientId: trimmedId,
+      code: code,
+      codeVerifier: pkce.verifier,
+      redirectUri: androidRedirectUri,
+    );
+  }
+
   /// Runs interactive loopback OAuth on Desktop (Windows/Linux/macOS).
   Future<GoogleTokenPair> signInLoopback({
     required String clientId,
@@ -111,7 +237,7 @@ class GoogleOAuthClient {
   }) async {
     if (Platform.isAndroid || Platform.isIOS) {
       throw UnsupportedError(
-        'Desktop loopback OAuth is not available on mobile yet. Use Windows/Desktop sign-in or offline JSON backup.',
+        'Desktop loopback OAuth is not available on mobile. Use signInAndroidCustomScheme() on Android.',
       );
     }
     final trimmedId = clientId.trim();
@@ -287,7 +413,10 @@ class GoogleOAuthClient {
       ..statusCode = statusCode
       ..headers.contentType = ContentType.html
       ..headers.set('X-Content-Type-Options', 'nosniff')
-      ..headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
+      ..headers.set(
+        'Content-Security-Policy',
+        "default-src 'none'; style-src 'unsafe-inline'",
+      )
       ..write(renderCallbackHtml(message));
   }
 

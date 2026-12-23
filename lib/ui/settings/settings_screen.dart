@@ -6,6 +6,8 @@ import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
+import 'settings_edge_ai_card.dart';
+import 'settings_notifications_card.dart';
 import 'settings_sync_cards.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -268,7 +270,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             SettingsGoogleAndBackupCard(onStatus: _setStatus),
             const SizedBox(height: 16),
 
-            // 4. Calendar Feeds (.ics)
+            // 4. Local Alerts & Reminders
+            SettingsNotificationsCard(onStatus: _setStatus),
+            const SizedBox(height: 16),
+
+            // 5. Calendar Feeds (.ics)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(18),
@@ -373,34 +379,67 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      VisionExtractor.verbatimDisclosure,
+                      appState.aiBackendMode == AiBackendMode.geminiByok
+                          ? VisionExtractor.verbatimDisclosure
+                          : 'Import your weekly schedule from a timetable screenshot using an on-device LiteRT-LM model, a Gemini API key, or a local Ollama server.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<AiBackendMode>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(
-                            value: AiBackendMode.off,
-                            label: Text('Off'),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final entry in const [
+                          (AiBackendMode.off, 'Off', Icons.block_rounded),
+                          (
+                            AiBackendMode.onDeviceEdge,
+                            'On-Device',
+                            Icons.memory_rounded,
                           ),
-                          ButtonSegment(
-                            value: AiBackendMode.geminiByok,
-                            label: Text('Gemini Key'),
+                          (
+                            AiBackendMode.geminiByok,
+                            'Gemini Key',
+                            Icons.auto_awesome_outlined,
                           ),
-                          ButtonSegment(
-                            value: AiBackendMode.localOpenAi,
-                            label: Text('Local Server'),
+                          (
+                            AiBackendMode.localOpenAi,
+                            'Local Server',
+                            Icons.dns_outlined,
                           ),
-                        ],
-                        selected: {appState.aiBackendMode},
-                        onSelectionChanged: (s) => ref
-                            .read(appControllerProvider.notifier)
-                            .setAiMode(s.first),
-                      ),
+                        ])
+                          ChoiceChip(
+                            showCheckmark: true,
+                            checkmarkColor: c.accent,
+                            selectedColor: c.accentSoft,
+                            side: BorderSide(
+                              color: appState.aiBackendMode == entry.$1
+                                  ? c.accent
+                                  : c.hairlineStrong,
+                              width: appState.aiBackendMode == entry.$1 ? 1.5 : 1,
+                            ),
+                            avatar: appState.aiBackendMode == entry.$1
+                                ? null
+                                : Icon(entry.$3, size: 15, color: c.inkMuted),
+                            label: Text(
+                              entry.$2,
+                              style: TextStyle(
+                                fontWeight: appState.aiBackendMode == entry.$1
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: appState.aiBackendMode == entry.$1
+                                    ? c.accent
+                                    : c.ink,
+                              ),
+                            ),
+                            selected: appState.aiBackendMode == entry.$1,
+                            onSelected: (_) => ref
+                                .read(appControllerProvider.notifier)
+                                .setAiMode(entry.$1),
+                          ),
+                      ],
                     ),
+                    if (appState.aiBackendMode == AiBackendMode.onDeviceEdge)
+                      SettingsEdgeAiPanel(onStatus: _setStatus),
                     if (appState.aiBackendMode == AiBackendMode.geminiByok) ...[
                       const SizedBox(height: 12),
                       Row(

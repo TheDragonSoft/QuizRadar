@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,12 +7,14 @@ import '../connectors/drive_sync/drive_backup.dart';
 import '../connectors/gmail/gmail_client.dart';
 import '../connectors/ics/ics_client.dart';
 import '../connectors/moodle/moodle_client.dart';
+import '../core/ai/edge_ai_service.dart';
 import '../core/ai/vision_extractor.dart';
 import '../core/db/app_store.dart';
 import '../core/diff/diff_engine.dart';
 import '../core/models/models.dart';
 import '../core/plan/planner.dart';
 import '../platform/google_oauth.dart';
+import '../platform/notifications.dart';
 import '../platform/secure_store.dart';
 
 class AppState {
@@ -28,9 +31,12 @@ class AppState {
     this.themeMode = AppThemeMode.obsidianNight,
     this.calendarViewMode = CalendarViewMode.week,
     this.aiBackendMode = AiBackendMode.off,
+    this.edgeAiModelId = EdgeAiService.defaultModelId,
     this.localAiUrl = 'http://localhost:11434/v1',
     this.localAiModel = 'qwen2.5vl:3b',
     this.hasGeminiKey = false,
+    this.examRemindersEnabled = true,
+    this.changeAlertsEnabled = true,
     this.moodleUrl,
     this.moodleSiteName,
     this.moodleConnected = false,
@@ -55,9 +61,12 @@ class AppState {
   final AppThemeMode themeMode;
   final CalendarViewMode calendarViewMode;
   final AiBackendMode aiBackendMode;
+  final String edgeAiModelId;
   final String localAiUrl;
   final String localAiModel;
   final bool hasGeminiKey;
+  final bool examRemindersEnabled;
+  final bool changeAlertsEnabled;
   final String? moodleUrl;
   final String? moodleSiteName;
   final bool moodleConnected;
@@ -92,9 +101,12 @@ class AppState {
     AppThemeMode? themeMode,
     CalendarViewMode? calendarViewMode,
     AiBackendMode? aiBackendMode,
+    String? edgeAiModelId,
     String? localAiUrl,
     String? localAiModel,
     bool? hasGeminiKey,
+    bool? examRemindersEnabled,
+    bool? changeAlertsEnabled,
     String? moodleUrl,
     String? moodleSiteName,
     bool clearMoodleMeta = false,
@@ -120,11 +132,15 @@ class AppState {
     themeMode: themeMode ?? this.themeMode,
     calendarViewMode: calendarViewMode ?? this.calendarViewMode,
     aiBackendMode: aiBackendMode ?? this.aiBackendMode,
+    edgeAiModelId: edgeAiModelId ?? this.edgeAiModelId,
     localAiUrl: localAiUrl ?? this.localAiUrl,
     localAiModel: localAiModel ?? this.localAiModel,
     hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
+    examRemindersEnabled: examRemindersEnabled ?? this.examRemindersEnabled,
+    changeAlertsEnabled: changeAlertsEnabled ?? this.changeAlertsEnabled,
     moodleUrl: clearMoodleMeta ? null : (moodleUrl ?? this.moodleUrl),
-    moodleSiteName: clearMoodleMeta ? null : (moodleSiteName ?? this.moodleSiteName),
+    moodleSiteName:
+        clearMoodleMeta ? null : (moodleSiteName ?? this.moodleSiteName),
     moodleConnected: moodleConnected ?? this.moodleConnected,
     googleClientId: googleClientId ?? this.googleClientId,
     gmailEmail: clearGoogleMeta ? null : (gmailEmail ?? this.gmailEmail),
@@ -144,6 +160,14 @@ final secureStoreProvider = Provider<SecureSecretStore>(
   (ref) => SecureSecretStore(),
 );
 
+final edgeAiServiceProvider = Provider<EdgeAiService>(
+  (ref) => EdgeAiService(),
+);
+
+final notificationServiceProvider = Provider<NotificationService>(
+  (ref) => NotificationService(),
+);
+
 final appControllerProvider =
     AsyncNotifierProvider<AppController, AppState>(AppController.new);
 
@@ -157,6 +181,8 @@ class AppController extends AsyncNotifier<AppState> {
 
   AppStore get _db => ref.read(localStoreProvider);
   SecureSecretStore get _secrets => ref.read(secureStoreProvider);
+  NotificationService get _notifications =>
+      ref.read(notificationServiceProvider);
 
   @override
   Future<AppState> build() async {
@@ -173,10 +199,16 @@ class AppController extends AsyncNotifier<AppState> {
     final calMode =
         CalendarViewMode.fromString(await _db.getConfig('calendar_mode'));
     final aiMode = AiBackendMode.fromString(await _db.getConfig('ai_mode'));
+    final edgeModelId =
+        await _db.getConfig('edge_ai_model_id') ?? EdgeAiService.defaultModelId;
     final localAiUrl =
         await _db.getConfig('local_ai_url') ?? 'http://localhost:11434/v1';
     final localAiModel =
         await _db.getConfig('local_ai_model') ?? 'qwen2.5vl:3b';
+    final examRemindersEnabled =
+        (await _db.getConfig('notify_exam_reminders')) != '0';
+    final changeAlertsEnabled =
+        (await _db.getConfig('notify_change_alerts')) != '0';
     final moodleUrl = await _db.getConfig('moodle_url');
     final moodleSiteName = await _db.getConfig('moodle_site_name');
     final googleClientId = await _db.getConfig('google_client_id');
@@ -185,11 +217,13 @@ class AppController extends AsyncNotifier<AppState> {
     final rawFeeds = await _db.getConfig('ics_feeds');
     final icsFeeds = _safeStringList(rawFeeds);
 
-    final hasMoodleToken = (await _secrets.readMoodleToken())?.isNotEmpty ?? false;
+    final hasMoodleToken =
+        (await _secrets.readMoodleToken())?.isNotEmpty ?? false;
     final hasGmailToken =
         ((await _secrets.readGmailAccessToken())?.isNotEmpty ?? false) ||
         ((await _secrets.readGmailRefreshToken())?.isNotEmpty ?? false);
-    final hasGeminiKey = (await _secrets.readGeminiApiKey())?.isNotEmpty ?? false;
+    final hasGeminiKey =
+        (await _secrets.readGeminiApiKey())?.isNotEmpty ?? false;
 
     return AppState(
       courses: courses,
@@ -204,9 +238,12 @@ class AppController extends AsyncNotifier<AppState> {
       themeMode: theme,
       calendarViewMode: calMode,
       aiBackendMode: aiMode,
+      edgeAiModelId: edgeModelId,
       localAiUrl: localAiUrl,
       localAiModel: localAiModel,
       hasGeminiKey: hasGeminiKey,
+      examRemindersEnabled: examRemindersEnabled,
+      changeAlertsEnabled: changeAlertsEnabled,
       moodleUrl: moodleUrl,
       moodleSiteName: moodleSiteName,
       moodleConnected: hasMoodleToken && (moodleUrl?.isNotEmpty ?? false),
@@ -235,6 +272,36 @@ class AppController extends AsyncNotifier<AppState> {
       (state.value ?? const AppState()).copyWith(aiBackendMode: mode),
     );
   }
+
+  Future<void> setEdgeAiModelId(String modelId) async {
+    await _db.setConfig('edge_ai_model_id', modelId);
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(edgeAiModelId: modelId),
+    );
+  }
+
+  Future<void> setExamRemindersEnabled(bool enabled) async {
+    if (enabled) {
+      await _notifications.requestPermission();
+    }
+    await _db.setConfig('notify_exam_reminders', enabled ? '1' : '0');
+    final next = (state.value ?? const AppState())
+        .copyWith(examRemindersEnabled: enabled);
+    state = AsyncData(next);
+    await _notifications.syncExamReminders(next.assessments, enabled: enabled);
+  }
+
+  Future<void> setChangeAlertsEnabled(bool enabled) async {
+    if (enabled) {
+      await _notifications.requestPermission();
+    }
+    await _db.setConfig('notify_change_alerts', enabled ? '1' : '0');
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(changeAlertsEnabled: enabled),
+    );
+  }
+
+  Future<bool> sendTestAlert() => _notifications.sendTestAlert();
 
   Future<void> saveLocalAiConfig({
     required String url,
@@ -276,15 +343,20 @@ class AppController extends AsyncNotifier<AppState> {
     String? clientSecret,
   }) async {
     final trimmed = (clientId ?? '').trim();
-    final cleanId =
-        trimmed.isNotEmpty ? trimmed : GoogleOAuthClient.defaultClientId;
-    final useDefaultSecret =
+    final defaultId = GoogleOAuthClient.platformDefaultClientId;
+    final cleanId = trimmed.isNotEmpty ? trimmed : defaultId;
+    final useDefaultDesktopSecret =
+        !Platform.isAndroid &&
         clientSecret == null &&
         cleanId == GoogleOAuthClient.defaultClientId &&
         GoogleOAuthClient.defaultClientSecret.isNotEmpty;
-    final effectiveSecret =
-        useDefaultSecret ? GoogleOAuthClient.defaultClientSecret : clientSecret;
-    final pair = await _googleAuth.signInLoopback(
+    final effectiveSecret = Platform.isAndroid
+        ? null
+        : (useDefaultDesktopSecret
+              ? GoogleOAuthClient.defaultClientSecret
+              : clientSecret);
+
+    final pair = await _googleAuth.signIn(
       clientId: cleanId,
       clientSecret: effectiveSecret,
     );
@@ -346,10 +418,12 @@ class AppController extends AsyncNotifier<AppState> {
     }
     final refresh = await _secrets.readGmailRefreshToken();
     final storedId = (state.value?.googleClientId ?? '').trim();
-    final clientId =
-        storedId.isNotEmpty ? storedId : GoogleOAuthClient.defaultClientId;
+    final clientId = storedId.isNotEmpty
+        ? storedId
+        : GoogleOAuthClient.platformDefaultClientId;
     final effectiveSecret =
-        clientId == GoogleOAuthClient.defaultClientId &&
+        !Platform.isAndroid &&
+            clientId == GoogleOAuthClient.defaultClientId &&
             GoogleOAuthClient.defaultClientSecret.isNotEmpty
         ? GoogleOAuthClient.defaultClientSecret
         : null;
@@ -611,6 +685,16 @@ class AppController extends AsyncNotifier<AppState> {
               : 'Synced with ${errors.length} warning(s)',
         ),
       );
+
+      // Refresh local reminders & fire change alerts (best-effort, never fails sync).
+      await _notifications.syncExamReminders(
+        nextAssessments,
+        enabled: latest.examRemindersEnabled,
+      );
+      await _notifications.notifyNewChanges(
+        newChanges,
+        enabled: latest.changeAlertsEnabled,
+      );
     } catch (e) {
       final latest = state.value ?? startState;
       state = AsyncData(
@@ -654,13 +738,23 @@ class AppController extends AsyncNotifier<AppState> {
   Future<void> upsertManualAssessment(Assessment assessment) async {
     final cur = state.value ?? const AppState();
     await _db.upsertAssessments([assessment]);
-    state = AsyncData(cur.copyWith(assessments: await _db.loadAssessments()));
+    final nextAssessments = await _db.loadAssessments();
+    state = AsyncData(cur.copyWith(assessments: nextAssessments));
+    await _notifications.syncExamReminders(
+      nextAssessments,
+      enabled: cur.examRemindersEnabled,
+    );
   }
 
   Future<void> deleteAssessment(String id) async {
     final cur = state.value ?? const AppState();
     await _db.deleteAssessment(id);
-    state = AsyncData(cur.copyWith(assessments: await _db.loadAssessments()));
+    final nextAssessments = await _db.loadAssessments();
+    state = AsyncData(cur.copyWith(assessments: nextAssessments));
+    await _notifications.syncExamReminders(
+      nextAssessments,
+      enabled: cur.examRemindersEnabled,
+    );
   }
 
   Future<void> saveCourse(Course course) async {

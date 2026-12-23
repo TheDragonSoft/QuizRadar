@@ -12,6 +12,7 @@ class DayEventsSheet extends StatelessWidget {
     required this.slots,
     required this.schedule,
     required this.onSelectAssessment,
+    this.onSelectSlot,
   });
 
   final DateTime date;
@@ -19,29 +20,14 @@ class DayEventsSheet extends StatelessWidget {
   final List<ScheduleSlot> slots;
   final ScheduleData schedule;
   final ValueChanged<Assessment> onSelectAssessment;
+  final ValueChanged<ScheduleSlot>? onSelectSlot;
 
   static const _weekdays = [
-    'Sunday',
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
+    'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
   ];
   static const _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
 
   @override
@@ -82,6 +68,7 @@ class DayEventsSheet extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close_rounded, size: 20),
                 ),
@@ -131,6 +118,12 @@ class DayEventsSheet extends StatelessWidget {
                     _DaySlotTile(
                       slot: s,
                       course: schedule.findCourse(s.courseId),
+                      onTap: onSelectSlot == null
+                          ? null
+                          : () {
+                              Navigator.of(context).pop();
+                              onSelectSlot!(s);
+                            },
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -158,20 +151,25 @@ class _DayAssessmentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final color = parseHexColor(course?.colorHex ?? '#2563EB');
+    final color = parseHexColor(course?.colorHex ?? kDefaultCourseColorHex);
+    final subject = (course != null && course!.name.trim().isNotEmpty)
+        ? course!.name.trim()
+        : (assessment.courseName?.trim().isNotEmpty ?? false)
+            ? assessment.courseName!.trim()
+            : assessment.courseId;
 
     return Material(
       color: c.surfaceElevated,
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: c.hairline),
+      ),
+      clipBehavior: Clip.hardEdge,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Container(
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: c.hairline),
-          ),
           child: Row(
             children: [
               Container(
@@ -195,16 +193,9 @@ class _DayAssessmentTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       [
-                        if (course != null && course!.name.trim().isNotEmpty)
-                          course!.name.trim()
-                        else if (assessment.courseName != null &&
-                            assessment.courseName!.trim().isNotEmpty)
-                          assessment.courseName!.trim()
-                        else if (assessment.courseId != null)
-                          assessment.courseId!,
+                        if (subject != null) subject,
                         assessment.type.label,
-                        if (assessment.room != null &&
-                            assessment.room!.trim().isNotEmpty)
+                        if (assessment.room?.trim().isNotEmpty ?? false)
                           'Room ${assessment.room!.trim()}',
                       ].join(' · '),
                       style: TextStyle(fontSize: 12, color: c.inkMuted),
@@ -228,60 +219,75 @@ class _DayAssessmentTile extends StatelessWidget {
 }
 
 class _DaySlotTile extends StatelessWidget {
-  const _DaySlotTile({required this.slot, required this.course});
+  const _DaySlotTile({required this.slot, required this.course, this.onTap});
 
   final ScheduleSlot slot;
   final Course? course;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final color = parseHexColor(course?.colorHex ?? '#2563EB');
+    final color = parseHexColor(course?.colorHex ?? kDefaultCourseColorHex);
+    final name = (course != null && course!.name.trim().isNotEmpty)
+        ? course!.name.trim()
+        : slot.courseId;
+    final meta = [slot.slotType, slot.room].whereType<String>().join(' · ');
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
+    return Semantics(
+      button: onTap != null,
+      label: '$name, ${slot.startTime}–${slot.endTime}'
+          '${meta.isEmpty ? '' : ', $meta'}${onTap != null ? '. Tap to edit.' : ''}',
+      child: Material(
         color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  (course != null && course!.name.trim().isNotEmpty)
-                      ? course!.name.trim()
-                      : slot.courseId,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: c.ink,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: color.withValues(alpha: 0.35)),
+        ),
+        clipBehavior: Clip.hardEdge,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        name,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        meta.isEmpty ? 'Room —' : meta,
+                        style: TextStyle(fontSize: 12, color: c.inkMuted),
+                      ),
+                    ],
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  [slot.slotType, slot.room].whereType<String>().join(' · '),
-                  style: TextStyle(fontSize: 12, color: c.inkMuted),
-                ),
-              ],
+                const SizedBox(width: 8),
+                Text('${slot.startTime}–${slot.endTime}', style: ObservatoryType.mono(context, size: 12)),
+                if (onTap != null) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
+                ],
+              ]),
             ),
           ),
-          Text(
-            '${slot.startTime}–${slot.endTime}',
-            style: ObservatoryType.mono(context, size: 12),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -13,6 +13,8 @@ import '../core/db/app_store.dart';
 import '../core/diff/diff_engine.dart';
 import '../core/models/models.dart';
 import '../core/plan/planner.dart';
+import '../platform/background_sync.dart';
+import '../platform/desktop_tray.dart';
 import '../platform/google_oauth.dart';
 import '../platform/notifications.dart';
 import '../platform/secure_store.dart';
@@ -38,6 +40,8 @@ class AppState {
     this.hasGeminiKey = false,
     this.examRemindersEnabled = true,
     this.changeAlertsEnabled = true,
+    this.autoSyncMinutes = BackgroundSyncController.defaultIntervalMinutes,
+    this.minimizeToTray = true,
     this.moodleUrl,
     this.moodleSiteName,
     this.moodleConnected = false,
@@ -68,6 +72,8 @@ class AppState {
   final bool hasGeminiKey;
   final bool examRemindersEnabled;
   final bool changeAlertsEnabled;
+  final int autoSyncMinutes;
+  final bool minimizeToTray;
   final String? moodleUrl;
   final String? moodleSiteName;
   final bool moodleConnected;
@@ -108,6 +114,8 @@ class AppState {
     bool? hasGeminiKey,
     bool? examRemindersEnabled,
     bool? changeAlertsEnabled,
+    int? autoSyncMinutes,
+    bool? minimizeToTray,
     String? moodleUrl,
     String? moodleSiteName,
     bool clearMoodleMeta = false,
@@ -139,6 +147,8 @@ class AppState {
     hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
     examRemindersEnabled: examRemindersEnabled ?? this.examRemindersEnabled,
     changeAlertsEnabled: changeAlertsEnabled ?? this.changeAlertsEnabled,
+    autoSyncMinutes: autoSyncMinutes ?? this.autoSyncMinutes,
+    minimizeToTray: minimizeToTray ?? this.minimizeToTray,
     moodleUrl: clearMoodleMeta ? null : (moodleUrl ?? this.moodleUrl),
     moodleSiteName:
         clearMoodleMeta ? null : (moodleSiteName ?? this.moodleSiteName),
@@ -168,6 +178,12 @@ final edgeAiServiceProvider = Provider<EdgeAiService>(
 final notificationServiceProvider = Provider<NotificationService>(
   (ref) => NotificationService(),
 );
+
+final desktopTrayServiceProvider = Provider<DesktopTrayService>((ref) {
+  final service = DesktopTrayService();
+  ref.onDispose(service.dispose);
+  return service;
+});
 
 final appControllerProvider =
     AsyncNotifierProvider<AppController, AppState>(AppController.new);
@@ -215,6 +231,10 @@ class AppController extends AsyncNotifier<AppState> {
         (await _db.getConfig('notify_exam_reminders')) != '0';
     final changeAlertsEnabled =
         (await _db.getConfig('notify_change_alerts')) != '0';
+    final autoSyncMinutes = BackgroundSyncController.normalizeInterval(
+      int.tryParse((await _db.getConfig('auto_sync_minutes')) ?? ''),
+    );
+    final minimizeToTray = (await _db.getConfig('minimize_to_tray')) != '0';
     final moodleUrl = await _db.getConfig('moodle_url');
     final moodleSiteName = await _db.getConfig('moodle_site_name');
     final googleClientId = await _db.getConfig('google_client_id');
@@ -250,6 +270,8 @@ class AppController extends AsyncNotifier<AppState> {
       hasGeminiKey: hasGeminiKey,
       examRemindersEnabled: examRemindersEnabled,
       changeAlertsEnabled: changeAlertsEnabled,
+      autoSyncMinutes: autoSyncMinutes,
+      minimizeToTray: minimizeToTray,
       moodleUrl: moodleUrl,
       moodleSiteName: moodleSiteName,
       moodleConnected: hasMoodleToken && (moodleUrl?.isNotEmpty ?? false),
@@ -304,6 +326,21 @@ class AppController extends AsyncNotifier<AppState> {
     await _db.setConfig('notify_change_alerts', enabled ? '1' : '0');
     state = AsyncData(
       (state.value ?? const AppState()).copyWith(changeAlertsEnabled: enabled),
+    );
+  }
+
+  Future<void> setAutoSyncMinutes(int minutes) async {
+    final normalized = BackgroundSyncController.normalizeInterval(minutes);
+    await _db.setConfig('auto_sync_minutes', normalized.toString());
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(autoSyncMinutes: normalized),
+    );
+  }
+
+  Future<void> setMinimizeToTray(bool enabled) async {
+    await _db.setConfig('minimize_to_tray', enabled ? '1' : '0');
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(minimizeToTray: enabled),
     );
   }
 
@@ -774,16 +811,38 @@ class AppController extends AsyncNotifier<AppState> {
     state = AsyncData(cur.copyWith(courses: await _db.loadCourses()));
   }
 
-  Future<void> saveSlot(ScheduleSlot slot) async {
-    final cur = state.value ?? const AppState();
+  Future<void> saveSlot(ScheduleSlot slot, {String? newCourseName}) async {
+    final startState = state.value ?? const AppState();
+    final needsNewCourse = newCourseName != null &&
+        newCourseName.trim().isNotEmpty &&
+        startState.schedule.findCourse(slot.courseId) == null;
+
+    if (needsNewCourse) {
+      await _db.saveCourse(
+        Course(id: slot.courseId, name: newCourseName.trim()),
+      );
+      final loaded = await _db.loadCourses();
+      final colorized = assignDistinctCourseColors(loaded);
+      if (_colorsChanged(loaded, colorized)) {
+        await _db.saveCourses(colorized);
+      }
+    }
+
     await _db.saveSlot(slot);
-    state = AsyncData(cur.copyWith(slots: await _db.loadSlots()));
+    final nextCourses = await _db.loadCourses();
+    final nextSlots = await _db.loadSlots();
+    final latest = state.value ?? startState;
+    state = AsyncData(
+      latest.copyWith(courses: nextCourses, slots: nextSlots),
+    );
   }
 
   Future<void> deleteSlot(String id) async {
-    final cur = state.value ?? const AppState();
+    final startState = state.value ?? const AppState();
     await _db.deleteSlot(id);
-    state = AsyncData(cur.copyWith(slots: await _db.loadSlots()));
+    final nextSlots = await _db.loadSlots();
+    final latest = state.value ?? startState;
+    state = AsyncData(latest.copyWith(slots: nextSlots));
   }
 
   Future<void> applyExtractedSchedule(ScheduleData extracted) async {

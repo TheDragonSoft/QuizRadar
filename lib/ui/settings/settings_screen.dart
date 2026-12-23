@@ -6,6 +6,7 @@ import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
+import 'settings_background_card.dart';
 import 'settings_edge_ai_card.dart';
 import 'settings_notifications_card.dart';
 import 'settings_sync_cards.dart';
@@ -268,8 +269,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         // 3. Google Sign-In (Gmail & Drive) & JSON Backup
         final googleCard = SettingsGoogleAndBackupCard(onStatus: _setStatus);
 
-        // 4. Local Alerts & Reminders
+        // 4. Local Alerts & Reminders + Background Sync / System Tray
         final alertsCard = SettingsNotificationsCard(onStatus: _setStatus);
+        const backgroundCard = SettingsBackgroundCard();
 
         // 5. Calendar Feeds (.ics)
         final icsCard = Card(
@@ -627,7 +629,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     wrapSection([appearanceCard]),
                     wrapSection([moodleCard]),
                     wrapSection([googleCard]),
-                    wrapSection([alertsCard]),
+                    wrapSection([
+                      alertsCard,
+                      const SizedBox(height: 16),
+                      backgroundCard,
+                    ]),
                     wrapSection([aiCard, const SizedBox(height: 16), icsCard]),
                     wrapSection([updatesCard]),
                   ],
@@ -661,6 +667,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 googleCard,
                 const SizedBox(height: 16),
                 alertsCard,
+                const SizedBox(height: 16),
+                backgroundCard,
                 const SizedBox(height: 16),
                 icsCard,
                 const SizedBox(height: 16),

@@ -6,6 +6,7 @@ import 'package:quizradar/core/db/app_store.dart';
 import 'package:quizradar/core/models/models.dart';
 import 'package:quizradar/platform/secure_store.dart';
 import 'package:quizradar/state/app_controller.dart';
+import 'package:quizradar/ui/settings/settings_background_card.dart';
 
 class _FakeSecretStore extends SecureSecretStore {
   final _map = <String, String>{};
@@ -445,8 +446,181 @@ void main() {
     await tester.tap(find.text('Settings').first);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Appearance'), findsWidgets);
+    await tester.tap(find.text('Alerts'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('15 min'), findsOneWidget);
     await tester.tap(find.text('Timetable AI & Feeds'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Timetable AI import'), findsOneWidget);
+  });
+
+  testWidgets('Interactive Schedule slot editor validates, edits, deletes, and undoes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final store = InMemoryStore();
+    addTearDown(store.close);
+    await store.setConfig('onboarding_done', '1');
+    await store.saveCourse(
+      const Course(
+        id: 'CSE252',
+        name: 'Embedded Systems Design',
+        colorHex: '#7C3AED',
+      ),
+    );
+    await store.saveSlot(
+      const ScheduleSlot(
+        id: 'slot-1',
+        courseId: 'CSE252',
+        dayIndex: 1,
+        startTime: '09:00',
+        endTime: '10:30',
+        room: 'D203 O',
+        slotType: 'Lecture',
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          secureStoreProvider.overrideWithValue(_FakeSecretStore()),
+        ],
+        child: const MediaQuery(
+          data: MediaQueryData(size: Size(1280, 800), disableAnimations: true),
+          child: QuizRadarApp(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.text('Schedule').first);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Tap the rendered class card to open Edit class dialog.
+    await tester.tap(find.text('Embedded Systems Design').first);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Edit class'), findsOneWidget);
+
+    // Trigger inline validation: end time <= start time.
+    await tester.enterText(find.widgetWithText(TextFormField, '10:30'), '08:00');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('End time must be after start time.'), findsOneWidget);
+
+    // Fix end time and update room, then save.
+    await tester.enterText(find.widgetWithText(TextFormField, '08:00'), '11:00');
+    await tester.enterText(find.widgetWithText(TextFormField, 'D203 O'), 'C305');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('09:00–11:00'), findsOneWidget);
+    expect(find.text('Lecture · C305'), findsOneWidget);
+
+    // Re-open and delete -> immediate Undo SnackBar -> Undo restores slot.
+    await tester.tap(find.text('Embedded Systems Design').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete class'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Deleted Embedded Systems Design'), findsOneWidget);
+    expect(find.text('09:00–11:00'), findsNothing);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('09:00–11:00'), findsOneWidget);
+  });
+
+  testWidgets('360x800 mobile slot bottom sheet + keyboard inset + Windows SettingsBackgroundCard', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final store = InMemoryStore();
+    addTearDown(store.close);
+    await store.setConfig('onboarding_done', '1');
+    await store.saveCourse(
+      const Course(id: 'CSE252', name: 'Embedded Systems Design', colorHex: '#7C3AED'),
+    );
+    final todayIdx =
+        DateTime.now().weekday == DateTime.sunday ? 0 : DateTime.now().weekday;
+    await store.saveSlot(
+      ScheduleSlot(
+        id: 's1',
+        courseId: 'CSE252',
+        dayIndex: todayIdx,
+        startTime: '08:00',
+        endTime: '09:30',
+        room: 'D203 O',
+        slotType: 'Workshop',
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          secureStoreProvider.overrideWithValue(_FakeSecretStore()),
+        ],
+        child: const MediaQuery(
+          data: MediaQueryData(
+            size: Size(360, 800),
+            viewInsets: EdgeInsets.only(bottom: 260),
+            disableAnimations: true,
+          ),
+          child: QuizRadarApp(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Schedule').last);
+    await tester.pumpAndSettle();
+
+    // Tapping Today's day header opens DayEventsSheet -> tapping slot pops it & opens Edit class!
+    await tester.tap(find.text('${DateTime.now().day}').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Weekly classes (1)'), findsOneWidget);
+
+    await tester.tap(find.text('Embedded Systems Design').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit class'), findsOneWidget);
+    // Custom slotType ('Workshop') is preserved cleanly in the dropdown!
+    expect(find.text('Workshop'), findsOneWidget);
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // Verify Windows tray toggle + honest copy via injectable isWindowsOverride
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          secureStoreProvider.overrideWithValue(_FakeSecretStore()),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: SettingsBackgroundCard(isWindowsOverride: true),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Automatic sync & tray'), findsOneWidget);
+    expect(find.text('Keep running in system tray'), findsOneWidget);
+    expect(
+      find.textContaining('hides QuizRadar to the system tray'),
+      findsOneWidget,
+    );
   });
 }

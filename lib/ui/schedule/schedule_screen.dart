@@ -9,6 +9,7 @@ import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
 import 'day_events_sheet.dart';
+import 'slot_editor_sheet.dart';
 
 /// Clean Google/Apple-Calendar-style weekly timetable:
 /// - Always-visible pinned 1-row day header (NEVER scrolls out of sight)
@@ -70,6 +71,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => DayEventsSheet(
         date: date,
@@ -77,6 +79,65 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
         slots: daySlots,
         schedule: appState.schedule,
         onSelectAssessment: widget.onSelectAssessment,
+        onSelectSlot: (slot) => _openSlotEditor(context, appState, existing: slot),
+      ),
+    );
+  }
+
+  Future<void> _openSlotEditor(
+    BuildContext context,
+    AppState appState, {
+    ScheduleSlot? existing,
+  }) {
+    final messenger = ScaffoldMessenger.of(context);
+    return showSlotEditor(
+      context,
+      appState: appState,
+      existing: existing,
+      onSave: (slot, {newCourseName}) => ref
+          .read(appControllerProvider.notifier)
+          .saveSlot(slot, newCourseName: newCourseName),
+      onDelete: existing == null
+          ? null
+          : (deleted) => _deleteSlotWithUndo(messenger, appState, deleted),
+    );
+  }
+
+  Future<void> _deleteSlotWithUndo(
+    ScaffoldMessengerState messenger,
+    AppState appState,
+    ScheduleSlot slot,
+  ) async {
+    final notifier = ref.read(appControllerProvider.notifier);
+    final course = appState.schedule.findCourse(slot.courseId);
+    final name = (course != null && course.name.trim().isNotEmpty)
+        ? course.name.trim()
+        : slot.courseId;
+    final dayLabel = _dayNames[slot.dayIndex.clamp(0, 6)];
+
+    await notifier.deleteSlot(slot.id);
+    final isWide = mounted && MediaQuery.sizeOf(context).width >= 600;
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 6),
+        behavior: SnackBarBehavior.floating,
+        width: isWide ? 440 : null,
+        content: Text(
+          'Deleted $name ($dayLabel ${slot.startTime}–${slot.endTime}).',
+        ),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            try {
+              await notifier.saveSlot(slot);
+            } catch (_) {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Could not restore class.')),
+              );
+            }
+          },
+        ),
       ),
     );
   }
@@ -185,7 +246,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                     ),
                     const SizedBox(width: 2),
                     FilledButton.icon(
-                      onPressed: () => _showAddSlotDialog(context, appState),
+                      onPressed: () => _openSlotEditor(context, appState),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -404,8 +465,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                             label: const Text('Import'),
                           ),
                           FilledButton.icon(
-                            onPressed: () =>
-                                _showAddSlotDialog(context, appState),
+                            onPressed: () => _openSlotEditor(context, appState),
                             icon: const Icon(Icons.add_rounded, size: 17),
                             label: const Text('Class'),
                           ),
@@ -431,7 +491,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                       final availForDays =
                           (constraints.maxWidth - axisWidth).clamp(120.0, 4000.0);
                       final minColWidth =
-                          mode == CalendarViewMode.threeDay ? 88.0 : 120.0;
+                          mode == CalendarViewMode.threeDay ? 104.0 : 120.0;
                       final colWidth =
                           visibleDays.length * minColWidth > availForDays
                               ? minColWidth
@@ -555,6 +615,21 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                                             endHour: endHour,
                                             hourHeight: _hourHeight,
                                             colWidth: colWidth,
+                                            onEditSlot: (slot) =>
+                                                _openSlotEditor(
+                                                  context,
+                                                  appState,
+                                                  existing: slot,
+                                                ),
+                                            onDeleteSlot: (slot) {
+                                              final messenger =
+                                                  ScaffoldMessenger.of(context);
+                                              _deleteSlotWithUndo(
+                                                messenger,
+                                                appState,
+                                                slot,
+                                              );
+                                            },
                                           ),
                                         ),
                                     ],
@@ -602,7 +677,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                                 ),
                                 TextButton(
                                   onPressed: () =>
-                                      _showAddSlotDialog(context, appState),
+                                      _openSlotEditor(context, appState),
                                   style: TextButton.styleFrom(
                                     visualDensity: VisualDensity.compact,
                                     padding: const EdgeInsets.symmetric(
@@ -628,164 +703,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
         );
       },
     );
-  }
-
-  Future<void> _showAddSlotDialog(BuildContext context, AppState state) async {
-    final courseCtrl = TextEditingController(
-      text: state.courses.isNotEmpty ? state.courses.first.id : '',
-    );
-    final startCtrl = TextEditingController(text: '09:00');
-    final endCtrl = TextEditingController(text: '10:30');
-    final roomCtrl = TextEditingController();
-    var dayIdx = 0;
-    var slotType = 'Lecture';
-    String? errorMsg;
-
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDialogState) => AlertDialog(
-            title: const Text('Add weekly class slot'),
-            content: SingleChildScrollView(
-              child: SizedBox(
-                width: 340,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: courseCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Course code (e.g. CSE241)',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<int>(
-                            initialValue: dayIdx,
-                            decoration: const InputDecoration(labelText: 'Day'),
-                            items: List.generate(
-                              7,
-                              (i) => DropdownMenuItem(
-                                value: i,
-                                child: Text(_dayNames[i]),
-                              ),
-                            ),
-                            onChanged: (v) {
-                              if (v != null) setDialogState(() => dayIdx = v);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: slotType,
-                            decoration: const InputDecoration(labelText: 'Type'),
-                            items: const ['Lecture', 'Lab', 'Tutorial']
-                                .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setDialogState(() => slotType = v);
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: startCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Start (HH:MM)',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: endCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'End (HH:MM)',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: roomCtrl,
-                      decoration: const InputDecoration(labelText: 'Room (optional)'),
-                    ),
-                    if (errorMsg != null) ...[
-                      const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          errorMsg!,
-                          style: TextStyle(fontSize: 12.5, color: ctx.obs.critical),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final code = courseCtrl.text.trim().toUpperCase();
-                  final startMin = parseStrictMinutes(startCtrl.text.trim());
-                  final endMin = parseStrictMinutes(endCtrl.text.trim());
-                  if (code.isEmpty) {
-                    setDialogState(() => errorMsg = 'Enter a course code.');
-                    return;
-                  }
-                  if (startMin == null || endMin == null) {
-                    setDialogState(
-                      () => errorMsg = 'Use valid 24-hour HH:MM times (e.g. 09:00).',
-                    );
-                    return;
-                  }
-                  if (endMin <= startMin) {
-                    setDialogState(
-                      () => errorMsg = 'End time must be after start time.',
-                    );
-                    return;
-                  }
-                  final slot = ScheduleSlot(
-                    id: 'slot:${DateTime.now().millisecondsSinceEpoch}',
-                    courseId: code,
-                    dayIndex: dayIdx,
-                    startTime: _formatHm(startMin),
-                    endTime: _formatHm(endMin),
-                    room: roomCtrl.text.trim().isEmpty
-                        ? null
-                        : roomCtrl.text.trim(),
-                    slotType: slotType,
-                  );
-                  await ref.read(appControllerProvider.notifier).saveSlot(slot);
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                },
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      courseCtrl.dispose();
-      startCtrl.dispose();
-      endCtrl.dispose();
-      roomCtrl.dispose();
-    }
   }
 }
 
@@ -973,6 +890,8 @@ class _HourlyDayColumn extends StatelessWidget {
     required this.endHour,
     required this.hourHeight,
     required this.colWidth,
+    required this.onEditSlot,
+    required this.onDeleteSlot,
   });
 
   final DateTime date;
@@ -981,6 +900,58 @@ class _HourlyDayColumn extends StatelessWidget {
   final int endHour;
   final double hourHeight;
   final double colWidth;
+  final ValueChanged<ScheduleSlot> onEditSlot;
+  final ValueChanged<ScheduleSlot> onDeleteSlot;
+
+  Future<void> _showSlotContextMenu(
+    BuildContext context,
+    Offset globalPos,
+    ScheduleSlot slot,
+  ) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final c = context.obs;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(globalPos.dx, globalPos.dy, 1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(
+          value: 'edit',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.edit_outlined, size: 18),
+            title: Text('Edit class'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'delete',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              Icons.delete_outline_rounded,
+              size: 18,
+              color: c.critical,
+            ),
+            title: Text(
+              'Delete class',
+              style: TextStyle(color: c.critical),
+            ),
+          ),
+        ),
+      ],
+    );
+    if (choice == 'edit') {
+      onEditSlot(slot);
+    } else if (choice == 'delete') {
+      onDeleteSlot(slot);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1116,71 +1087,89 @@ class _HourlyDayColumn extends StatelessWidget {
       left: left,
       width: width,
       height: height,
-      child: Tooltip(
-        message: tooltipMsg,
-        waitDuration: const Duration(milliseconds: 450),
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: item.laneCount > 1 ? 5 : 8,
-            vertical: height < compactThreshold ? 3 : 5,
-          ),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: isDark ? 0.22 : 0.14),
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: color.withValues(alpha: isDark ? 0.56 : 0.48),
-              width: 1,
+      child: Semantics(
+        button: true,
+        label: '$tooltipMsg. Tap to edit.',
+        child: Tooltip(
+          message: tooltipMsg,
+          waitDuration: const Duration(milliseconds: 450),
+          child: GestureDetector(
+            onSecondaryTapDown: (details) =>
+                _showSlotContextMenu(context, details.globalPosition, slot),
+            child: Material(
+              color: color.withValues(alpha: isDark ? 0.22 : 0.14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
+                side: BorderSide(
+                  color: color.withValues(alpha: isDark ? 0.56 : 0.48),
+                  width: 1,
+                ),
+              ),
+              clipBehavior: Clip.hardEdge,
+              child: InkWell(
+                onTap: () => onEditSlot(slot),
+                hoverColor: color.withValues(alpha: isDark ? 0.16 : 0.10),
+                borderRadius: BorderRadius.circular(9),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: (item.laneCount > 1 || colWidth < 115) ? 5 : 8,
+                    vertical: height < compactThreshold ? 3 : 5,
+                  ),
+                  child: height < compactThreshold
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            subjectName,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: c.ink,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              subjectName,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                height: 1.2,
+                                fontWeight: FontWeight.w600,
+                                color: c.ink,
+                              ),
+                              maxLines: height >= twoLineTitleThreshold &&
+                                      metaLine.isEmpty
+                                  ? 2
+                                  : 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${slot.startTime}–${slot.endTime}',
+                              style: ObservatoryType.mono(context, size: 10),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (height >= roomThreshold && metaLine.isNotEmpty)
+                              Text(
+                                metaLine,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: c.inkMuted,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
+                ),
+              ),
             ),
           ),
-          clipBehavior: Clip.hardEdge,
-          child: height < compactThreshold
-              ? Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    subjectName,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: c.ink,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      subjectName,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.2,
-                        fontWeight: FontWeight.w600,
-                        color: c.ink,
-                      ),
-                      maxLines: height >= twoLineTitleThreshold &&
-                              metaLine.isEmpty
-                          ? 2
-                          : 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${slot.startTime}–${slot.endTime}',
-                      style: ObservatoryType.mono(context, size: 10),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (height >= roomThreshold && metaLine.isNotEmpty)
-                      Text(
-                        metaLine,
-                        style: TextStyle(fontSize: 10.5, color: c.inkMuted),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                  ],
-                ),
         ),
       ),
     );
@@ -1249,10 +1238,10 @@ class _HourlyDayColumn extends StatelessWidget {
   }
 }
 
-/// Strictly parses `HH:MM` (24-hour clock, 00:00..23:59). Returns null for malformed input.
+/// Strictly parses `HH:MM` (24-hour clock, 00:00..23:59, 2-digit minutes).
 int? parseStrictMinutes(String hm) {
   final parts = hm.trim().split(':');
-  if (parts.length != 2) return null;
+  if (parts.length != 2 || parts[1].length != 2) return null;
   final h = int.tryParse(parts[0]);
   final m = int.tryParse(parts[1]);
   if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
@@ -1266,12 +1255,6 @@ int? parseStrictMinutes(String hm) {
   final end = parseStrictMinutes(s.endTime);
   if (start == null || end == null || end <= start) return null;
   return (start, end);
-}
-
-String _formatHm(int minutes) {
-  final h = (minutes ~/ 60).toString().padLeft(2, '0');
-  final m = (minutes % 60).toString().padLeft(2, '0');
-  return '$h:$m';
 }
 
 String _iso(DateTime d) =>

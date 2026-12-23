@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
+import '../../platform/background_sync.dart';
+import '../../platform/desktop_tray.dart';
 import '../../state/app_controller.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
@@ -37,6 +39,66 @@ class _AppShellState extends ConsumerState<AppShell> {
   int _scheduleFocusSeq = 0;
   String? _focusedCourseId;
   int _courseFocusSeq = 0;
+  late final BackgroundSyncController _bgSync;
+  late final DesktopTrayService _tray;
+  bool _servicesSyncedOnce = false;
+  (bool, bool, int)? _lastTraySnapshot;
+
+  @override
+  void initState() {
+    super.initState();
+    _tray = ref.read(desktopTrayServiceProvider);
+    _tray.attach(onSyncRequested: _triggerManualSync);
+    _bgSync = BackgroundSyncController(
+      onTriggerSync: () =>
+          ref.read(appControllerProvider.notifier).syncAllSources(),
+      isSyncing: () =>
+          ref.read(appControllerProvider).value?.isSyncing ?? false,
+      hasConnectedSources: () {
+        final s = ref.read(appControllerProvider).value;
+        if (s == null) return false;
+        return s.moodleConnected ||
+            s.gmailConnected ||
+            s.icsFeedUrls.isNotEmpty;
+      },
+    );
+
+    final initial = ref.read(appControllerProvider).value;
+    if (initial != null) {
+      _syncPlatformServices(initial);
+    }
+  }
+
+  void _syncPlatformServices(AppState s) {
+    if (!_servicesSyncedOnce) {
+      _servicesSyncedOnce = true;
+      _bgSync.start(intervalMinutes: s.autoSyncMinutes);
+    } else {
+      _bgSync.updateInterval(s.autoSyncMinutes);
+    }
+
+    final snapshot = (s.minimizeToTray, s.isSyncing, s.unseenChangeCount);
+    if (_lastTraySnapshot != snapshot) {
+      _lastTraySnapshot = snapshot;
+      _tray.configure(
+        minimizeToTray: s.minimizeToTray,
+        isSyncing: s.isSyncing,
+        unseenChangeCount: s.unseenChangeCount,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _bgSync.dispose();
+    _tray.detach();
+    super.dispose();
+  }
+
+  void _triggerManualSync() {
+    _bgSync.recordSyncAttempt();
+    ref.read(appControllerProvider.notifier).syncAllSources();
+  }
 
   void _openPalette(AppState appState, bool dockInspector) {
     showCommandPalette(
@@ -49,7 +111,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         _courseFocusSeq++;
         _tab = AppTab.courses;
       }),
-      onSync: () => ref.read(appControllerProvider.notifier).syncAllSources(),
+      onSync: _triggerManualSync,
       onImportTimetable: () => showDialog<void>(
         context: context,
         builder: (_) => const TimetableImportDialog(),
@@ -180,6 +242,11 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<AppState>>(appControllerProvider, (prev, next) {
+      final s = next.value;
+      if (s != null) _syncPlatformServices(s);
+    });
+
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final c = context.obs;
     final width = MediaQuery.sizeOf(context).width;
@@ -256,10 +323,10 @@ class _AppShellState extends ConsumerState<AppShell> {
             _openPalette(appState, dockInspector),
         const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
             _openPalette(appState, dockInspector),
-        const SingleActivator(LogicalKeyboardKey.keyR, control: true): () =>
-            ref.read(appControllerProvider.notifier).syncAllSources(),
-        const SingleActivator(LogicalKeyboardKey.keyR, meta: true): () =>
-            ref.read(appControllerProvider.notifier).syncAllSources(),
+        const SingleActivator(LogicalKeyboardKey.keyR, control: true):
+            _triggerManualSync,
+        const SingleActivator(LogicalKeyboardKey.keyR, meta: true):
+            _triggerManualSync,
         const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
             setState(() => _tab = AppTab.radar),
         const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
@@ -308,9 +375,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         _scheduleFocusSeq++;
                         _tab = AppTab.schedule;
                       }),
-                      onSync: () => ref
-                          .read(appControllerProvider.notifier)
-                          .syncAllSources(),
+                      onSync: _triggerManualSync,
                     ),
                     VerticalDivider(width: 1, thickness: 1, color: c.hairline),
                     Expanded(child: body),
@@ -332,9 +397,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                             }),
                             onOpenPalette: () =>
                                 _openPalette(appState, dockInspector),
-                            onSync: () => ref
-                                .read(appControllerProvider.notifier)
-                                .syncAllSources(),
+                            onSync: _triggerManualSync,
                           ),
                           VerticalDivider(
                             width: 1,

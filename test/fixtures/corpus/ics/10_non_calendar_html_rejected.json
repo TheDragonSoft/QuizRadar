@@ -1,0 +1,8 @@
+{
+  "name": "HTML captive portal page rejected cleanly with zero fabricated items",
+  "ics": "<!DOCTYPE html><html><head><title>Campus Wi-Fi Login</title></head><body><h1>Sign in</h1></body></html>",
+  "expected": {
+    "isValidCalendar": false,
+    "assessmentCount": 0
+  }
+}

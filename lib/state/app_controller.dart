@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/ai/ocr_confidence_scorer.dart';
 import '../core/models/models.dart';
 import 'app_state.dart';
 import 'auth_notifier.dart';
@@ -105,6 +106,7 @@ class AppController extends AsyncNotifier<AppState> {
           autoSyncMinutes: v.autoSyncMinutes,
           minimizeToTray: v.minimizeToTray,
           icsFeedUrls: v.icsFeedUrls,
+          icsSubscriptions: v.icsSubscriptions,
           onboardingDone: v.onboardingDone,
           upgradedFromV6: v.upgradedFromV6,
         ));
@@ -133,6 +135,8 @@ class AppController extends AsyncNotifier<AppState> {
           lastSyncSummary: v.lastSyncSummary,
           syncErrors: v.syncErrors,
           recentSyncRuns: v.recentRuns,
+          moodleAuthExpired: v.moodleAuthExpired,
+          gmailAuthExpired: v.gmailAuthExpired,
         ));
       }
     });
@@ -170,6 +174,7 @@ class AppController extends AsyncNotifier<AppState> {
     completedTopics: radar.completedTopics,
     customEvents: radar.customEvents,
     icsFeedUrls: settings.icsFeedUrls,
+    icsSubscriptions: settings.icsSubscriptions,
     themeMode: settings.themeMode,
     calendarViewMode: settings.calendarViewMode,
     aiBackendMode: settings.aiBackendMode,
@@ -184,9 +189,11 @@ class AppController extends AsyncNotifier<AppState> {
     moodleUrl: auth.moodleUrl,
     moodleSiteName: auth.moodleSiteName,
     moodleConnected: auth.moodleConnected,
+    moodleAuthExpired: sync.moodleAuthExpired,
     googleClientId: auth.googleClientId,
     gmailEmail: auth.gmailEmail,
     gmailConnected: auth.gmailConnected,
+    gmailAuthExpired: sync.gmailAuthExpired,
     isSyncing: sync.isSyncing,
     lastSyncSummary: sync.lastSyncSummary,
     syncErrors: sync.syncErrors,
@@ -234,12 +241,19 @@ class AppController extends AsyncNotifier<AppState> {
     await ref.read(settingsNotifierProvider.notifier).completeOnboarding();
     await syncAllSources();
   }
-  Future<void> disconnectMoodle() => ref.read(authNotifierProvider.notifier).disconnectMoodle();
+  Future<void> connectMoodleWithToken({required String baseUrl, required String token}) async {
+    await ref.read(authNotifierProvider.notifier).connectMoodleWithToken(baseUrl: baseUrl, token: token);
+    await ref.read(settingsNotifierProvider.notifier).completeOnboarding();
+    await syncAllSources();
+  }
+  Future<int> disconnectMoodle({bool removeMoodleOnlyItems = false}) =>
+      ref.read(authNotifierProvider.notifier).disconnectMoodle(removeMoodleOnlyItems: removeMoodleOnlyItems);
   Future<void> connectGoogle({String? clientId, String? clientSecret}) async {
     await ref.read(authNotifierProvider.notifier).connectGoogle(clientId: clientId, clientSecret: clientSecret);
     await syncAllSources();
   }
-  Future<void> disconnectGoogle() => ref.read(authNotifierProvider.notifier).disconnectGoogle();
+  Future<int> disconnectGoogle({bool removeGmailOnlyItems = false}) =>
+      ref.read(authNotifierProvider.notifier).disconnectGoogle(removeGmailOnlyItems: removeGmailOnlyItems);
 
   Future<void> syncAllSources() => ref.read(syncNotifierProvider.notifier).syncAllSources();
   Future<void> backupToDrive() => ref.read(syncNotifierProvider.notifier).backupToDrive();
@@ -264,8 +278,13 @@ class AppController extends AsyncNotifier<AppState> {
   Future<void> saveSlot(ScheduleSlot slot, {String? newCourseName}) =>
       ref.read(coursesNotifierProvider.notifier).saveSlot(slot, newCourseName: newCourseName);
   Future<void> deleteSlot(String id) => ref.read(coursesNotifierProvider.notifier).deleteSlot(id);
-  Future<void> applyExtractedSchedule(ScheduleData extracted) async {
-    await ref.read(coursesNotifierProvider.notifier).applyExtractedSchedule(extracted);
+  Future<void> applyExtractedSchedule(
+    ScheduleData extracted, {
+    TimetableCommitMode mode = TimetableCommitMode.merge,
+  }) async {
+    await ref
+        .read(coursesNotifierProvider.notifier)
+        .applyExtractedSchedule(extracted, mode: mode);
     await ref.read(settingsNotifierProvider.notifier).completeOnboarding();
   }
 }

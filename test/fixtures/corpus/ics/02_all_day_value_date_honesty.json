@@ -1,0 +1,12 @@
+{
+  "name": "All-day VALUE=DATE preserves null start/end times (Honesty Doctrine)",
+  "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:allday-midterm\r\nSUMMARY:CS312 Midterm Exam\r\nDTSTART;VALUE=DATE:20261115\r\nDTEND;VALUE=DATE:20261116\r\nEND:VEVENT\r\nEND:VCALENDAR",
+  "expected": {
+    "isValidCalendar": true,
+    "assessmentCount": 1,
+    "firstDateIso": "2026-11-15",
+    "firstStartTime": null,
+    "firstEndTime": null,
+    "firstRoom": null
+  }
+}

@@ -438,7 +438,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Read with Offline text reader (Android)'), findsOneWidget);
-      expect(find.text('Apply schedule'), findsOneWidget);
+      expect(find.text('Merge schedule'), findsOneWidget);
     });
 
     testWidgets('TimetableResultPreview shows + N more slots when > 10 slots', (tester) async {

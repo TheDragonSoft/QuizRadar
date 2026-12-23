@@ -5,9 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../connectors/gmail/gmail_client.dart';
 import '../connectors/moodle/moodle_client.dart';
 import '../core/db/app_store.dart';
+import '../core/models/models.dart';
 import '../platform/google_oauth.dart';
 import '../platform/secure_store.dart';
 import 'providers.dart';
+import 'radar_notifier.dart';
+import 'sync_health_policy.dart';
+import 'sync_notifier.dart';
+import 'sync_reconcile_helper.dart';
 
 class AuthState {
   const AuthState({
@@ -52,13 +57,13 @@ final authNotifierProvider = AsyncNotifierProvider<AuthNotifier, AuthState>(
 );
 
 class AuthNotifier extends AsyncNotifier<AuthState> {
-  final _moodle = MoodleClient();
-  final _gmail = GmailClient();
-  final _googleAuth = GoogleOAuthClient();
   bool _disposed = false;
 
   AppStore get _db => ref.read(localStoreProvider);
   SecureSecretStore get _secrets => ref.read(secureStoreProvider);
+  MoodleClient get _moodle => ref.read(moodleClientProvider);
+  GmailClient get _gmail => ref.read(gmailClientProvider);
+  GoogleOAuthClient get _googleAuth => ref.read(googleOAuthProvider);
 
   @override
   Future<AuthState> build() async {
@@ -96,12 +101,31 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       username: username,
       password: password,
     );
-    final info = await _moodle.fetchSiteInfo(baseUrl: cleanUrl, token: token);
-    await _secrets.writeMoodleToken(token);
+    await connectMoodleWithToken(baseUrl: cleanUrl, token: token);
+  }
+
+  /// Connects Moodle directly via a Security Key / mobile token (`UC-05.1`).
+  Future<void> connectMoodleWithToken({
+    required String baseUrl,
+    required String token,
+  }) async {
+    final cleanUrl = MoodleClient.normalizeBaseUrl(baseUrl);
+    final cleanToken = token.trim();
+    if (cleanToken.isEmpty) {
+      throw ArgumentError('Paste your Moodle security key first.');
+    }
+    final info = await _moodle.fetchSiteInfo(
+      baseUrl: cleanUrl,
+      token: cleanToken,
+    );
+    await _secrets.writeMoodleToken(cleanToken);
     await _db.setConfig('moodle_url', cleanUrl);
     await _db.setConfig('moodle_site_name', info.siteName);
     await _db.setConfig('moodle_user_id', info.userId.toString());
     await _db.setConfig('onboarding_done', '1');
+    if (!_disposed) {
+      await ref.read(syncNotifierProvider.notifier).clearAuthExpired('moodle');
+    }
     if (!_disposed) {
       state = AsyncData(
         (state.valueOrNull ?? const AuthState()).copyWith(
@@ -113,20 +137,32 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     }
   }
 
-  Future<void> disconnectMoodle() async {
+  /// Disconnects Moodle; optionally removes single-source Moodle assessments
+  /// while preserving manual items, overrides, corroborated items, and slots (`UC-05.2`).
+  Future<int> disconnectMoodle({bool removeMoodleOnlyItems = false}) async {
     ref.read(syncMutexProvider).bumpMutationEpoch();
     await _secrets.clearMoodleToken();
     await _db.deleteConfig('moodle_url');
     await _db.deleteConfig('moodle_site_name');
     await _db.deleteConfig('moodle_user_id');
     await _db.deleteConfig('moodle_baseline_done');
+    await _clearSourceAuthExpired('moodle');
+    var removed = 0;
+    if (removeMoodleOnlyItems) {
+      removed = await const SyncReconcileHelper().removeSourceOnlyAssessments(db: _db, source: AssessmentSource.moodle);
+      if (!_disposed) await ref.read(radarNotifierProvider.notifier).reload();
+    }
     if (!_disposed) {
-      state = AsyncData(
-        (state.valueOrNull ?? const AuthState()).copyWith(
-          moodleConnected: false,
-          clearMoodleMeta: true,
-        ),
-      );
+      state = AsyncData((state.valueOrNull ?? const AuthState()).copyWith(moodleConnected: false, clearMoodleMeta: true));
+    }
+    return removed;
+  }
+
+  Future<void> _clearSourceAuthExpired(String source) async {
+    if (!_disposed) {
+      await ref.read(syncNotifierProvider.notifier).clearAuthExpired(source);
+    } else {
+      await SyncHealthPolicy(_db).clearAuthExpired(source);
     }
   }
 
@@ -154,6 +190,9 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     );
     await _db.setConfig('google_client_id', cleanId);
     await _persistGoogleTokenPair(pair);
+    if (!_disposed) {
+      await ref.read(syncNotifierProvider.notifier).clearAuthExpired('gmail');
+    }
     String? email;
     try {
       email = await _gmail.fetchProfileEmail(pair.accessToken);
@@ -174,21 +213,25 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     }
   }
 
-  Future<void> disconnectGoogle() async {
+  /// Disconnects Google; optionally removes single-source Gmail assessments
+  /// while preserving manual items, overrides, corroborated items, and slots (`UC-06.2`).
+  Future<int> disconnectGoogle({bool removeGmailOnlyItems = false}) async {
     ref.read(syncMutexProvider).bumpMutationEpoch();
     await _secrets.clearGmailTokens();
     await _db.deleteConfig('gmail_email');
     await _db.deleteConfig('gmail_last_epoch');
     await _db.deleteConfig('gmail_seen_ids');
     await _db.deleteConfig('gmail_baseline_done');
-    if (!_disposed) {
-      state = AsyncData(
-        (state.valueOrNull ?? const AuthState()).copyWith(
-          gmailConnected: false,
-          clearGoogleMeta: true,
-        ),
-      );
+    await _clearSourceAuthExpired('gmail');
+    var removed = 0;
+    if (removeGmailOnlyItems) {
+      removed = await const SyncReconcileHelper().removeSourceOnlyAssessments(db: _db, source: AssessmentSource.gmail);
+      if (!_disposed) await ref.read(radarNotifierProvider.notifier).reload();
     }
+    if (!_disposed) {
+      state = AsyncData((state.valueOrNull ?? const AuthState()).copyWith(gmailConnected: false, clearGoogleMeta: true));
+    }
+    return removed;
   }
 
   Future<String> requireGoogleAccessToken({bool forceRefresh = false}) async {

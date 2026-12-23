@@ -1,0 +1,11 @@
+{
+  "name": "STATUS:CANCELLED emits cancelledUid and dismissed provenance",
+  "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:cancelled-quiz-7\r\nSUMMARY:CS312 Quiz 4\r\nSTATUS:CANCELLED\r\nDTSTART:20261122T110000\r\nDTEND:20261122T113000\r\nEND:VEVENT\r\nEND:VCALENDAR",
+  "expected": {
+    "isValidCalendar": true,
+    "assessmentCount": 1,
+    "cancelledCount": 1,
+    "firstLifecycleState": "dismissed",
+    "provenanceContains": "Cancelled in calendar feed"
+  }
+}

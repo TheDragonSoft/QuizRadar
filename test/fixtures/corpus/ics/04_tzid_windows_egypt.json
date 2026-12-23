@@ -1,0 +1,11 @@
+{
+  "name": "Windows TZID Egypt Standard Time mapped to Africa/Cairo",
+  "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:cairo-lab-1\r\nSUMMARY:CS312 Lab Assessment 2\r\nLOCATION:G202 B\r\nDTSTART;TZID=Egypt Standard Time:20261118T103000\r\nDTEND;TZID=Egypt Standard Time:20261118T120000\r\nEND:VEVENT\r\nEND:VCALENDAR",
+  "expected": {
+    "isValidCalendar": true,
+    "assessmentCount": 1,
+    "firstType": "labAssessment",
+    "firstRoom": "G202 B",
+    "expectedUtcIso": "2026-11-18T08:30:00.000Z"
+  }
+}

@@ -2,8 +2,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../core/ai/ocr_confidence_scorer.dart';
 import '../../core/ai/vision_extractor.dart';
+import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import 'timetable_slot_row.dart';
 
 /// Displays the compact image header card inside the timetable importer.
 class SharedImageBanner extends StatelessWidget {
@@ -80,14 +83,28 @@ class SharedImageBanner extends StatelessWidget {
   }
 }
 
-/// Honest preview of extracted courses and weekly slots before writing to SQLite.
+/// Honest confidence-scored preview of extracted courses & weekly slots with
+/// above-the-fold Merge/Replace selector, Needs-Review highlighting, and live
+/// overlap alerts (`UC-07.3`–`07.4`).
 class TimetableResultPreview extends StatelessWidget {
-  const TimetableResultPreview({super.key, required this.result});
-
-  static const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  static const _maxPreviewSlots = 10;
+  const TimetableResultPreview({
+    super.key,
+    required this.result,
+    this.scoredSlots,
+    this.commitMode = TimetableCommitMode.merge,
+    this.onCommitModeChanged,
+    this.onRemoveSlot,
+    this.onEditSlotRoom,
+    this.controlsDisabled = false,
+  });
 
   final ExtractedTimetableResult result;
+  final List<ScoredOcrSlot>? scoredSlots;
+  final TimetableCommitMode commitMode;
+  final ValueChanged<TimetableCommitMode>? onCommitModeChanged;
+  final ValueChanged<String>? onRemoveSlot;
+  final ValueChanged<ScheduleSlot>? onEditSlotRoom;
+  final bool controlsDisabled;
 
   static String _plural(int n, String singular, String plural) =>
       n == 1 ? '$n $singular' : '$n $plural';
@@ -96,99 +113,176 @@ class TimetableResultPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final courses = result.schedule.courses;
-    final slots = result.schedule.slots;
-    final overflowCount = slots.length > _maxPreviewSlots
-        ? slots.length - _maxPreviewSlots
-        : 0;
+    final activeScored = scoredSlots ?? result.effectiveScoredSlots;
+    final reviewSlots = activeScored.where((s) => s.needsReview).toList();
+    final verifiedSlots = activeScored.where((s) => !s.needsReview).toList();
+    final overlaps = OcrConfidenceScorer.detectOverlaps(
+      [for (final s in activeScored) s.slot],
+      courses,
+    );
+
     final summary =
         '${_plural(courses.length, 'course', 'courses')} · '
-        '${_plural(slots.length, 'weekly slot', 'weekly slots')}'
+        '${_plural(activeScored.length, 'weekly slot', 'weekly slots')}'
         '${result.droppedRows > 0 ? ' · ${_plural(result.droppedRows, 'unreadable row', 'unreadable rows')} skipped' : ''}';
 
-    return Semantics(
-      liveRegion: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Divider(color: c.hairline),
-          const SizedBox(height: 10),
-          Text(
-            'Read with ${result.modelUsed}',
-            style: TextStyle(fontSize: 12.5, color: c.inkMuted),
-          ),
-          const SizedBox(height: 6),
-          Text(
+    String courseLabel(String courseId) =>
+        result.schedule.findCourse(courseId)?.displayName ?? courseId;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Divider(color: c.hairline, height: 1),
+        const SizedBox(height: 10),
+        Text(
+          'Read with ${result.modelUsed}',
+          style: TextStyle(fontSize: 12, color: c.inkMuted),
+        ),
+        const SizedBox(height: 4),
+        Semantics(
+          liveRegion: true,
+          child: Text(
             summary,
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w600,
               color: c.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
+        ),
+        if (onCommitModeChanged != null) ...[
           const SizedBox(height: 10),
-          for (final course in courses)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(
-                '${course.name} (${course.id})',
-                style: TextStyle(fontSize: 13, color: c.ink),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<TimetableCommitMode>(
+              style: ButtonStyle(
+                minimumSize: WidgetStateProperty.all(const Size(0, 48)),
               ),
+              segments: const [
+                ButtonSegment(
+                  value: TimetableCommitMode.merge,
+                  label: Text('Merge'),
+                  icon: Icon(Icons.merge_rounded, size: 17),
+                ),
+                ButtonSegment(
+                  value: TimetableCommitMode.replace,
+                  label: Text('Replace'),
+                  icon: Icon(Icons.swap_horiz_rounded, size: 17),
+                ),
+              ],
+              selected: {commitMode},
+              onSelectionChanged: controlsDisabled
+                  ? null
+                  : (sel) => onCommitModeChanged!(sel.first),
             ),
-          if (slots.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            for (final s in slots.take(_maxPreviewSlots))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Expanded(
+          ),
+          const SizedBox(height: 6),
+          Text(
+            commitMode == TimetableCommitMode.merge
+                ? 'Merge adds new classes and keeps your existing slots, exams, and grades.'
+                : 'Replace swaps your weekly class slots for this term. Exams, manual class changes, and grades stay intact.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        if (overlaps.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: c.solarGold.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: c.solarGold.withValues(alpha: 0.5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.schedule_rounded, size: 16, color: c.high),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${_plural(overlaps.length, 'time overlap', 'time overlaps')} found',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.high,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  for (final w in overlaps.take(3))
+                    Text(
+                      w.summary,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  if (overlaps.length > 3)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        '${_dayNames[s.dayIndex.clamp(0, 6)]} ${s.startTime}–${s.endTime} · '
-                        '${result.schedule.findCourse(s.courseId)?.name ?? s.courseId}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        '+ ${_plural(overlaps.length - 3, 'more overlap', 'more overlaps')}',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
                           color: c.inkMuted,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      (s.room?.trim().isNotEmpty ?? false) ? s.room!.trim() : '—',
-                      softWrap: false,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: c.inkMuted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ),
-            if (overflowCount > 0) ...[
-              const SizedBox(height: 4),
-              Text(
-                '+ ${_plural(overflowCount, 'more slot', 'more slots')}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: c.accent,
-                ),
-              ),
-            ],
-          ],
-          const SizedBox(height: 10),
-          Text(
-            'Applying replaces your current weekly class slots with the schedule above.',
-            style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
         ],
-      ),
+        if (reviewSlots.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('Needs review (${reviewSlots.length})',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.high)),
+          const SizedBox(height: 6),
+          for (final s in reviewSlots.take(10))
+            TimetableSlotPreviewRow(
+              scored: s,
+              courseName: courseLabel(s.slot.courseId),
+              onRemove: (controlsDisabled || onRemoveSlot == null) ? null : () => onRemoveSlot!(s.slot.id),
+              onEditRoom: (controlsDisabled || onEditSlotRoom == null) ? null : () => onEditSlotRoom!(s.slot),
+            ),
+        ],
+        if (verifiedSlots.isNotEmpty && reviewSlots.length < 10) ...[
+          const SizedBox(height: 10),
+          Text('Ready to import (${verifiedSlots.length})',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.inkMuted)),
+          const SizedBox(height: 6),
+          for (final s in verifiedSlots.take(10 - reviewSlots.length))
+            TimetableSlotPreviewRow(
+              scored: s,
+              courseName: courseLabel(s.slot.courseId),
+              onRemove: (controlsDisabled || onRemoveSlot == null) ? null : () => onRemoveSlot!(s.slot.id),
+              onEditRoom: (controlsDisabled || onEditSlotRoom == null) ? null : () => onEditSlotRoom!(s.slot),
+            ),
+        ],
+        if (activeScored.length > 10)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              '+ ${_plural(activeScored.length - 10, 'more slot', 'more slots')}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: c.accent,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

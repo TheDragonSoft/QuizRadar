@@ -1,0 +1,20 @@
+{
+  "name": "Noisy OCR tokens repaired and flagged for review",
+  "passes": [
+    [
+      "CSE252 Computer Architecture",
+      "Mon&y 14:00 to 1 S:30 CSE2S2 01130 Lecture A"
+    ]
+  ],
+  "expected": {
+    "courseCount": 1,
+    "slotCount": 1,
+    "firstCourseId": "CSE252",
+    "firstDayIndex": 1,
+    "firstStartTime": "14:00",
+    "firstEndTime": "15:30",
+    "firstRoom": "D113 O",
+    "needsReviewCount": 1,
+    "expectedReason": "fuzzyTimeNormalization"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "Weekly RRULE expansion with EXDATE exclusion",
+  "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:weekly-lab-quiz\r\nSUMMARY:CS312 Weekly Lab Quiz\r\nDTSTART:20261012T090000\r\nDTEND:20261012T100000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=6\r\nEXDATE:20261014T090000\r\nEND:VEVENT\r\nEND:VCALENDAR",
+  "expected": {
+    "isValidCalendar": true,
+    "assessmentCount": 5,
+    "excludedDateIso": "2026-10-14"
+  }
+}

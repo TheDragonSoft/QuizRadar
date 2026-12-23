@@ -1,0 +1,11 @@
+{
+  "name": "Recurring class lecture imports as ScheduleSlots only when opted in",
+  "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:cs312-lec\r\nSUMMARY:CS312 Lecture\r\nLOCATION:C212 O\r\nDTSTART:20261004T093000\r\nDTEND:20261004T110000\r\nRRULE:FREQ=WEEKLY;BYDAY=SU,TU;COUNT=20\r\nEND:VEVENT\r\nEND:VCALENDAR",
+  "importRecurringSlots": true,
+  "expected": {
+    "isValidCalendar": true,
+    "assessmentCount": 0,
+    "recurringSlotCount": 2,
+    "expectedDayIndices": [0, 2]
+  }
+}

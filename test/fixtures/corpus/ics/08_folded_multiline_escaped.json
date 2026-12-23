@@ -1,0 +1,11 @@
+{
+  "name": "RFC 5545 folded lines and escaped commas/semicolons/newlines",
+  "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:folded-final\r\nSUMMARY:CS312 Final Exam\\, Part 1\r\n  and Part 2\r\nDESCRIPTION:Chapters 1\\; 2\\; 3\\nBring calculator\r\nLOCATION:Hall A\\, Floor 2\r\nDTSTART:20261220T090000\r\nDTEND:20261220T120000\r\nEND:VEVENT\r\nEND:VCALENDAR",
+  "expected": {
+    "isValidCalendar": true,
+    "assessmentCount": 1,
+    "firstTitle": "CS312 Final Exam, Part 1 and Part 2",
+    "firstRoom": "Hall A, Floor 2",
+    "firstType": "finalExam"
+  }
+}

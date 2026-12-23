@@ -26,7 +26,7 @@ class SettingsState {
     this.changeAlertsEnabled = true,
     this.autoSyncMinutes = BackgroundSyncController.defaultIntervalMinutes,
     this.minimizeToTray = true,
-    this.icsFeedUrls = const [],
+    this.icsSubscriptions = const [],
     this.onboardingDone = false,
     this.upgradedFromV6 = false,
   });
@@ -42,9 +42,11 @@ class SettingsState {
   final bool changeAlertsEnabled;
   final int autoSyncMinutes;
   final bool minimizeToTray;
-  final List<String> icsFeedUrls;
+  final List<IcsFeedSubscription> icsSubscriptions;
   final bool onboardingDone;
   final bool upgradedFromV6;
+
+  List<String> get icsFeedUrls => [for (final s in icsSubscriptions) s.url];
 
   SettingsState copyWith({
     AppThemeMode? themeMode,
@@ -58,7 +60,7 @@ class SettingsState {
     bool? changeAlertsEnabled,
     int? autoSyncMinutes,
     bool? minimizeToTray,
-    List<String>? icsFeedUrls,
+    List<IcsFeedSubscription>? icsSubscriptions,
     bool? onboardingDone,
     bool? upgradedFromV6,
   }) => SettingsState(
@@ -73,7 +75,7 @@ class SettingsState {
     changeAlertsEnabled: changeAlertsEnabled ?? this.changeAlertsEnabled,
     autoSyncMinutes: autoSyncMinutes ?? this.autoSyncMinutes,
     minimizeToTray: minimizeToTray ?? this.minimizeToTray,
-    icsFeedUrls: icsFeedUrls ?? this.icsFeedUrls,
+    icsSubscriptions: icsSubscriptions ?? this.icsSubscriptions,
     onboardingDone: onboardingDone ?? this.onboardingDone,
     upgradedFromV6: upgradedFromV6 ?? this.upgradedFromV6,
   );
@@ -114,7 +116,10 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
       int.tryParse((await _db.getConfig('auto_sync_minutes')) ?? ''),
     );
     final minimize = (await _db.getConfig('minimize_to_tray')) != '0';
-    final icsFeeds = _safeList(await _db.getConfig('ics_feeds'));
+    final icsSubs = IcsFeedSubscription.decodeList(
+      await _db.getConfig('ics_subscriptions'),
+      legacyUrlsRaw: await _db.getConfig('ics_feeds'),
+    );
     final upgraded = (await _db.getConfig('upgradedFromV6')) == 'true';
     final hasGeminiKey =
         (await _secrets.readGeminiApiKey())?.isNotEmpty ?? false;
@@ -135,7 +140,7 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
       changeAlertsEnabled: changeAlerts,
       autoSyncMinutes: autoSync,
       minimizeToTray: minimize,
-      icsFeedUrls: icsFeeds,
+      icsSubscriptions: icsSubs,
       onboardingDone: onboardingFlag || hasCourses || hasMoodle,
       upgradedFromV6: upgraded,
     );
@@ -170,12 +175,9 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     if (enabled) await _notifications.requestPermission();
     await _db.setConfig('notify_exam_reminders', enabled ? '1' : '0');
     _patch((s) => s.copyWith(examRemindersEnabled: enabled));
-    final activeSem =
-        ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
+    final activeSem = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
     final activeEnabled = enabled && activeSem != null && !activeSem.isArchived;
-    final list = activeEnabled
-        ? await _db.loadAssessments(semesterId: activeSem.id)
-        : const <Assessment>[];
+    final list = activeEnabled ? await _db.loadAssessments(semesterId: activeSem.id) : const <Assessment>[];
     await _notifications.syncExamReminders(list, enabled: activeEnabled);
   }
 
@@ -198,15 +200,10 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
 
   Future<bool> sendTestAlert() => _notifications.sendTestAlert();
 
-  Future<void> saveLocalAiConfig({
-    required String url,
-    required String model,
-  }) async {
+  Future<void> saveLocalAiConfig({required String url, required String model}) async {
     final cleanUrl = VisionExtractor.validateLocalEndpoint(url);
     final cleanModel = model.trim();
-    if (cleanModel.isEmpty) {
-      throw ArgumentError('Enter a Local AI vision model name.');
-    }
+    if (cleanModel.isEmpty) throw ArgumentError('Enter a Local AI vision model name.');
     await _db.setConfig('local_ai_url', cleanUrl);
     await _db.setConfig('local_ai_model', cleanModel);
     _patch((s) => s.copyWith(localAiUrl: cleanUrl, localAiModel: cleanModel));
@@ -224,22 +221,54 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     _patch((s) => s.copyWith(hasGeminiKey: false));
   }
 
-  Future<void> addIcsFeed(String url) async {
-    final clean = url.trim();
-    if (!clean.startsWith('https://')) {
-      throw ArgumentError('Calendar feed URL must start with https://');
-    }
+  Future<IcsFeedSubscription> addIcsSubscription({
+    required String url,
+    String? label,
+    bool importRecurringSlots = false,
+  }) async {
+    final normalized = IcsFeedClient.normalizeFeedUrl(url);
     final cur = state.valueOrNull ?? const SettingsState();
-    final next = {...cur.icsFeedUrls, clean}.take(IcsFeedClient.maxFeeds).toList();
-    await _db.setConfig('ics_feeds', jsonEncode(next));
-    _patch((s) => s.copyWith(icsFeedUrls: next));
+    if (cur.icsSubscriptions.any((s) => s.url == normalized)) {
+      throw ArgumentError('This calendar feed is already added.');
+    }
+    if (cur.icsSubscriptions.length >= IcsFeedClient.maxFeeds) {
+      throw StateError('Maximum of ${IcsFeedClient.maxFeeds} calendar feeds reached.');
+    }
+    final cleanLabel = (label ?? '').trim().isNotEmpty
+        ? label!.trim()
+        : (Uri.tryParse(normalized)?.host ?? 'Calendar Feed');
+    final sub = IcsFeedSubscription(
+      id: 'ics_${DateTime.now().microsecondsSinceEpoch}',
+      label: cleanLabel,
+      url: normalized,
+      importRecurringSlots: importRecurringSlots,
+    );
+    await _persistSubscriptions([...cur.icsSubscriptions, sub]);
+    return sub;
   }
 
-  Future<void> removeIcsFeed(String url) async {
+  Future<void> addIcsFeed(String url) async {
+    await addIcsSubscription(url: url);
+  }
+
+  Future<void> updateIcsSubscription(IcsFeedSubscription updated) async {
     final cur = state.valueOrNull ?? const SettingsState();
-    final next = cur.icsFeedUrls.where((u) => u != url).toList();
-    await _db.setConfig('ics_feeds', jsonEncode(next));
-    _patch((s) => s.copyWith(icsFeedUrls: next));
+    final next = [
+      for (final s in cur.icsSubscriptions) s.id == updated.id ? updated : s,
+    ];
+    await _persistSubscriptions(next);
+  }
+
+  Future<void> saveIcsSubscriptionsMetadata(
+    List<IcsFeedSubscription> updated,
+  ) => _persistSubscriptions(updated);
+
+  Future<void> removeIcsFeed(String urlOrId) async {
+    final cur = state.valueOrNull ?? const SettingsState();
+    final next = cur.icsSubscriptions
+        .where((s) => s.url != urlOrId && s.id != urlOrId)
+        .toList();
+    await _persistSubscriptions(next);
   }
 
   Future<void> completeOnboarding() async {
@@ -253,12 +282,15 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     _patch((s) => s.copyWith(upgradedFromV6: false));
   }
 
-  static List<String> _safeList(String? raw) {
-    if (raw == null || raw.isEmpty) return const [];
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) return decoded.map((e) => e.toString()).toList();
-    } catch (_) {}
-    return const [];
+  Future<void> _persistSubscriptions(List<IcsFeedSubscription> subs) async {
+    await _db.setConfig(
+      'ics_subscriptions',
+      jsonEncode([for (final s in subs) s.toJson()]),
+    );
+    await _db.setConfig(
+      'ics_feeds',
+      jsonEncode([for (final s in subs) s.url]),
+    );
+    _patch((s) => s.copyWith(icsSubscriptions: subs));
   }
 }

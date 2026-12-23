@@ -1,0 +1,17 @@
+{
+  "name": "Missing rooms stay null (Honesty Doctrine) and flag needsReview",
+  "passes": [
+    [
+      "CS312 Database Systems",
+      "Monday 09:00 to 10:30 CS312 Lecture",
+      "Wednesday 11:00 to 12:30 CS312 Lab"
+    ]
+  ],
+  "expected": {
+    "courseCount": 1,
+    "slotCount": 2,
+    "needsReviewCount": 2,
+    "allRoomsNull": true,
+    "expectedReason": "missingRoom"
+  }
+}

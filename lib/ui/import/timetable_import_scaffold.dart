@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../core/ai/ocr_confidence_scorer.dart';
 import '../../core/ai/vision_extractor.dart';
+import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
 import 'timetable_import_preview.dart';
 
@@ -31,6 +33,11 @@ class TimetableImportScaffold extends StatelessWidget {
     this.fileName,
     this.error,
     this.result,
+    this.scoredSlots,
+    this.commitMode = TimetableCommitMode.merge,
+    this.onCommitModeChanged,
+    this.onRemoveSlot,
+    this.onEditSlotRoom,
   });
 
   final bool isSheet;
@@ -48,6 +55,11 @@ class TimetableImportScaffold extends StatelessWidget {
   final bool isImageOnlyPicker;
   final String? error;
   final ExtractedTimetableResult? result;
+  final List<ScoredOcrSlot>? scoredSlots;
+  final TimetableCommitMode commitMode;
+  final ValueChanged<TimetableCommitMode>? onCommitModeChanged;
+  final ValueChanged<String>? onRemoveSlot;
+  final ValueChanged<ScheduleSlot>? onEditSlotRoom;
   final VoidCallback onReadOnDevice;
   final VoidCallback onPickFile;
   final VoidCallback onRetry;
@@ -61,12 +73,18 @@ class TimetableImportScaffold extends StatelessWidget {
     final pickLabel = picking
         ? 'Opening picker…'
         : (extracting
-              ? 'Reading ${fileName ?? 'file'}…'
+              ? 'Reading file…'
               : (activeBytes != null
                     ? 'Choose another image'
                     : (isImageOnlyPicker
                           ? 'Choose screenshot'
                           : 'Choose image or PDF')));
+    final applyLabel = applying
+        ? 'Saving…'
+        : (commitMode == TimetableCommitMode.merge
+              ? 'Merge schedule'
+              : 'Replace schedule');
+    final hasSlots = (scoredSlots ?? result?.effectiveScoredSlots ?? const []).isNotEmpty;
 
     return Column(
       mainAxisSize: isSheet ? MainAxisSize.max : MainAxisSize.min,
@@ -105,10 +123,16 @@ class TimetableImportScaffold extends StatelessWidget {
               ),
               if (result != null) ...[
                 const SizedBox(width: 8),
-                FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                  onPressed: applying ? null : onApply,
-                  child: Text(applying ? 'Applying…' : 'Apply schedule'),
+                Flexible(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                    onPressed: (applying || !hasSlots) ? null : onApply,
+                    child: Text(
+                      applyLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ),
               ],
             ],
@@ -137,67 +161,88 @@ class TimetableImportScaffold extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            subtitle,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: accentColor,
+          if (result == null) ...[
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: accentColor,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(bodyCopy, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 6),
+            Text(bodyCopy, style: Theme.of(context).textTheme.bodySmall),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: accentColor,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+                  onPressed: (picking || extracting || applying) ? null : onPickFile,
+                  icon: const Icon(Icons.upload_file_rounded, size: 17),
+                  label: const Text('Change image'),
+                ),
+              ],
+            ),
           if (activeBytes != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             SharedImageBanner(
               bytes: activeBytes!,
               fileName: fileName ?? 'timetable.png',
               isSharedSource: isSharedSource,
             ),
           ],
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (showOffReadCta)
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                  onPressed: extracting ? null : onReadOnDevice,
-                  icon: extracting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.document_scanner_outlined, size: 18),
-                  label: Text(extracting ? 'Reading…' : 'Read on device'),
-                )
-              else if (result != null)
-                // Demote secondary picker button once preview is ready so
-                // "Apply schedule" is the sole primary CTA.
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                  onPressed: (picking || extracting) ? null : onPickFile,
-                  icon: pickIcon,
-                  label: Text(pickLabel),
-                )
-              else
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                  onPressed: (picking || extracting) ? null : onPickFile,
-                  icon: pickIcon,
-                  label: Text(pickLabel),
-                ),
-              if (error != null && activeBytes != null && !extracting)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Retry'),
-                ),
-            ],
-          ),
+          if (result == null) ...[
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (showOffReadCta)
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                    onPressed: extracting ? null : onReadOnDevice,
+                    icon: extracting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.document_scanner_outlined, size: 18),
+                    label: Text(extracting ? 'Reading…' : 'Read on device'),
+                  )
+                else
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                    onPressed: (picking || extracting) ? null : onPickFile,
+                    icon: pickIcon,
+                    label: Text(
+                      pickLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                if (error != null && activeBytes != null && !extracting)
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Retry'),
+                  ),
+              ],
+            ),
+          ],
           if (error != null) ...[
             const SizedBox(height: 12),
             Semantics(
@@ -209,8 +254,16 @@ class TimetableImportScaffold extends StatelessWidget {
             ),
           ],
           if (result != null) ...[
-            const SizedBox(height: 16),
-            TimetableResultPreview(result: result!),
+            const SizedBox(height: 10),
+            TimetableResultPreview(
+              result: result!,
+              scoredSlots: scoredSlots,
+              commitMode: commitMode,
+              onCommitModeChanged: onCommitModeChanged,
+              onRemoveSlot: onRemoveSlot,
+              onEditSlotRoom: onEditSlotRoom,
+              controlsDisabled: applying,
+            ),
           ],
         ],
       ),

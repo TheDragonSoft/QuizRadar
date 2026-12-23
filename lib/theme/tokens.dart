@@ -96,7 +96,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     accentSoft: Color(0x141D4ED8),
     solarGold: Color(0xFFB45309),
     critical: Color(0xFFB91C1C),
-    high: Color(0xFFB45309),
+    high: Color(0xFF92400E),
     medium: Color(0xFF1D4ED8),
     calm: Color(0xFF047857),
     skyTop: Color(0xFFFDF8EC),

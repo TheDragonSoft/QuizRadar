@@ -1,0 +1,19 @@
+{
+  "name": "Arabic day headers and Eastern Arabic numerals parsed accurately",
+  "passes": [
+    [
+      "اليوم الوقت المادة القاعة",
+      "CS312 Database Systems",
+      "الأحد ٠٩:٠٠ إلى ١٠:٣٠ CS312 B204 محاضرة",
+      "الثلاثاء ١١:٠٠ إلى ١٢:٣٠ CS312 G102 معمل"
+    ]
+  ],
+  "expected": {
+    "courseCount": 1,
+    "slotCount": 2,
+    "firstDayIndex": 0,
+    "secondDayIndex": 2,
+    "firstStartTime": "09:00",
+    "firstEndTime": "10:30"
+  }
+}

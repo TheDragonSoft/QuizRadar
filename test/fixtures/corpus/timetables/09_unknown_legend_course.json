@@ -1,0 +1,16 @@
+{
+  "name": "Course absent from legend is kept honestly and flagged unknownCourseLegend",
+  "passes": [
+    [
+      "CS312 Database Systems",
+      "Wednesday 09:00 to 10:30 PHY101 B105 O Lecture"
+    ]
+  ],
+  "expected": {
+    "courseCount": 2,
+    "slotCount": 1,
+    "firstCourseId": "PHY101",
+    "needsReviewCount": 1,
+    "expectedReason": "unknownCourseLegend"
+  }
+}

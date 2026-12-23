@@ -1,0 +1,11 @@
+{
+  "name": "IANA TZID America/New_York DST conversion",
+  "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:ny-quiz-dst\r\nSUMMARY:CS312 Online Quiz 3\r\nDTSTART;TZID=America/New_York:20261105T140000\r\nDTEND;TZID=America/New_York:20261105T150000\r\nEND:VEVENT\r\nEND:VCALENDAR",
+  "expected": {
+    "isValidCalendar": true,
+    "assessmentCount": 1,
+    "firstType": "onlineQuiz",
+    "firstHasTime": true,
+    "expectedUtcIso": "2026-11-05T19:00:00.000Z"
+  }
+}

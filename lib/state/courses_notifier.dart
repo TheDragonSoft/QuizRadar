@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/ai/ocr_confidence_scorer.dart';
 import '../core/db/app_store.dart';
 import '../core/models/models.dart';
 import '../core/util/async_mutex.dart';
@@ -197,7 +198,8 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
       final res = await _db.deleteCourseCascade(courseId, suppressMoodleResync: suppressMoodleResync);
       await _notifications.cancelForAssessments(res.affectedAssessmentIds);
       await reload();
-      await ref.read(radarNotifierProvider.notifier).reload();
+      if (!_disposed) await ref.read(radarNotifierProvider.notifier).reload();
+      if (_disposed) return res;
       final activeSem = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
       final enabled = activeSem != null && !activeSem.isArchived && (await _db.getConfig('notify_exam_reminders')) != '0';
       if (activeSem != null) {
@@ -218,7 +220,7 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
     return _mutex.runExclusive(() async {
       final merged = await _db.mergeCourses(primaryCourseId: primaryCourseId, duplicateCourseId: duplicateCourseId);
       await reload();
-      await ref.read(radarNotifierProvider.notifier).reload();
+      if (!_disposed) await ref.read(radarNotifierProvider.notifier).reload();
       return merged;
     }, bumpsEpoch: true);
   }
@@ -251,24 +253,43 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
     await reload();
   }
 
-  Future<void> applyExtractedSchedule(ScheduleData extracted) async {
+  Future<void> applyExtractedSchedule(
+    ScheduleData extracted, {
+    TimetableCommitMode mode = TimetableCommitMode.merge,
+  }) async {
     _guardWritable();
-    final cur = await _currentState();
-    final existingById = {for (final c in cur.courses) c.id: c};
-    final merged = [
-      for (final c in extracted.courses)
-        if (existingById[c.id] != null)
-          existingById[c.id]!.copyWith(
-            name: c.name.isNotEmpty && c.name != c.id ? c.name : existingById[c.id]!.name,
-            colorHex: existingById[c.id]!.colorHex != kDefaultCourseColorHex ? existingById[c.id]!.colorHex : c.colorHex,
-          )
-        else
-          c.copyWith(semesterId: cur.semesterId),
-    ];
-    await _db.saveCourses(merged);
-    await _db.replaceAllSlots(extracted.slots, semesterId: cur.semesterId);
-    await _db.setConfig('onboarding_done', '1');
-    await reload();
+    await _mutex.runExclusive(() async {
+      final cur = await _currentState();
+      final plan = OcrConfidenceScorer.mergeCoursesAndRemapSlots(
+        existingCourses: cur.courses,
+        extracted: extracted,
+        semesterId: cur.semesterId,
+      );
+      await _db.saveCourses(plan.courses);
+      if (mode == TimetableCommitMode.replace) {
+        await _db.replaceAllSlots(plan.slotsToWrite, semesterId: cur.semesterId);
+      } else {
+        final seen = {for (final s in cur.slots) '${s.courseId}|${s.dedupeSignature}'};
+        final usedIds = {for (final s in cur.slots) s.id};
+        final stamp = DateTime.now().microsecondsSinceEpoch;
+        var seq = 0;
+        for (final slot in plan.slotsToWrite) {
+          if (!seen.add('${slot.courseId}|${slot.dedupeSignature}')) continue;
+          final toSave = usedIds.contains(slot.id)
+              ? ScheduleSlot(
+                  id: 'ocr_${stamp}_${seq++}', courseId: slot.courseId, dayIndex: slot.dayIndex,
+                  startTime: slot.startTime, endTime: slot.endTime, room: slot.room,
+                  slotType: slot.slotType, group: slot.group, weekParity: slot.weekParity,
+                  instructorOverride: slot.instructorOverride,
+                )
+              : slot;
+          usedIds.add(toSave.id);
+          await _db.saveSlot(toSave);
+        }
+      }
+      await _db.setConfig('onboarding_done', '1');
+      await reload();
+    }, bumpsEpoch: true);
   }
 
   static String? _cleanOpt(String? v) => (v == null || v.trim().isEmpty) ? null : v.trim();

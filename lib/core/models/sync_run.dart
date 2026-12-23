@@ -57,14 +57,14 @@ class SyncRun {
         )
         .replaceAllMapped(
           RegExp(
-            r'\b(access_token|refresh_token|api_key|key)=[^&\s]+',
+            r'\b(access_token|refresh_token|authtoken|private_token|token|secret|api_key|key)=[^&\s]+',
             caseSensitive: false,
           ),
           (m) => '${m.group(1)}=[REDACTED]',
         )
         .replaceAllMapped(
           RegExp(
-            r'"(access_token|refresh_token|wstoken|api_key)"\s*:\s*"[^"]*"',
+            r'"(access_token|refresh_token|wstoken|authtoken|private_token|token|secret|api_key)"\s*:\s*"[^"]*"',
             caseSensitive: false,
           ),
           (m) => '"${m.group(1)}":"[REDACTED]"',

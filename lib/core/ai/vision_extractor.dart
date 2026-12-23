@@ -21,10 +21,17 @@ class ExtractedTimetableResult {
     required this.schedule,
     required this.droppedRows,
     required this.modelUsed,
+    this.scoredSlots = const [],
   });
   final ScheduleData schedule;
   final int droppedRows;
   final String modelUsed;
+  final List<ScoredOcrSlot> scoredSlots;
+
+  /// Returns scored slots (computing default scores if produced by JSON VLM).
+  List<ScoredOcrSlot> get effectiveScoredSlots => scoredSlots.isNotEmpty
+      ? scoredSlots
+      : OcrConfidenceScorer.scoreExtractedSchedule(schedule);
 }
 
 /// Optional, strictly opt-in timetable & syllabus structured extractor.
@@ -102,12 +109,10 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
           'Take a screenshot of your PDF timetable or switch to Gemini Key for PDFs.',
         );
       }
-
       if (_offlineOcr.isSupported) {
-        final ext = mimeType.split('/').last;
         final passes = await _offlineOcr.extractMultiPassRowLines(
           bytes,
-          extension: ext,
+          extension: mimeType.split('/').last,
         );
         if (passes.isNotEmpty) {
           final parsed = TimetableOcrParser.parseMultiPass(
@@ -117,15 +122,11 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
           if (parsed.schedule.slots.isNotEmpty) return parsed;
         }
       }
-
       final model = EdgeAiService.modelById(edgeModelId);
       final String rawJson;
       try {
         rawJson = await _edgeAi.extractRawJson(
-          model: model,
-          bytes: bytes,
-          mimeType: mimeType,
-          prompt: edgeTimetablePrompt,
+          model: model, bytes: bytes, mimeType: mimeType, prompt: edgeTimetablePrompt,
         );
       } catch (_) {
         throw const TimetableExtractionException(
@@ -146,13 +147,12 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     final b64 = base64Encode(bytes);
     if (mode == AiBackendMode.localOpenAi) {
       try {
-        final rawJson = await _callLocalOpenAi(
-          baseUrl: localBaseUrl,
-          model: localModel,
-          mimeType: mimeType,
-          base64Data: b64,
+        return parseTimetableJson(
+          await _callLocalOpenAi(
+            baseUrl: localBaseUrl, model: localModel, mimeType: mimeType, base64Data: b64,
+          ),
+          localModel,
         );
-        return parseTimetableJson(rawJson, localModel);
       } on DioException {
         throw const TimetableExtractionException('network_error', _networkErrMsg);
       }
@@ -163,13 +163,10 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
 
     for (final model in geminiModels) {
       try {
-        final rawJson = await _callGemini(
-          apiKey: key,
-          model: model,
-          mimeType: mimeType,
-          base64Data: b64,
+        return parseTimetableJson(
+          await _callGemini(apiKey: key, model: model, mimeType: mimeType, base64Data: b64),
+          model,
         );
-        return parseTimetableJson(rawJson, model);
       } on DioException catch (e) {
         final status = e.response?.statusCode ?? 0;
         if (status == 404 || status == 503) continue;
@@ -197,15 +194,12 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
         'Offline text reading is not available on this platform. Choose a backend in Settings.',
       );
     }
-    final ext = mimeType.split('/').last;
     final passes = await _offlineOcr.extractMultiPassRowLines(
-      bytes,
-      extension: ext,
+      bytes, extension: mimeType.split('/').last,
     );
     if (passes.isNotEmpty) {
       final parsed = TimetableOcrParser.parseMultiPass(
-        passes,
-        modelLabel: _offlineOcr.platformModelLabel,
+        passes, modelLabel: _offlineOcr.platformModelLabel,
       );
       if (parsed.schedule.slots.isNotEmpty) return parsed;
     }

@@ -6,13 +6,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/ai/edge_ai_service.dart';
+import '../../core/ai/ocr_confidence_scorer.dart';
 import '../../core/ai/vision_extractor.dart';
 import '../../core/models/models.dart';
 import '../../platform/offline_ocr.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import 'timetable_import_scaffold.dart';
+import 'timetable_slot_row.dart';
 
 bool _isTimetableImportOpen = false;
 bool get isTimetableImportOpen => _isTimetableImportOpen;
@@ -36,7 +37,7 @@ Future<void> showTimetableImport(
         useSafeArea: true,
         backgroundColor: Colors.transparent,
         builder: (_) => DraggableScrollableSheet(
-          initialChildSize: 0.62,
+          initialChildSize: 0.68,
           minChildSize: 0.45,
           maxChildSize: 0.94,
           expand: false,
@@ -47,11 +48,8 @@ Future<void> showTimetableImport(
               border: Border(top: BorderSide(color: ctx.obs.hairline)),
             ),
             child: _TimetableImportContent(
-              isSheet: true,
-              scrollController: sc,
-              initialBytes: initialBytes,
-              initialMimeType: initialMimeType,
-              initialFileName: initialFileName,
+              isSheet: true, scrollController: sc, initialBytes: initialBytes,
+              initialMimeType: initialMimeType, initialFileName: initialFileName,
               ocrService: ocrService,
             ),
           ),
@@ -61,10 +59,8 @@ Future<void> showTimetableImport(
       await showDialog<void>(
         context: context,
         builder: (_) => TimetableImportDialog(
-          initialBytes: initialBytes,
-          initialMimeType: initialMimeType,
-          initialFileName: initialFileName,
-          ocrService: ocrService,
+          initialBytes: initialBytes, initialMimeType: initialMimeType,
+          initialFileName: initialFileName, ocrService: ocrService,
         ),
       );
     }
@@ -88,32 +84,26 @@ class TimetableImportDialog extends StatelessWidget {
   final OfflineOcrService? ocrService;
 
   @override
-  Widget build(BuildContext context) {
-    final maxW = math.min(480.0, MediaQuery.sizeOf(context).width - 48.0);
-    return Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxW, maxHeight: 680),
-        child: _TimetableImportContent(
-          isSheet: false,
-          initialBytes: initialBytes,
-          initialMimeType: initialMimeType,
-          initialFileName: initialFileName,
-          ocrService: ocrService,
-        ),
+  Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.all(24),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: math.min(520.0, MediaQuery.sizeOf(context).width - 48.0),
+        maxHeight: 720,
       ),
-    );
-  }
+      child: _TimetableImportContent(
+        isSheet: false, initialBytes: initialBytes,
+        initialMimeType: initialMimeType, initialFileName: initialFileName,
+        ocrService: ocrService,
+      ),
+    ),
+  );
 }
 
 class _TimetableImportContent extends ConsumerStatefulWidget {
   const _TimetableImportContent({
-    required this.isSheet,
-    this.scrollController,
-    this.initialBytes,
-    this.initialMimeType,
-    this.initialFileName,
-    this.ocrService,
+    required this.isSheet, this.scrollController, this.initialBytes,
+    this.initialMimeType, this.initialFileName, this.ocrService,
   });
 
   final bool isSheet;
@@ -128,8 +118,7 @@ class _TimetableImportContent extends ConsumerStatefulWidget {
       _TimetableImportContentState();
 }
 
-class _TimetableImportContentState
-    extends ConsumerState<_TimetableImportContent> {
+class _TimetableImportContentState extends ConsumerState<_TimetableImportContent> {
   bool _picking = false;
   bool _extracting = false;
   bool _applying = false;
@@ -140,6 +129,8 @@ class _TimetableImportContentState
   late String? _fileName = widget.initialFileName;
   String? _error;
   ExtractedTimetableResult? _result;
+  List<ScoredOcrSlot>? _editableSlots;
+  TimetableCommitMode _commitMode = TimetableCommitMode.merge;
 
   OfflineOcrService get _ocr => widget.ocrService ?? const OfflineOcrService();
   bool get _isSharedEntry => widget.initialBytes != null;
@@ -151,14 +142,11 @@ class _TimetableImportContentState
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _didAutoStart) return;
         _didAutoStart = true;
-        final mode = (ref.read(appControllerProvider).value ?? const AppState())
-            .aiBackendMode;
+        final mode = (ref.read(appControllerProvider).value ?? const AppState()).aiBackendMode;
         if (mode != AiBackendMode.off) {
           _extractBytes(
-            bytes: widget.initialBytes!,
-            mimeType: widget.initialMimeType!,
-            fileName: widget.initialFileName ?? 'shared_timetable.png',
-            fromShare: true,
+            bytes: widget.initialBytes!, mimeType: widget.initialMimeType!,
+            fileName: widget.initialFileName ?? 'shared_timetable.png', fromShare: true,
           );
         }
       });
@@ -167,11 +155,9 @@ class _TimetableImportContentState
 
   Future<void> _pickAndExtract() async {
     if (_picking || _extracting || _applying) return;
-    final mode = (ref.read(appControllerProvider).value ?? const AppState())
-        .aiBackendMode;
+    final mode = (ref.read(appControllerProvider).value ?? const AppState()).aiBackendMode;
     if (mode == AiBackendMode.off && !_ocr.isSupported) {
-      setState(() => _error =
-          'AI import is turned off. Turn on On-Device AI, Gemini, or Local Server in Settings first.');
+      setState(() => _error = 'AI import is turned off. Turn on On-Device AI, Gemini, or Local Server in Settings first.');
       return;
     }
     setState(() { _picking = true; _error = null; });
@@ -191,64 +177,48 @@ class _TimetableImportContentState
     if (!mounted || picked == null || picked.files.isEmpty) return;
 
     final file = picked.files.first;
-    final bytes = file.bytes ??
-        (file.path != null ? await File(file.path!).readAsBytes() : null);
-    if (!mounted) return;
-    if (bytes == null || bytes.isEmpty) {
-      setState(() => _error = 'Could not read the selected file.');
+    final bytes = file.bytes ?? (file.path != null ? await File(file.path!).readAsBytes() : null);
+    if (!mounted || bytes == null || bytes.isEmpty) {
+      if (mounted) setState(() => _error = 'Could not read the selected file.');
       return;
     }
     final mime = switch ((file.extension ?? '').toLowerCase()) {
-      'png' => 'image/png',
-      'jpg' || 'jpeg' => 'image/jpeg',
-      'webp' => 'image/webp',
-      'pdf' => 'application/pdf',
-      _ => 'application/octet-stream',
+      'png' => 'image/png', 'jpg' || 'jpeg' => 'image/jpeg',
+      'webp' => 'image/webp', 'pdf' => 'application/pdf', _ => 'application/octet-stream',
     };
     await _extractBytes(
-      bytes: bytes,
-      mimeType: mime,
-      fileName: file.name,
-      offlineOcrOnly: mode == AiBackendMode.off,
-      fromShare: false,
+      bytes: bytes, mimeType: mime, fileName: file.name,
+      offlineOcrOnly: mode == AiBackendMode.off, fromShare: false,
     );
   }
 
   Future<void> _extractBytes({
-    required Uint8List bytes,
-    required String mimeType,
-    required String fileName,
-    bool offlineOcrOnly = false,
-    required bool fromShare,
+    required Uint8List bytes, required String mimeType, required String fileName,
+    bool offlineOcrOnly = false, required bool fromShare,
   }) async {
     if (_extracting || _applying) return;
     final appState = ref.read(appControllerProvider).value ?? const AppState();
     setState(() {
-      _extracting = true;
-      _activeBytes = bytes;
-      _activeMime = mimeType;
-      _fileName = fileName;
-      _sourceIsShared = fromShare;
-      _error = null;
-      _result = null;
+      _extracting = true; _activeBytes = bytes; _activeMime = mimeType;
+      _fileName = fileName; _sourceIsShared = fromShare;
+      _error = null; _result = null; _editableSlots = null;
     });
     try {
-      final extractor = VisionExtractor(
-        edgeAi: ref.read(edgeAiServiceProvider),
-        offlineOcr: _ocr,
-      );
+      final extractor = VisionExtractor(edgeAi: ref.read(edgeAiServiceProvider), offlineOcr: _ocr);
       final res = offlineOcrOnly
           ? await extractor.extractOfflineOcrOnly(bytes: bytes, mimeType: mimeType)
           : await extractor.extractTimetable(
-              bytes: bytes,
-              mimeType: mimeType,
-              mode: appState.aiBackendMode,
+              bytes: bytes, mimeType: mimeType, mode: appState.aiBackendMode,
               geminiApiKey: await ref.read(secureStoreProvider).readGeminiApiKey(),
               edgeModelId: appState.edgeAiModelId,
-              localBaseUrl: appState.localAiUrl,
-              localModel: appState.localAiModel,
+              localBaseUrl: appState.localAiUrl, localModel: appState.localAiModel,
             );
-      if (mounted) setState(() => _result = res);
+      if (mounted) {
+        setState(() {
+          _result = res;
+          _editableSlots = List<ScoredOcrSlot>.from(res.effectiveScoredSlots);
+        });
+      }
     } on TimetableExtractionException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on ArgumentError catch (e) {
@@ -256,13 +226,22 @@ class _TimetableImportContentState
     } on StateError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      if (mounted) {
-        setState(() => _error =
-            'No timetable rows found in this image. Crop tightly around the weekly grid and try again.');
-      }
+      if (mounted) setState(() => _error = 'No timetable rows found in this image. Crop tightly around the weekly grid and try again.');
     } finally {
       if (mounted) setState(() => _extracting = false);
     }
+  }
+
+  Future<void> _editSlotRoom(ScheduleSlot slot) async {
+    if (_applying) return;
+    final updated = await showEditSlotRoomDialog(context, initialRoom: slot.room);
+    if (updated == null || !mounted || _editableSlots == null) return;
+    setState(() {
+      _editableSlots = [
+        for (final s in _editableSlots!)
+          if (s.slot.id == slot.id) rescoreEditedSlotRoom(s, updated) else s,
+      ];
+    });
   }
 
   Future<void> _applySchedule() async {
@@ -270,78 +249,42 @@ class _TimetableImportContentState
     if (res == null || _applying) return;
     setState(() { _applying = true; _error = null; });
     try {
-      await ref.read(appControllerProvider.notifier).applyExtractedSchedule(res.schedule);
+      final finalSchedule = ScheduleData(
+        semester: res.schedule.semester,
+        courses: res.schedule.courses,
+        slots: [for (final s in (_editableSlots ?? res.effectiveScoredSlots)) s.slot],
+      );
+      await ref.read(appControllerProvider.notifier).applyExtractedSchedule(finalSchedule, mode: _commitMode);
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
-      if (mounted) {
-        setState(() { _applying = false; _error = 'Could not save this schedule. Try again.'; });
-      }
+      if (mounted) setState(() { _applying = false; _error = 'Could not save this schedule. Try again.'; });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
-    final model = EdgeAiService.modelById(appState.edgeAiModelId);
     final isOffWithOcr = appState.aiBackendMode == AiBackendMode.off && _ocr.isSupported;
-    final showOffReadCta = _isSharedEntry &&
-        appState.aiBackendMode == AiBackendMode.off &&
-        _result == null &&
-        _activeBytes != null;
-
-    final (sub, body) = switch (appState.aiBackendMode) {
-      AiBackendMode.onDeviceEdge => (
-        'On-device import',
-        _ocr.isSupported
-            ? 'Runs locally on this device. Uses fast offline text reading first, then ${model.name} if needed.'
-            : 'Runs locally on this device using ${model.name}. Choose a PNG, JPG, or WebP screenshot.',
-      ),
-      AiBackendMode.geminiByok => ('Gemini API', VisionExtractor.verbatimDisclosure),
-      AiBackendMode.localOpenAi => (
-        'Local server (${appState.localAiModel})',
-        'Sends the image only to your configured local server.',
-      ),
-      AiBackendMode.off => (
-        (_isSharedEntry || _ocr.isSupported) ? 'Offline text reading' : 'AI import off',
-        _isSharedEntry
-            ? 'AI import is off in Settings. You can still read this screenshot offline on your device — nothing is uploaded, and your setting stays off.'
-            : (_ocr.isSupported
-                  ? 'AI import is off in Settings. You can still pick a timetable screenshot to read it offline on this device.'
-                  : 'AI import is turned off. Turn on On-Device AI, Gemini, or Local Server in Settings first.'),
-      ),
-    };
-
+    final showOffReadCta = _isSharedEntry && appState.aiBackendMode == AiBackendMode.off && _result == null && _activeBytes != null;
+    final (sub, body) = timetableImportModeCopy(
+      mode: appState.aiBackendMode, edgeModelId: appState.edgeAiModelId,
+      localAiModel: appState.localAiModel, ocrSupported: _ocr.isSupported,
+      isSharedEntry: _isSharedEntry,
+    );
     return TimetableImportScaffold(
-      isSheet: widget.isSheet,
-      scrollController: widget.scrollController,
+      isSheet: widget.isSheet, scrollController: widget.scrollController,
       title: _isSharedEntry ? 'Import shared timetable' : 'Import timetable',
-      subtitle: sub,
-      bodyCopy: body,
-      activeBytes: _activeBytes,
-      fileName: _fileName,
-      isSharedSource: _sourceIsShared,
-      picking: _picking,
-      extracting: _extracting,
-      applying: _applying,
-      showOffReadCta: showOffReadCta,
+      subtitle: sub, bodyCopy: body, activeBytes: _activeBytes, fileName: _fileName,
+      isSharedSource: _sourceIsShared, picking: _picking, extracting: _extracting,
+      applying: _applying, showOffReadCta: showOffReadCta,
       isImageOnlyPicker: appState.aiBackendMode == AiBackendMode.onDeviceEdge || isOffWithOcr,
-      error: _error,
-      result: _result,
-      onReadOnDevice: () => _extractBytes(
-        bytes: _activeBytes!,
-        mimeType: _activeMime ?? 'image/png',
-        fileName: _fileName ?? 'shared_timetable.png',
-        offlineOcrOnly: true,
-        fromShare: _sourceIsShared,
-      ),
+      error: _error, result: _result, scoredSlots: _editableSlots, commitMode: _commitMode,
+      onCommitModeChanged: (m) => setState(() => _commitMode = m),
+      onRemoveSlot: (id) => setState(() => _editableSlots = _editableSlots?.where((s) => s.slot.id != id).toList()),
+      onEditSlotRoom: _editSlotRoom,
+      onReadOnDevice: () => _extractBytes(bytes: _activeBytes!, mimeType: _activeMime ?? 'image/png', fileName: _fileName ?? 'shared_timetable.png', offlineOcrOnly: true, fromShare: _sourceIsShared),
       onPickFile: _pickAndExtract,
-      onRetry: () => _extractBytes(
-        bytes: _activeBytes!,
-        mimeType: _activeMime ?? 'image/png',
-        fileName: _fileName ?? 'shared_timetable.png',
-        offlineOcrOnly: appState.aiBackendMode == AiBackendMode.off,
-        fromShare: _sourceIsShared,
-      ),
+      onRetry: () => _extractBytes(bytes: _activeBytes!, mimeType: _activeMime ?? 'image/png', fileName: _fileName ?? 'shared_timetable.png', offlineOcrOnly: appState.aiBackendMode == AiBackendMode.off, fromShare: _sourceIsShared),
       onCancel: () => Navigator.of(context).pop(),
       onApply: _applySchedule,
       accentColor: context.obs.accent,

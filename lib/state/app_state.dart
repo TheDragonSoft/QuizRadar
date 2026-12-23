@@ -1,3 +1,4 @@
+import '../connectors/ics/ics_client.dart';
 import '../core/ai/edge_ai_service.dart';
 import '../core/models/models.dart';
 import '../core/plan/planner.dart';
@@ -24,6 +25,7 @@ class AppState {
     this.completedTopics = const {},
     this.customEvents = const [],
     this.icsFeedUrls = const [],
+    this.icsSubscriptions = const [],
     this.themeMode = AppThemeMode.obsidianNight,
     this.calendarViewMode = CalendarViewMode.week,
     this.aiBackendMode = AiBackendMode.off,
@@ -38,9 +40,11 @@ class AppState {
     this.moodleUrl,
     this.moodleSiteName,
     this.moodleConnected = false,
+    this.moodleAuthExpired = false,
     this.googleClientId,
     this.gmailEmail,
     this.gmailConnected = false,
+    this.gmailAuthExpired = false,
     this.isSyncing = false,
     this.lastSyncSummary,
     this.syncErrors = const [],
@@ -66,6 +70,7 @@ class AppState {
   final Set<String> completedTopics;
   final List<CustomCalendarEvent> customEvents;
   final List<String> icsFeedUrls;
+  final List<IcsFeedSubscription> icsSubscriptions;
   final AppThemeMode themeMode;
   final CalendarViewMode calendarViewMode;
   final AiBackendMode aiBackendMode;
@@ -80,9 +85,11 @@ class AppState {
   final String? moodleUrl;
   final String? moodleSiteName;
   final bool moodleConnected;
+  final bool moodleAuthExpired;
   final String? googleClientId;
   final String? gmailEmail;
   final bool gmailConnected;
+  final bool gmailAuthExpired;
   final bool isSyncing;
   final String? lastSyncSummary;
   final List<String> syncErrors;
@@ -136,6 +143,7 @@ class AppState {
     Set<String>? completedTopics,
     List<CustomCalendarEvent>? customEvents,
     List<String>? icsFeedUrls,
+    List<IcsFeedSubscription>? icsSubscriptions,
     AppThemeMode? themeMode,
     CalendarViewMode? calendarViewMode,
     AiBackendMode? aiBackendMode,
@@ -151,10 +159,12 @@ class AppState {
     String? moodleSiteName,
     bool clearMoodleMeta = false,
     bool? moodleConnected,
+    bool? moodleAuthExpired,
     String? googleClientId,
     String? gmailEmail,
     bool clearGoogleMeta = false,
     bool? gmailConnected,
+    bool? gmailAuthExpired,
     bool? isSyncing,
     String? lastSyncSummary,
     List<String>? syncErrors,
@@ -179,6 +189,7 @@ class AppState {
     completedTopics: completedTopics ?? this.completedTopics,
     customEvents: customEvents ?? this.customEvents,
     icsFeedUrls: icsFeedUrls ?? this.icsFeedUrls,
+    icsSubscriptions: icsSubscriptions ?? this.icsSubscriptions,
     themeMode: themeMode ?? this.themeMode,
     calendarViewMode: calendarViewMode ?? this.calendarViewMode,
     aiBackendMode: aiBackendMode ?? this.aiBackendMode,
@@ -195,9 +206,11 @@ class AppState {
         ? null
         : (moodleSiteName ?? this.moodleSiteName),
     moodleConnected: moodleConnected ?? this.moodleConnected,
+    moodleAuthExpired: moodleAuthExpired ?? this.moodleAuthExpired,
     googleClientId: googleClientId ?? this.googleClientId,
     gmailEmail: clearGoogleMeta ? null : (gmailEmail ?? this.gmailEmail),
     gmailConnected: gmailConnected ?? this.gmailConnected,
+    gmailAuthExpired: gmailAuthExpired ?? this.gmailAuthExpired,
     isSyncing: isSyncing ?? this.isSyncing,
     lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
     syncErrors: syncErrors ?? this.syncErrors,

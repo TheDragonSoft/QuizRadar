@@ -1,0 +1,19 @@
+{
+  "name": "Multi-pass OCR union recovers missing room and elevates confidence",
+  "passes": [
+    [
+      "CSE241 Electronic Design Automation",
+      "Sunday 08:30 to 10:00 CSE241 Lecture"
+    ],
+    [
+      "CSE241 Electronic Design Automation",
+      "Sunday 08:30 to 10:00 CSE241 G202 B Lecture"
+    ]
+  ],
+  "expected": {
+    "courseCount": 1,
+    "slotCount": 1,
+    "firstRoom": "G202 B",
+    "highConfidenceCount": 1
+  }
+}

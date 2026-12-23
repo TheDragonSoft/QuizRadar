@@ -1,9 +1,11 @@
-import 'dart:convert';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 
 import '../../core/models/models.dart';
 import '../../core/parse/announcement_parser.dart';
 import '../connector.dart';
+import 'gmail_message_filter.dart';
 
 class GmailSyncResult {
   const GmailSyncResult({
@@ -11,23 +13,28 @@ class GmailSyncResult {
     required this.newChangeEvents,
     required this.seenIds,
     required this.checkedEpoch,
+    this.errorKind = ConnectorErrorKind.none,
+    this.advanceCursor = true,
   });
 
   final SyncPayload payload;
   final List<ChangeEvent> newChangeEvents;
   final List<String> seenIds;
   final int checkedEpoch;
+  final ConnectorErrorKind errorKind;
+  final bool advanceCursor;
+
+  bool get isAuthExpired =>
+      errorKind == ConnectorErrorKind.authExpired ||
+      errorKind == ConnectorErrorKind.invalidToken ||
+      payload.isAuthExpired;
 }
 
-/// Clean Gmail REST API v1 academic scanner.
-///
-/// Mirrors the high-signal incremental strategy from `poll_gmail.py`:
-/// - `after:<lastEpoch - 300>` overlap window + bounded `seenIds` (500)
-/// - Drops self-sent messages and non-university promotions/social mail
-/// - Strips quoted reply chains before feeding into [AnnouncementParser]
+/// Resilient Gmail REST API v1 academic scanner (`UC-06.1`–`06.3`).
 class GmailClient {
   GmailClient({Dio? dio, AnnouncementParser? parser})
-    : _dio = dio ??
+    : _dio =
+          dio ??
           Dio(
             BaseOptions(
               baseUrl: 'https://gmail.googleapis.com/gmail/v1/users/me',
@@ -63,8 +70,10 @@ class GmailClient {
         ? (lastCheckedEpoch - 300).clamp(0, nowEpoch)
         : nowEpoch - (60 * 86400);
 
-    final query =
-        'after:$sinceEpoch (quiz OR exam OR midterm OR final OR assignment OR lab OR makeup OR rescheduled OR moodle OR e-learning)';
+    final query = GmailMessageFilter.buildAcademicQuery(
+      sinceEpoch: sinceEpoch,
+      schedule: schedule,
+    );
 
     final errors = <String>[];
     final messageIds = <String>[];
@@ -74,30 +83,37 @@ class GmailClient {
         queryParameters: {'q': query, 'maxResults': 50},
         options: _auth(accessToken),
       );
-      final msgs = (listRes.data?['messages'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>();
-      for (final m in msgs) {
+      for (final m in (listRes.data?['messages'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()) {
         final id = m['id']?.toString();
         if (id != null && id.isNotEmpty) messageIds.add(id);
       }
     } catch (e) {
-      errors.add('Gmail list failed: $e');
+      final kind = _classifyError(e);
       return GmailSyncResult(
-        payload: SyncPayload(errors: errors),
+        payload: SyncPayload(
+          errors: [_friendlyError(kind, isMessageLevel: false)],
+          errorKind: kind,
+        ),
         newChangeEvents: const [],
         seenIds: previousSeenIds,
-        checkedEpoch: nowEpoch,
+        checkedEpoch: lastCheckedEpoch ?? nowEpoch,
+        errorKind: kind,
+        advanceCursor: false,
       );
     }
 
     final seenSet = previousSeenIds.toSet();
     final fetchedEmails = <RawEmail>[];
     final changeEvents = <ChangeEvent>[];
+    final processedIds = <String>[];
+    final threadUrlById = <String, String>{};
     final staffEmails = schedule.courses
         .map((c) => c.instructorEmail?.toLowerCase())
         .whereType<String>()
         .toSet();
 
+    var abortKind = ConnectorErrorKind.none;
     for (final id in messageIds) {
       try {
         final msgRes = await _dio.get<Map<String, dynamic>>(
@@ -107,27 +123,39 @@ class GmailClient {
         );
         final msg = msgRes.data;
         if (msg == null) continue;
+        processedIds.add(id);
+
+        final threadId = msg['threadId']?.toString() ?? id;
         final labels = (msg['labelIds'] as List<dynamic>? ?? const [])
             .map((e) => e.toString())
             .toSet();
         final payload = msg['payload'] as Map<String, dynamic>? ?? const {};
-        final headers = _extractHeaders(payload);
+        final headers = GmailMessageFilter.extractHeaders(payload);
         final from = headers['from'] ?? '';
         final subject = headers['subject'] ?? '(No Subject)';
         final date = headers['date'] ?? '';
 
-        if (studentEmail != null &&
-            from.toLowerCase().contains(studentEmail.toLowerCase())) {
-          continue;
-        }
-        final isUniOrStaff = (universityDomain != null &&
+        final isUniOrStaff =
+            (universityDomain != null &&
+                universityDomain.isNotEmpty &&
                 from.toLowerCase().contains(universityDomain.toLowerCase())) ||
             staffEmails.any((s) => from.toLowerCase().contains(s));
-        final isPromo = labels.contains('CATEGORY_PROMOTIONS') ||
-            labels.contains('CATEGORY_SOCIAL');
-        if (isPromo && !isUniOrStaff) continue;
 
-        final body = _stripQuotedReply(_extractBody(payload));
+        final body = GmailMessageFilter.stripQuotedReply(
+          GmailMessageFilter.extractBody(payload),
+        );
+        if (GmailMessageFilter.shouldDropMessage(
+          from: from,
+          subject: subject,
+          body: body,
+          labels: labels,
+          isUniOrStaff: isUniOrStaff,
+          studentEmail: studentEmail,
+        )) {
+          continue;
+        }
+
+        threadUrlById[id] = 'https://mail.google.com/mail/u/0/#inbox/$threadId';
         fetchedEmails.add(
           RawEmail(
             id: id,
@@ -145,7 +173,7 @@ class GmailClient {
               id: 'chg:gmail:$id',
               kind: ChangeKind.professorEmail,
               title: subject,
-              summary: 'From ${_shortSender(from)}',
+              summary: 'From ${GmailMessageFilter.shortSender(from)}',
               detail: body.length > 320 ? '${body.substring(0, 320)}…' : body,
               entityId: 'gmail:$id',
               detectedAtIso: nowUtc.toUtc().toIso8601String(),
@@ -153,7 +181,28 @@ class GmailClient {
           );
         }
       } catch (e) {
-        errors.add('Gmail msg $id: $e');
+        final kind = _classifyError(e);
+        if (kind == ConnectorErrorKind.authExpired) {
+          return GmailSyncResult(
+            payload: SyncPayload(
+              errors: [_friendlyError(kind, isMessageLevel: false)],
+              errorKind: kind,
+            ),
+            newChangeEvents: const [],
+            seenIds: previousSeenIds,
+            checkedEpoch: lastCheckedEpoch ?? nowEpoch,
+            errorKind: kind,
+            advanceCursor: false,
+          );
+        }
+        if (kind == ConnectorErrorKind.rateLimited) {
+          abortKind = kind;
+          errors.add(
+            'Gmail rate limit reached; remaining messages will retry next sync.',
+          );
+          break;
+        }
+        errors.add(_friendlyError(kind, isMessageLevel: true));
       }
     }
 
@@ -162,88 +211,76 @@ class GmailClient {
       schedule: schedule,
       refDate: nowUtc.toLocal(),
     );
+    final enriched = [
+      for (final a in parsed.assessments) _attachThreadUrl(a, threadUrlById),
+    ];
 
-    final nextSeen = <String>{...previousSeenIds, ...messageIds}.toList();
-    final boundedSeen =
-        nextSeen.length > 500 ? nextSeen.sublist(nextSeen.length - 500) : nextSeen;
+    final nextSeen = <String>{...previousSeenIds, ...processedIds}.toList();
+    final boundedSeen = nextSeen.length > 500
+        ? nextSeen.sublist(nextSeen.length - 500)
+        : nextSeen;
+    final canAdvance = errors.isEmpty && abortKind == ConnectorErrorKind.none;
 
     return GmailSyncResult(
       payload: SyncPayload(
-        assessments: parsed.assessments,
+        assessments: enriched,
         errors: errors,
+        errorKind: abortKind,
       ),
       newChangeEvents: changeEvents,
       seenIds: boundedSeen,
-      checkedEpoch: nowEpoch,
+      checkedEpoch: canAdvance ? nowEpoch : (lastCheckedEpoch ?? nowEpoch),
+      errorKind: abortKind,
+      advanceCursor: canAdvance,
     );
   }
 
+  Assessment _attachThreadUrl(Assessment a, Map<String, String> urls) {
+    if (a.sourceUrl != null && a.sourceUrl!.isNotEmpty) return a;
+    for (final e in urls.entries) {
+      if (a.id.contains(e.key)) return a.copyWith(sourceUrl: e.value);
+    }
+    return a;
+  }
+
+  ConnectorErrorKind _classifyError(Object error) {
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      if (status == 401 || status == 403) return ConnectorErrorKind.authExpired;
+      if (status == 429) return ConnectorErrorKind.rateLimited;
+      final body = error.response?.data?.toString().toLowerCase() ?? '';
+      if (body.contains('invalid_grant') || body.contains('invalid credentials')) {
+        return ConnectorErrorKind.authExpired;
+      }
+      if (error.error is SocketException ||
+          error.type == DioExceptionType.connectionError) {
+        return ConnectorErrorKind.offline;
+      }
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.badCertificate) {
+        return ConnectorErrorKind.tlsOrNetwork;
+      }
+    }
+    return ConnectorErrorKind.transient;
+  }
+
+  String _friendlyError(
+    ConnectorErrorKind kind, {
+    required bool isMessageLevel,
+  }) => switch (kind) {
+    ConnectorErrorKind.authExpired =>
+      'Google session expired. Reconnect in Settings.',
+    ConnectorErrorKind.rateLimited =>
+      'Gmail rate limit reached. Sync will retry automatically.',
+    ConnectorErrorKind.offline => 'No network connection while reaching Gmail.',
+    ConnectorErrorKind.tlsOrNetwork =>
+      'Could not reach Gmail securely or the connection timed out. Try again shortly.',
+    _ => isMessageLevel
+        ? 'Could not read one Gmail message. Sync will retry next time.'
+        : 'Could not load Gmail messages. Try syncing again.',
+  };
+
   Options _auth(String token) =>
       Options(headers: {'Authorization': 'Bearer $token'});
-
-  Map<String, String> _extractHeaders(Map<String, dynamic> payload) {
-    final map = <String, String>{};
-    final list = (payload['headers'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>();
-    for (final h in list) {
-      final k = h['name']?.toString().toLowerCase();
-      final v = h['value']?.toString();
-      if (k != null && v != null) map[k] = v;
-    }
-    return map;
-  }
-
-  String _extractBody(Map<String, dynamic> payload) {
-    String? plain;
-    String? html;
-
-    void walk(Map<String, dynamic> part) {
-      final mime = part['mimeType']?.toString().toLowerCase() ?? '';
-      final bodyData = (part['body'] as Map<String, dynamic>?)?['data']?.toString();
-      if (bodyData != null && bodyData.isNotEmpty) {
-        final decoded = _decodeBase64Url(bodyData);
-        if (mime == 'text/plain' && plain == null) plain = decoded;
-        if (mime == 'text/html' && html == null) html = decoded;
-      }
-      final parts = (part['parts'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>();
-      for (final p in parts) {
-        walk(p);
-      }
-    }
-
-    walk(payload);
-    if (plain != null && plain!.trim().isNotEmpty) return plain!;
-    if (html != null && html!.trim().isNotEmpty) return html!;
-    return '';
-  }
-
-  String _decodeBase64Url(String raw) {
-    final normalized = base64Url.normalize(raw.replaceAll('-', '+').replaceAll('_', '/'));
-    try {
-      return utf8.decode(base64Decode(normalized), allowMalformed: true);
-    } catch (_) {
-      return '';
-    }
-  }
-
-  static String _stripQuotedReply(String body) {
-    final lines = body.replaceAll('\r\n', '\n').split('\n');
-    final out = <String>[];
-    for (final line in lines) {
-      final trimmed = line.trim();
-      if (trimmed.startsWith('-----Original Message-----') ||
-          RegExp(r'^On .+ wrote:$').hasMatch(trimmed)) {
-        break;
-      }
-      if (trimmed.startsWith('>')) continue;
-      out.add(line);
-    }
-    return out.join('\n').trim();
-  }
-
-  static String _shortSender(String from) {
-    final idx = from.indexOf('<');
-    return (idx > 0 ? from.substring(0, idx) : from).replaceAll('"', '').trim();
-  }
 }

@@ -1,0 +1,15 @@
+{
+  "name": "Non-timetable receipt image returns zero courses and zero slots",
+  "passes": [
+    [
+      "STARBUCKS COFFEE CAIRO",
+      "Iced Latte Grande 95.00 EGP",
+      "Total 95.00 EGP",
+      "Thank you for visiting!"
+    ]
+  ],
+  "expected": {
+    "courseCount": 0,
+    "slotCount": 0
+  }
+}

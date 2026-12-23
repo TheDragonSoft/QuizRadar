@@ -1,0 +1,18 @@
+{
+  "name": "Inferred day propagation flags inferredDay review reason",
+  "passes": [
+    [
+      "CS312 Database Systems",
+      "CS315 Operating Systems",
+      "Thursday 08:30 to 10:00 CS312 C212 O Lecture",
+      "10:30 to 12:00 CS315 D204 O Lab"
+    ]
+  ],
+  "expected": {
+    "courseCount": 2,
+    "slotCount": 2,
+    "needsReviewCount": 1,
+    "expectedReason": "inferredDay",
+    "secondDayIndex": 4
+  }
+}

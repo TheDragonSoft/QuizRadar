@@ -1,0 +1,12 @@
+{
+  "name": "Moodle ICS export with assignment and quiz",
+  "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Moodle//EN\r\nBEGIN:VEVENT\r\nUID:moodle-101@lms.edu\r\nSUMMARY:CS312 Quiz 2 - Normalization\r\nDESCRIPTION:Covers 3NF and BCNF\r\nLOCATION:Room B204\r\nDTSTART:20261110T080000Z\r\nDTEND:20261110T090000Z\r\nURL:https://lms.edu/mod/quiz/view.php?id=101\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:moodle-102@lms.edu\r\nSUMMARY:CS312 Assignment 1 Due\r\nDTSTART:20261114T215900Z\r\nEND:VEVENT\r\nEND:VCALENDAR",
+  "expected": {
+    "isValidCalendar": true,
+    "assessmentCount": 2,
+    "firstCourseId": "CS312",
+    "firstType": "classQuiz",
+    "firstRoom": "Room B204",
+    "firstHasTime": true
+  }
+}

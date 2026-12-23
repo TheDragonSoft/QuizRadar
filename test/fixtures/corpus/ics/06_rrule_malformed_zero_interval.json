@@ -1,0 +1,10 @@
+{
+  "name": "Malformed RRULE with INTERVAL=0 terminates safely within bounds",
+  "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:malformed-rrule\r\nSUMMARY:CS312 Weekly Assignment\r\nDTSTART:20261001T100000\r\nDTEND:20261001T110000\r\nRRULE:FREQ=WEEKLY;INTERVAL=0\r\nEND:VEVENT\r\nEND:VCALENDAR",
+  "windowEndIso": "2026-12-31T23:59:59",
+  "expected": {
+    "isValidCalendar": true,
+    "minAssessments": 10,
+    "maxAssessments": 20
+  }
+}

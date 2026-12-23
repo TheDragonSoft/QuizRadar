@@ -1,0 +1,16 @@
+{
+  "name": "Same-day overlapping slots trigger live SlotOverlapWarning",
+  "passes": [
+    [
+      "CS312 Database Systems",
+      "CS315 Operating Systems",
+      "Monday 10:00 to 11:30 CS312 C201 O Lecture",
+      "Monday 11:00 to 12:30 CS315 D104 O Lab"
+    ]
+  ],
+  "expected": {
+    "courseCount": 2,
+    "slotCount": 2,
+    "overlapCount": 1
+  }
+}

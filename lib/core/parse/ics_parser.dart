@@ -1,155 +1,224 @@
 import '../models/models.dart';
+import 'ics_format_utils.dart';
+import 'ics_timezone_rrule.dart';
 
-/// Clean RFC 5545 `.ics` parser & exporter with honest provenance.
+/// Detailed result of parsing an RFC 5545 `.ics` feed (`UC-06.4`–`06.6`).
+class IcsParseResult {
+  const IcsParseResult({
+    this.assessments = const [],
+    this.cancelledUids = const [],
+    this.recurringSlots = const [],
+    this.warnings = const [],
+    this.isValidCalendar = true,
+  });
+
+  final List<Assessment> assessments;
+  final List<String> cancelledUids;
+  final List<ScheduleSlot> recurringSlots;
+  final List<String> warnings;
+  final bool isValidCalendar;
+}
+
+/// RFC 5545 `.ics` parser & exporter with TZID/DST, bounded RRULE, `VALUE=DATE`
+/// all-day honesty, and `STATUS:CANCELLED` handling.
 class IcsParser {
   const IcsParser();
 
   static final _academicKeywords = RegExp(
-    r'\b(quiz|exam|midterm|final|test|assignment|lab|project|homework|submission|deadline|due|viva|presentation)\b',
+    r'(\b(quiz|exam|midterm|final|test|assignment|lab|project|homework|submission|deadline|due|viva|presentation)\b|كويز|امتحان|اختبار|ميدتيرم|فاينل|تسليم|معمل)',
+    caseSensitive: false,
+  );
+
+  static final _classKeywords = RegExp(
+    r'\b(lecture|lec|tutorial|tut|section|seminar|class)\b',
     caseSensitive: false,
   );
 
   static final _courseCodeRe = RegExp(r'\b([A-Z]{2,5})\s?-?\s?(\d{3,4}[A-Z]?)\b');
 
+  /// Backwards-compatible wrapper returning assessments only.
   List<Assessment> parse(
     String rawIcs, {
     required ScheduleData schedule,
     AssessmentSource source = AssessmentSource.ics,
     String? fallbackUrl,
+    DateTime? windowStart,
+    DateTime? windowEnd,
+  }) => parseDetailed(
+    rawIcs,
+    schedule: schedule,
+    source: source,
+    fallbackUrl: fallbackUrl,
+    windowStart: windowStart,
+    windowEnd: windowEnd,
+  ).assessments;
+
+  IcsParseResult parseDetailed(
+    String rawIcs, {
+    required ScheduleData schedule,
+    AssessmentSource source = AssessmentSource.ics,
+    String? fallbackUrl,
+    bool importRecurringSlots = false,
+    DateTime? windowStart,
+    DateTime? windowEnd,
   }) {
-    final unfolded = rawIcs
-        .replaceAll('\r\n', '\n')
-        .replaceAll(RegExp(r'\n[ \t]'), '');
+    final unfolded = IcsFormatUtils.unfold(rawIcs);
+    if (!unfolded.contains('BEGIN:VCALENDAR')) {
+      return const IcsParseResult(
+        isValidCalendar: false,
+        warnings: ['This feed did not contain a valid VCALENDAR header.'],
+      );
+    }
 
     final results = <Assessment>[];
+    final cancelledUids = <String>[];
+    final recurringSlots = <ScheduleSlot>[];
+    final effectiveEnd = windowEnd ?? DateTime.now().add(const Duration(days: 180));
+
     final blocks = unfolded.split('BEGIN:VEVENT');
     for (var i = 1; i < blocks.length; i++) {
       final endIdx = blocks[i].indexOf('END:VEVENT');
       final body = endIdx == -1 ? blocks[i] : blocks[i].substring(0, endIdx);
-      final props = _parseProps(body);
+      final parsedProps = IcsFormatUtils.parseProps(body);
+      final props = parsedProps.single;
 
-      final summary = _unescape(props['SUMMARY'] ?? '').trim();
-      final description = _unescape(props['DESCRIPTION'] ?? '').trim();
-      final location = _unescape(props['LOCATION'] ?? '').trim();
-      final uid = (props['UID'] ?? 'ics-$i').trim();
-      final url = (props['URL'] ?? '').trim();
-
+      final summary = IcsFormatUtils.unescape(props['SUMMARY']?.value ?? '').trim();
+      final description = IcsFormatUtils.unescape(props['DESCRIPTION']?.value ?? '').trim();
+      final location = IcsFormatUtils.unescape(props['LOCATION']?.value ?? '').trim();
+      final uid = (props['UID']?.value ?? 'ics-$i').trim();
+      final url = (props['URL']?.value ?? '').trim();
+      final isCancelled = (props['STATUS']?.value ?? '').trim().toUpperCase() == 'CANCELLED';
+      final rrule = props['RRULE']?.value.trim();
       if (summary.isEmpty) continue;
-      final combined = '$summary $description';
-      if (!_academicKeywords.hasMatch(combined)) continue;
 
-      final start = _parseDt(props['DTSTART']);
-      final end = _parseDt(props['DTEND']);
+      final combined = '$summary $description';
+      final isAcademic = _academicKeywords.hasMatch(combined);
+      final matchedCourse = _matchCourse(combined, schedule);
+      final courseId = matchedCourse?.id ?? _extractRawCode(combined);
+
+      final start = IcsTimezoneRrule.parseDateTime(
+        props['DTSTART']?.value,
+        params: props['DTSTART']?.params ?? const {},
+      );
+      final end = IcsTimezoneRrule.parseDateTime(
+        props['DTEND']?.value,
+        params: props['DTEND']?.params ?? const {},
+      );
       if (start == null) continue;
 
-      final matchedCourse = _matchCourse(combined, schedule);
-      final type = _classifyType(summary, description);
+      final isRecurringClass =
+          importRecurringSlots &&
+          rrule != null &&
+          rrule.isNotEmpty &&
+          !isAcademic &&
+          (_classKeywords.hasMatch(combined) || matchedCourse != null);
 
-      results.add(
-        Assessment(
-          id: '${source.name}:$uid',
-          courseId: matchedCourse?.id ?? _extractRawCode(combined),
-          courseName: matchedCourse?.name,
-          title: summary,
-          type: type,
-          source: source,
-          dateIso: _isoDate(start.dt),
-          startTime: start.isDateOnly ? null : _hm(start.dt),
-          endTime: (end == null || end.isDateOnly) ? null : _hm(end.dt),
-          room: location.isNotEmpty ? location : null,
-          sourceUrl: url.isNotEmpty ? url : fallbackUrl,
-          sourceSnippet: description.isNotEmpty ? description : null,
-          provenanceNote: 'Imported from calendar feed (.ics).',
-        ),
-      );
+      if (isRecurringClass && !isCancelled && !start.isDateOnly && courseId != null) {
+        final days = IcsTimezoneRrule.extractWeeklyDayIndices(
+          rrule,
+          start.localDt.weekday,
+        );
+        final endHm = (end != null && !end.isDateOnly)
+            ? IcsFormatUtils.hm(end.localDt)
+            : IcsFormatUtils.hm(start.localDt.add(const Duration(hours: 1)));
+        for (final dayIdx in days) {
+          recurringSlots.add(
+            ScheduleSlot(
+              id: 'ics_slot:${uid}_$dayIdx',
+              courseId: courseId,
+              dayIndex: dayIdx,
+              startTime: IcsFormatUtils.hm(start.localDt),
+              endTime: endHm,
+              slotType: _inferSlotType(combined),
+              room: location.isNotEmpty ? location : null,
+            ),
+          );
+        }
+        continue;
+      }
+
+      if (!isAcademic && !isCancelled) continue;
+
+      final baseId = '${source.name}:$uid';
+      if (isCancelled) cancelledUids.add(baseId);
+
+      final exDates = <String>{};
+      for (final ex in parsedProps.exDates) {
+        for (final part in ex.value.split(',')) {
+          final parsedEx = IcsTimezoneRrule.parseDateTime(
+            part.trim(),
+            params: ex.params,
+          );
+          if (parsedEx != null) exDates.add(IcsFormatUtils.isoDate(parsedEx.localDt));
+        }
+      }
+
+      final duration = (end != null && !start.isDateOnly && !end.isDateOnly)
+          ? end.localDt.difference(start.localDt)
+          : null;
+
+      final occurrences = (rrule != null && rrule.isNotEmpty && !isCancelled)
+          ? IcsTimezoneRrule.expandRrule(
+              start: start.localDt,
+              rrule: rrule,
+              windowStart: windowStart,
+              windowEnd: effectiveEnd,
+              excludedDateIsos: exDates,
+            )
+          : <DateTime>[start.localDt];
+
+      final type = _classifyType(summary, description);
+      final note = isCancelled
+          ? 'Cancelled in calendar feed (.ics).'
+          : 'Imported from calendar feed (.ics).';
+
+      for (final occStart in occurrences) {
+        final occEnd = (duration != null && !duration.isNegative)
+            ? occStart.add(duration)
+            : null;
+        final occId = occurrences.length == 1
+            ? baseId
+            : '$baseId#${IcsFormatUtils.isoDate(occStart)}';
+        results.add(
+          Assessment(
+            id: occId,
+            courseId: courseId,
+            courseName: matchedCourse?.displayName,
+            title: summary,
+            type: type,
+            source: source,
+            confidence: ConfidenceTier.verified,
+            lifecycleState: isCancelled
+                ? AssessmentLifecycleState.dismissed
+                : AssessmentLifecycleState.scheduled,
+            dateIso: IcsFormatUtils.isoDate(occStart),
+            startTime: start.isDateOnly ? null : IcsFormatUtils.hm(occStart),
+            endTime: (occEnd == null || start.isDateOnly)
+                ? null
+                : IcsFormatUtils.hm(occEnd),
+            room: location.isNotEmpty ? location : null,
+            sourceUrl: url.isNotEmpty ? url : fallbackUrl,
+            sourceSnippet: description.isNotEmpty ? description : null,
+            provenanceNote: note,
+          ),
+        );
+      }
     }
-    return results;
+
+    return IcsParseResult(
+      assessments: results,
+      cancelledUids: cancelledUids,
+      recurringSlots: recurringSlots,
+    );
   }
 
   /// Exports assessments into a standards-compliant `.ics` string.
-  String export(List<Assessment> assessments) {
-    final buf = StringBuffer()
-      ..writeln('BEGIN:VCALENDAR')
-      ..writeln('VERSION:2.0')
-      ..writeln('PRODID:-//QuizRadar//v6//EN');
-
-    for (final a in assessments) {
-      if (a.dateIso == null) continue;
-      final d = a.dateIso!.replaceAll('-', '');
-      buf.writeln('BEGIN:VEVENT');
-      buf.writeln('UID:${a.id}@quizradar');
-      buf.writeln('SUMMARY:${_escape(a.title)}');
-      if (a.startTime != null) {
-        final st = a.startTime!.replaceAll(':', '');
-        final et = (a.endTime ?? a.startTime!).replaceAll(':', '');
-        buf.writeln('DTSTART:${d}T${st}00');
-        buf.writeln('DTEND:${d}T${et}00');
-      } else {
-        buf.writeln('DTSTART;VALUE=DATE:$d');
-      }
-      if (a.room != null) buf.writeln('LOCATION:${_escape(a.room!)}');
-      if (a.sourceUrl != null) buf.writeln('URL:${a.sourceUrl}');
-      buf.writeln('END:VEVENT');
-    }
-    buf.writeln('END:VCALENDAR');
-    return buf.toString();
-  }
-
-  Map<String, String> _parseProps(String body) {
-    final map = <String, String>{};
-    for (final line in body.split('\n')) {
-      final colon = line.indexOf(':');
-      if (colon <= 0) continue;
-      final keyPart = line.substring(0, colon);
-      final key = keyPart.split(';').first.trim().toUpperCase();
-      map[key] = line.substring(colon + 1).trim();
-    }
-    return map;
-  }
-
-  ({DateTime dt, bool isDateOnly})? _parseDt(String? raw) {
-    if (raw == null || raw.isEmpty) return null;
-    final clean = raw.trim();
-    final dateOnly = RegExp(r'^(\d{4})(\d{2})(\d{2})$').firstMatch(clean);
-    if (dateOnly != null) {
-      return (
-        dt: DateTime.utc(
-          int.parse(dateOnly.group(1)!),
-          int.parse(dateOnly.group(2)!),
-          int.parse(dateOnly.group(3)!),
-        ),
-        isDateOnly: true,
-      );
-    }
-    final dtMatch = RegExp(
-      r'^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$',
-    ).firstMatch(clean);
-    if (dtMatch != null) {
-      final isUtc = dtMatch.group(7) == 'Z';
-      final dt = isUtc
-          ? DateTime.utc(
-              int.parse(dtMatch.group(1)!),
-              int.parse(dtMatch.group(2)!),
-              int.parse(dtMatch.group(3)!),
-              int.parse(dtMatch.group(4)!),
-              int.parse(dtMatch.group(5)!),
-            ).toLocal()
-          : DateTime(
-              int.parse(dtMatch.group(1)!),
-              int.parse(dtMatch.group(2)!),
-              int.parse(dtMatch.group(3)!),
-              int.parse(dtMatch.group(4)!),
-              int.parse(dtMatch.group(5)!),
-            );
-      return (dt: dt, isDateOnly: false);
-    }
-    return null;
-  }
+  String export(List<Assessment> assessments) =>
+      IcsFormatUtils.exportAssessments(assessments);
 
   Course? _matchCourse(String text, ScheduleData schedule) {
     for (final m in _courseCodeRe.allMatches(text.toUpperCase())) {
-      final code = '${m.group(1)}${m.group(2)}';
-      final found = schedule.findCourse(code);
+      final found = schedule.findCourse('${m.group(1)}${m.group(2)}');
       if (found != null) return found;
     }
     return null;
@@ -160,36 +229,30 @@ class IcsParser {
     return m == null ? null : '${m.group(1)}${m.group(2)}';
   }
 
-  AssessmentType _classifyType(String summary, String desc) {
-    final s = summary.toLowerCase();
-    if (s.contains('final')) return AssessmentType.finalExam;
-    if (s.contains('midterm')) return AssessmentType.midtermExam;
-    if (s.contains('online') && s.contains('quiz')) return AssessmentType.onlineQuiz;
-    if (s.contains('quiz')) return AssessmentType.classQuiz;
-    if (s.contains('lab')) return AssessmentType.labAssessment;
-    if (s.contains('assignment') || s.contains('homework') || s.contains('project')) {
-      return AssessmentType.assignment;
-    }
-    final d = desc.toLowerCase();
-    if (d.contains('quiz')) return AssessmentType.classQuiz;
-    return AssessmentType.assignment;
+  String _inferSlotType(String text) {
+    final l = text.toLowerCase();
+    if (l.contains('lab')) return 'Lab';
+    if (l.contains('tut') || l.contains('section')) return 'Tutorial';
+    return 'Lecture';
   }
 
-  String _isoDate(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-  String _hm(DateTime d) =>
-      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-
-  String _unescape(String s) => s
-      .replaceAll(r'\n', '\n')
-      .replaceAll(r'\,', ',')
-      .replaceAll(r'\;', ';')
-      .replaceAll(r'\\', r'\');
-
-  String _escape(String s) => s
-      .replaceAll(r'\', r'\\')
-      .replaceAll(';', r'\;')
-      .replaceAll(',', r'\,')
-      .replaceAll('\n', r'\n');
+  AssessmentType _classifyType(String summary, String desc) {
+    final s = summary.toLowerCase();
+    if (s.contains('final') || s.contains('فاينل')) return AssessmentType.finalExam;
+    if (s.contains('midterm') || s.contains('ميدتيرم')) {
+      return AssessmentType.midtermExam;
+    }
+    if (s.contains('online') && s.contains('quiz')) return AssessmentType.onlineQuiz;
+    if (s.contains('quiz') || s.contains('كويز')) return AssessmentType.classQuiz;
+    if (s.contains('lab') || s.contains('معمل')) return AssessmentType.labAssessment;
+    if (s.contains('assignment') ||
+        s.contains('homework') ||
+        s.contains('project') ||
+        s.contains('تسليم')) {
+      return AssessmentType.assignment;
+    }
+    return desc.toLowerCase().contains('quiz')
+        ? AssessmentType.classQuiz
+        : AssessmentType.assignment;
+  }
 }

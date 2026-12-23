@@ -1,6 +1,12 @@
-# QuizRadar v6
+# QuizRadar v7.0
 
-Single-codebase Flutter app (Windows Desktop + Android, iOS/Linux/macOS ready). Zero Web/PWA.
+Single-codebase Flutter app (Windows Desktop + Android, iOS/Linux/macOS ready). Zero Web/PWA app (the separate static showcase/docs/download site in `site/` is strictly static).
+
+## Grand Blueprint & SE Process (Read First)
+QuizRadar v7.0 follows **Spec-Driven XP inside a Bounded RUP-V Lifecycle** documented in `docs/blueprint/`:
+- **Always start at `docs/blueprint/00-INDEX.md`** — load only the 2–3 docs needed for your current slice (never dump the entire blueprint into one context).
+- Pick work from `docs/blueprint/08-ROADMAP.md` (`M0` → `M8`) and read the owning Use Case spec in `docs/blueprint/use-cases/UC-XX-*.md` plus `03-DOMAIN-AND-DATA.md` / `04-ARCHITECTURE.md` / `05-DESIGN-AND-BRAND.md`.
+- **No Spec, No Code:** Update the Use Case spec before implementing new behavior; write failing TDD tests/fixtures first; update `docs/blueprint/07-TRACEABILITY-MATRIX.md` before closing every slice.
 
 ## Core Rules
 - **Keep it small & clean:** Target <= 300 lines per file. Split by feature, never create god-files.

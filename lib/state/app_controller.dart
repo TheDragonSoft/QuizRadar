@@ -6,10 +6,12 @@ import '../connectors/drive_sync/drive_backup.dart';
 import '../connectors/gmail/gmail_client.dart';
 import '../connectors/ics/ics_client.dart';
 import '../connectors/moodle/moodle_client.dart';
+import '../core/ai/vision_extractor.dart';
 import '../core/db/app_store.dart';
 import '../core/diff/diff_engine.dart';
 import '../core/models/models.dart';
 import '../core/plan/planner.dart';
+import '../platform/google_oauth.dart';
 import '../platform/secure_store.dart';
 
 class AppState {
@@ -26,9 +28,13 @@ class AppState {
     this.themeMode = AppThemeMode.obsidianNight,
     this.calendarViewMode = CalendarViewMode.week,
     this.aiBackendMode = AiBackendMode.off,
+    this.localAiUrl = 'http://localhost:11434/v1',
+    this.localAiModel = 'qwen2.5vl:3b',
+    this.hasGeminiKey = false,
     this.moodleUrl,
     this.moodleSiteName,
     this.moodleConnected = false,
+    this.googleClientId,
     this.gmailEmail,
     this.gmailConnected = false,
     this.isSyncing = false,
@@ -49,9 +55,13 @@ class AppState {
   final AppThemeMode themeMode;
   final CalendarViewMode calendarViewMode;
   final AiBackendMode aiBackendMode;
+  final String localAiUrl;
+  final String localAiModel;
+  final bool hasGeminiKey;
   final String? moodleUrl;
   final String? moodleSiteName;
   final bool moodleConnected;
+  final String? googleClientId;
   final String? gmailEmail;
   final bool gmailConnected;
   final bool isSyncing;
@@ -82,11 +92,16 @@ class AppState {
     AppThemeMode? themeMode,
     CalendarViewMode? calendarViewMode,
     AiBackendMode? aiBackendMode,
+    String? localAiUrl,
+    String? localAiModel,
+    bool? hasGeminiKey,
     String? moodleUrl,
     String? moodleSiteName,
     bool clearMoodleMeta = false,
     bool? moodleConnected,
+    String? googleClientId,
     String? gmailEmail,
+    bool clearGoogleMeta = false,
     bool? gmailConnected,
     bool? isSyncing,
     String? lastSyncSummary,
@@ -105,10 +120,14 @@ class AppState {
     themeMode: themeMode ?? this.themeMode,
     calendarViewMode: calendarViewMode ?? this.calendarViewMode,
     aiBackendMode: aiBackendMode ?? this.aiBackendMode,
+    localAiUrl: localAiUrl ?? this.localAiUrl,
+    localAiModel: localAiModel ?? this.localAiModel,
+    hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
     moodleUrl: clearMoodleMeta ? null : (moodleUrl ?? this.moodleUrl),
     moodleSiteName: clearMoodleMeta ? null : (moodleSiteName ?? this.moodleSiteName),
     moodleConnected: moodleConnected ?? this.moodleConnected,
-    gmailEmail: gmailEmail ?? this.gmailEmail,
+    googleClientId: googleClientId ?? this.googleClientId,
+    gmailEmail: clearGoogleMeta ? null : (gmailEmail ?? this.gmailEmail),
     gmailConnected: gmailConnected ?? this.gmailConnected,
     isSyncing: isSyncing ?? this.isSyncing,
     lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
@@ -133,6 +152,7 @@ class AppController extends AsyncNotifier<AppState> {
   final _gmail = GmailClient();
   final _ics = IcsFeedClient();
   final _drive = DriveAppDataSync();
+  final _googleAuth = GoogleOAuthClient();
   final _diff = const DiffEngine();
 
   AppStore get _db => ref.read(localStoreProvider);
@@ -153,8 +173,13 @@ class AppController extends AsyncNotifier<AppState> {
     final calMode =
         CalendarViewMode.fromString(await _db.getConfig('calendar_mode'));
     final aiMode = AiBackendMode.fromString(await _db.getConfig('ai_mode'));
+    final localAiUrl =
+        await _db.getConfig('local_ai_url') ?? 'http://localhost:11434/v1';
+    final localAiModel =
+        await _db.getConfig('local_ai_model') ?? 'qwen2.5vl:3b';
     final moodleUrl = await _db.getConfig('moodle_url');
     final moodleSiteName = await _db.getConfig('moodle_site_name');
+    final googleClientId = await _db.getConfig('google_client_id');
     final gmailEmail = await _db.getConfig('gmail_email');
     final onboardingDone = (await _db.getConfig('onboarding_done')) == '1';
     final rawFeeds = await _db.getConfig('ics_feeds');
@@ -162,7 +187,9 @@ class AppController extends AsyncNotifier<AppState> {
 
     final hasMoodleToken = (await _secrets.readMoodleToken())?.isNotEmpty ?? false;
     final hasGmailToken =
-        (await _secrets.readGmailAccessToken())?.isNotEmpty ?? false;
+        ((await _secrets.readGmailAccessToken())?.isNotEmpty ?? false) ||
+        ((await _secrets.readGmailRefreshToken())?.isNotEmpty ?? false);
+    final hasGeminiKey = (await _secrets.readGeminiApiKey())?.isNotEmpty ?? false;
 
     return AppState(
       courses: courses,
@@ -177,9 +204,13 @@ class AppController extends AsyncNotifier<AppState> {
       themeMode: theme,
       calendarViewMode: calMode,
       aiBackendMode: aiMode,
+      localAiUrl: localAiUrl,
+      localAiModel: localAiModel,
+      hasGeminiKey: hasGeminiKey,
       moodleUrl: moodleUrl,
       moodleSiteName: moodleSiteName,
       moodleConnected: hasMoodleToken && (moodleUrl?.isNotEmpty ?? false),
+      googleClientId: googleClientId,
       gmailEmail: gmailEmail,
       gmailConnected: hasGmailToken,
       onboardingDone: onboardingDone || courses.isNotEmpty || hasMoodleToken,
@@ -203,6 +234,160 @@ class AppController extends AsyncNotifier<AppState> {
     state = AsyncData(
       (state.value ?? const AppState()).copyWith(aiBackendMode: mode),
     );
+  }
+
+  Future<void> saveLocalAiConfig({
+    required String url,
+    required String model,
+  }) async {
+    final cleanUrl = VisionExtractor.validateLocalEndpoint(url);
+    final cleanModel = model.trim();
+    if (cleanModel.isEmpty) {
+      throw ArgumentError('Enter a Local AI vision model name.');
+    }
+    await _db.setConfig('local_ai_url', cleanUrl);
+    await _db.setConfig('local_ai_model', cleanModel);
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(
+        localAiUrl: cleanUrl,
+        localAiModel: cleanModel,
+      ),
+    );
+  }
+
+  Future<void> saveGeminiApiKey(String key) async {
+    final clean = key.trim();
+    if (clean.isEmpty) return;
+    await _secrets.writeGeminiApiKey(clean);
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(hasGeminiKey: true),
+    );
+  }
+
+  Future<void> clearGeminiApiKey() async {
+    await _secrets.clearGeminiApiKey();
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(hasGeminiKey: false),
+    );
+  }
+
+  Future<void> connectGoogle({
+    required String clientId,
+    String? clientSecret,
+  }) async {
+    final cleanId = clientId.trim();
+    final pair = await _googleAuth.signInLoopback(
+      clientId: cleanId,
+      clientSecret: clientSecret,
+    );
+    await _db.setConfig('google_client_id', cleanId);
+    await _persistGoogleTokenPair(pair);
+    String? email;
+    try {
+      email = await _gmail.fetchProfileEmail(pair.accessToken);
+      if (email != null && email.isNotEmpty) {
+        await _db.setConfig('gmail_email', email);
+      }
+    } catch (_) {
+      // Transient profile fetch error should not drop the newly authorized session.
+    }
+    final latest = state.value ?? const AppState();
+    state = AsyncData(
+      latest.copyWith(
+        googleClientId: cleanId,
+        gmailEmail: email,
+        gmailConnected: true,
+      ),
+    );
+    await syncAllSources();
+  }
+
+  Future<void> _persistGoogleTokenPair(GoogleTokenPair pair) async {
+    await _secrets.writeGmailAccessToken(pair.accessToken);
+    if (pair.refreshToken != null && pair.refreshToken!.isNotEmpty) {
+      await _secrets.writeGmailRefreshToken(pair.refreshToken!);
+    }
+    if (pair.expiresInSeconds != null && pair.expiresInSeconds! > 0) {
+      final exp = (DateTime.now().millisecondsSinceEpoch ~/ 1000) +
+          pair.expiresInSeconds!;
+      await _secrets.writeGmailExpiresAtEpoch(exp);
+    }
+  }
+
+  Future<void> disconnectGoogle() async {
+    await _secrets.clearGmailTokens();
+    await _db.deleteConfig('gmail_email');
+    await _db.deleteConfig('gmail_last_epoch');
+    await _db.deleteConfig('gmail_seen_ids');
+    await _db.deleteConfig('gmail_baseline_done');
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(
+        gmailConnected: false,
+        clearGoogleMeta: true,
+      ),
+    );
+  }
+
+  Future<String> _requireGoogleAccessToken({bool forceRefresh = false}) async {
+    final nowEpoch = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final expiresAt = await _secrets.readGmailExpiresAtEpoch();
+    final isExpired = expiresAt != null && nowEpoch >= (expiresAt - 120);
+    final existing = await _secrets.readGmailAccessToken();
+    if (!forceRefresh && !isExpired && existing != null && existing.isNotEmpty) {
+      return existing;
+    }
+    final refresh = await _secrets.readGmailRefreshToken();
+    final clientId = (state.value?.googleClientId ?? '').trim();
+    if (refresh != null && refresh.isNotEmpty && clientId.isNotEmpty) {
+      final pair = await _googleAuth.refreshAccessToken(
+        clientId: clientId,
+        refreshToken: refresh,
+      );
+      await _persistGoogleTokenPair(pair);
+      return pair.accessToken;
+    }
+    if (!forceRefresh && existing != null && existing.isNotEmpty) {
+      return existing;
+    }
+    throw StateError('Google session expired. Reconnect in Settings.');
+  }
+
+  Future<void> backupToDrive() async {
+    final token = await _requireGoogleAccessToken();
+    await pushDriveBackup(token);
+  }
+
+  Future<bool> restoreFromDrive() async {
+    final token = await _requireGoogleAccessToken();
+    return pullDriveBackup(token);
+  }
+
+  String exportPersonalJson() {
+    final cur = state.value ?? const AppState();
+    final payload = PersonalBackupPayload(
+      schemaVersion: PersonalBackupPayload.currentSchema,
+      updatedAtIso: DateTime.now().toUtc().toIso8601String(),
+      schedule: cur.schedule,
+      completedTopicKeys: cur.completedTopics.toList(),
+      customEvents: cur.customEvents,
+      themeMode: cur.themeMode,
+    );
+    return const JsonEncoder.withIndent('  ').convert(payload.toJson());
+  }
+
+  Future<void> importPersonalJson(String rawJson) async {
+    final map = jsonDecode(rawJson) as Map<String, dynamic>;
+    final payload = PersonalBackupPayload.fromJson(map);
+    await _db.saveCourses(payload.schedule.courses);
+    await _db.replaceAllSlots(payload.schedule.slots);
+    for (final k in payload.completedTopicKeys) {
+      await _db.setTopicDone(k, true);
+    }
+    for (final ev in payload.customEvents) {
+      await _db.saveCustomEvent(ev);
+    }
+    await _db.setConfig('theme_mode', payload.themeMode.name);
+    ref.invalidateSelf();
   }
 
   Future<void> completeOnboarding() async {
@@ -335,10 +520,10 @@ class AppController extends AsyncNotifier<AppState> {
         }
       }
 
-      // 2. Gmail (when connected)
-      final gmailToken = await _secrets.readGmailAccessToken();
-      if (gmailToken != null && gmailToken.isNotEmpty) {
+      // 2. Gmail (when connected — refreshes expired access token automatically)
+      if ((state.value ?? startState).gmailConnected) {
         try {
+          final gmailToken = await _requireGoogleAccessToken();
           final isBaseline =
               (await _db.getConfig('gmail_baseline_done')) != '1';
           final lastEpoch =
@@ -355,14 +540,16 @@ class AppController extends AsyncNotifier<AppState> {
             previousSeenIds: seenIds,
             isBaseline: isBaseline,
           );
-          errors.addAll(res.payload.errors);
-          await _db.upsertAssessments(res.payload.assessments);
-          newChanges.addAll(res.newChangeEvents);
-          // Only advance cursor/baseline when list/fetch succeeded without errors.
-          if (res.payload.errors.isEmpty) {
-            await _db.setConfig('gmail_last_epoch', res.checkedEpoch.toString());
-            await _db.setConfig('gmail_seen_ids', jsonEncode(res.seenIds));
-            await _db.setConfig('gmail_baseline_done', '1');
+          // Skip cursor writes if the user disconnected Google mid-sync.
+          if ((state.value ?? startState).gmailConnected) {
+            errors.addAll(res.payload.errors);
+            await _db.upsertAssessments(res.payload.assessments);
+            newChanges.addAll(res.newChangeEvents);
+            if (res.payload.errors.isEmpty) {
+              await _db.setConfig('gmail_last_epoch', res.checkedEpoch.toString());
+              await _db.setConfig('gmail_seen_ids', jsonEncode(res.seenIds));
+              await _db.setConfig('gmail_baseline_done', '1');
+            }
           }
         } catch (e) {
           errors.add('Gmail sync failed: $e');

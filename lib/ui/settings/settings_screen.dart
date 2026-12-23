@@ -3,10 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ai/vision_extractor.dart';
 import '../../core/models/models.dart';
-import '../../platform/updater.dart';
 import '../../state/app_controller.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
+import '../import/timetable_import_dialog.dart';
+import 'settings_sync_cards.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -21,8 +22,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _moodlePassCtrl = TextEditingController();
   final _icsFeedCtrl = TextEditingController();
   final _geminiKeyCtrl = TextEditingController();
+  final _localUrlCtrl = TextEditingController();
+  final _localModelCtrl = TextEditingController();
   String? _statusMessage;
   bool _busy = false;
+  bool _localSeeded = false;
 
   @override
   void dispose() {
@@ -31,7 +35,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _moodlePassCtrl.dispose();
     _icsFeedCtrl.dispose();
     _geminiKeyCtrl.dispose();
+    _localUrlCtrl.dispose();
+    _localModelCtrl.dispose();
     super.dispose();
+  }
+
+  void _setStatus(String msg) {
+    if (mounted) setState(() => _statusMessage = msg);
   }
 
   Future<void> _connectMoodle() async {
@@ -46,35 +56,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             password: _moodlePassCtrl.text,
           );
       _moodlePassCtrl.clear();
-      if (mounted) setState(() => _statusMessage = 'Connected and synced Moodle.');
+      _setStatus('Connected and synced Moodle.');
     } catch (e) {
-      if (mounted) setState(() => _statusMessage = 'Moodle error: $e');
+      _setStatus('Moodle error: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _checkUpdates() async {
-    setState(() => _statusMessage = 'Checking GitHub Releases…');
-    try {
-      final rel = await AppUpdater().checkForUpdate('6.0.0');
-      if (!mounted) return;
-      setState(
-        () => _statusMessage = rel == null
-            ? 'You are on the latest version (6.0.0).'
-            : 'Update ${rel.version} available.',
-      );
-    } catch (e) {
-      if (mounted) setState(() => _statusMessage = 'Update check failed: $e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final asyncApp = ref.watch(appControllerProvider);
+    final appState = asyncApp.value ?? const AppState();
     final c = context.obs;
-
     final isCompact = MediaQuery.sizeOf(context).width < 600;
+
+    if (!_localSeeded && asyncApp.hasValue) {
+      _localUrlCtrl.text = appState.localAiUrl;
+      _localModelCtrl.text = appState.localAiModel;
+      _localSeeded = true;
+    }
+
     return ListView(
       padding: EdgeInsets.fromLTRB(isCompact ? 16 : 24, 22, isCompact ? 16 : 24, 48),
       children: [
@@ -152,8 +154,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 Row(
                   children: [
-                    Text('Moodle', style: Theme.of(context).textTheme.titleMedium),
-                    const Spacer(),
+                    Expanded(
+                      child: Text(
+                        'Moodle',
+                        style: Theme.of(context).textTheme.titleMedium,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Text(
                       appState.moodleConnected
                           ? (appState.moodleSiteName ?? 'Connected')
@@ -168,7 +176,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(height: 12),
                 if (appState.moodleConnected)
-                  Row(
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [
                       FilledButton.icon(
                         onPressed: appState.isSyncing
@@ -179,7 +189,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         icon: const Icon(Icons.sync_rounded, size: 16),
                         label: const Text('Sync now'),
                       ),
-                      const SizedBox(width: 10),
                       OutlinedButton(
                         onPressed: () => ref
                             .read(appControllerProvider.notifier)
@@ -230,7 +239,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 2b. HTTPS .ics Calendar Feeds
+        // 3. Google OAuth (Gmail + Drive AppData) & Offline JSON Backup
+        SettingsGoogleAndBackupCard(onStatus: _setStatus),
+        const SizedBox(height: 16),
+
+        // 4. HTTPS .ics Calendar Feeds
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -249,9 +262,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Expanded(
                       child: TextField(
                         controller: _icsFeedCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'https://…/export.ics',
-                        ),
+                        decoration: const InputDecoration(labelText: 'https://…/export.ics'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -262,11 +273,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               .read(appControllerProvider.notifier)
                               .addIcsFeed(_icsFeedCtrl.text);
                           _icsFeedCtrl.clear();
-                          if (mounted) {
-                            setState(() => _statusMessage = 'Calendar feed added.');
-                          }
+                          _setStatus('Calendar feed added.');
                         } catch (e) {
-                          if (mounted) setState(() => _statusMessage = '$e');
+                          _setStatus('$e');
                         }
                       },
                       child: const Text('Add'),
@@ -302,16 +311,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 3. Optional AI Timetable / Syllabus Extractor
+        // 5. Optional AI Timetable / Syllabus Extractor
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Optional timetable & syllabus AI import',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Optional timetable & syllabus AI import',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    if (appState.aiBackendMode != AiBackendMode.off)
+                      OutlinedButton.icon(
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => const TimetableImportDialog(),
+                        ),
+                        icon: const Icon(Icons.upload_file_outlined, size: 16),
+                        label: const Text('Import file'),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -347,25 +371,81 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: TextField(
                           controller: _geminiKeyCtrl,
                           obscureText: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Gemini API key (stored in OS keyring)',
+                          decoration: InputDecoration(
+                            labelText: appState.hasGeminiKey
+                                ? 'Gemini API key saved in OS keyring (paste to replace)'
+                                : 'Gemini API key (stored in OS keyring)',
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       FilledButton(
                         onPressed: () async {
                           final key = _geminiKeyCtrl.text.trim();
                           if (key.isEmpty) return;
-                          await ref.read(secureStoreProvider).writeGeminiApiKey(key);
+                          await ref
+                              .read(appControllerProvider.notifier)
+                              .saveGeminiApiKey(key);
                           _geminiKeyCtrl.clear();
-                          if (mounted) {
-                            setState(() => _statusMessage = 'Gemini key saved securely.');
-                          }
+                          _setStatus('Gemini key saved securely.');
                         },
-                        child: const Text('Save key'),
+                        child: const Text('Save'),
+                      ),
+                      if (appState.hasGeminiKey) ...[
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: () async {
+                            await ref
+                                .read(appControllerProvider.notifier)
+                                .clearGeminiApiKey();
+                            _setStatus('Gemini key cleared.');
+                          },
+                          child: const Text('Clear'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+                if (appState.aiBackendMode == AiBackendMode.localOpenAi) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: isCompact ? double.infinity : 260,
+                        child: TextField(
+                          controller: _localUrlCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Local endpoint (Ollama / OpenAI)',
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: isCompact ? double.infinity : 200,
+                        child: TextField(
+                          controller: _localModelCtrl,
+                          decoration: const InputDecoration(labelText: 'Vision model'),
+                        ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton(
+                    onPressed: () async {
+                      try {
+                        await ref
+                            .read(appControllerProvider.notifier)
+                            .saveLocalAiConfig(
+                              url: _localUrlCtrl.text,
+                              model: _localModelCtrl.text,
+                            );
+                        _setStatus('Local AI endpoint saved.');
+                      } catch (e) {
+                        _setStatus('$e');
+                      }
+                    },
+                    child: const Text('Save local AI'),
                   ),
                 ],
               ],
@@ -374,34 +454,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 4. Updates & Version
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('QuizRadar v6.0.0', style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Local-first · SHA-256 verified updates via GitHub Releases',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton(
-                  onPressed: _checkUpdates,
-                  child: const Text('Check for updates'),
-                ),
-              ],
-            ),
-          ),
-        ),
+        // 6. SHA-256 Verified OTA Updates
+        SettingsUpdatesCard(onStatus: _setStatus),
       ],
     );
   }

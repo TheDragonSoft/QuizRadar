@@ -24,9 +24,16 @@ class _FakeSecretStore extends SecureSecretStore {
   @override
   Future<void> writeGmailRefreshToken(String token) async => _map['gmail_ref'] = token;
   @override
+  Future<int?> readGmailExpiresAtEpoch() async =>
+      _map['gmail_exp'] == null ? null : int.tryParse(_map['gmail_exp']!);
+  @override
+  Future<void> writeGmailExpiresAtEpoch(int epochSeconds) async =>
+      _map['gmail_exp'] = epochSeconds.toString();
+  @override
   Future<void> clearGmailTokens() async {
     _map.remove('gmail');
     _map.remove('gmail_ref');
+    _map.remove('gmail_exp');
   }
 
   @override

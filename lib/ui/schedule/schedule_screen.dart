@@ -5,6 +5,7 @@ import '../../core/models/models.dart';
 import '../../core/plan/planner.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../import/timetable_import_dialog.dart';
 
 class ScheduleScreen extends ConsumerStatefulWidget {
   const ScheduleScreen({super.key, required this.onSelectAssessment});
@@ -116,6 +117,14 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                     onSelectionChanged: (s) => ref
                         .read(appControllerProvider.notifier)
                         .setCalendarMode(s.first),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => const TimetableImportDialog(),
+                    ),
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 16),
+                    label: const Text('Import'),
                   ),
                   FilledButton.icon(
                     onPressed: () => _showAddSlotDialog(context, appState),

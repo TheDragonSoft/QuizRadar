@@ -37,24 +37,33 @@ class PersonalBackupPayload {
     'themeMode': themeMode.name,
   };
 
-  factory PersonalBackupPayload.fromJson(Map<String, dynamic> json) =>
-      PersonalBackupPayload(
-        schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 6,
-        updatedAtIso:
-            json['updatedAtIso'] as String? ?? DateTime.now().toUtc().toIso8601String(),
-        schedule: ScheduleData.fromJson(
-          (json['schedule'] as Map<String, dynamic>? ?? const {}),
-        ),
-        completedTopicKeys:
-            (json['completedTopicKeys'] as List<dynamic>? ?? const [])
-                .map((e) => e.toString())
-                .toList(),
-        customEvents: (json['customEvents'] as List<dynamic>? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(CustomCalendarEvent.fromJson)
-            .toList(),
-        themeMode: AppThemeMode.fromString(json['themeMode'] as String?),
+  factory PersonalBackupPayload.fromJson(Map<String, dynamic> json) {
+    final rawVer = json['schemaVersion'];
+    if (rawVer is! num || rawVer.toInt() < 1 || rawVer.toInt() > currentSchema) {
+      throw FormatException(
+        'Unsupported or missing QuizRadar backup schemaVersion: $rawVer',
       );
+    }
+    final rawSchedule = json['schedule'];
+    if (rawSchedule is! Map<String, dynamic>) {
+      throw const FormatException('Backup JSON is missing a valid "schedule" object.');
+    }
+    return PersonalBackupPayload(
+      schemaVersion: rawVer.toInt(),
+      updatedAtIso:
+          json['updatedAtIso'] as String? ?? DateTime.now().toUtc().toIso8601String(),
+      schedule: ScheduleData.fromJson(rawSchedule),
+      completedTopicKeys:
+          (json['completedTopicKeys'] as List<dynamic>? ?? const [])
+              .map((e) => e.toString())
+              .toList(),
+      customEvents: (json['customEvents'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(CustomCalendarEvent.fromJson)
+          .toList(),
+      themeMode: AppThemeMode.fromString(json['themeMode'] as String?),
+    );
+  }
 }
 
 /// Optional zero-server personal backup using Google Drive's private

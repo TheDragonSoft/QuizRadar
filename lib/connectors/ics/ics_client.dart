@@ -41,7 +41,8 @@ class IcsFeedClient {
           final body = res.data ?? '';
           assessments.addAll(_parser.parse(body, schedule: schedule));
         } catch (e) {
-          errors.add('ICS feed ($url): $e');
+          final safeUri = Uri.tryParse(url)?.replace(query: '', fragment: '').toString() ?? 'feed';
+          errors.add('ICS feed ($safeUri): $e');
         }
       }),
     );

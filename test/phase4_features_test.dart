@@ -312,6 +312,22 @@ Here is the extracted schedule:
       expect(slot.room, isNull);
       expect(slot.slotType, 'Lecture');
     });
+
+    test('recovers complete courses and slots from truncated JSON output', () {
+      const truncated =
+          '{"semester": "Fall 2026", '
+          '"courses": [{"id": "CSE252", "name": "Embedded Systems"}], '
+          '"slots": ['
+          '{"courseId": "CSE252", "dayIndex": 0, "startTime": "09:00", "endTime": "10:30", "room": "B102"}, '
+          '{"courseId": "CSE252", "dayIndex": 2, "startTi';
+
+      final res = VisionExtractor.parseTimetableJson(truncated, 'LFM2.5-VL 450M');
+      expect(res.schedule.semester, 'Fall 2026');
+      expect(res.schedule.courses.single.id, 'CSE252');
+      expect(res.schedule.slots.length, 1);
+      expect(res.schedule.slots.single.startTime, '09:00');
+      expect(res.schedule.slots.single.room, 'B102');
+    });
   });
 
   group('Local Notifications planner', () {

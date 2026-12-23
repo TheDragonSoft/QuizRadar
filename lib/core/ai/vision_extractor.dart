@@ -291,22 +291,31 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
 
   /// Repairs common small-VLM JSON quirks (markdown fences, preamble text,
   /// stray keyless string tokens like `{"HONESTY RULES (strict):", ...}`,
-  /// and trailing commas) before strict JSON decoding.
+  /// trailing commas, and output truncated near the token limit) before strict
+  /// JSON decoding.
   static Map<String, dynamic> _decodeResilientJsonObject(String rawText) {
     var cleaned = rawText
         .replaceAll(RegExp(r'^```(?:json)?\s*|\s*```$'), '')
         .trim();
     final firstBrace = cleaned.indexOf('{');
+    if (firstBrace == -1) {
+      throw const FormatException('Model output contained no JSON object.');
+    }
     final lastBrace = cleaned.lastIndexOf('}');
-    if (firstBrace != -1 && lastBrace > firstBrace) {
-      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
+    cleaned = lastBrace > firstBrace
+        ? cleaned.substring(firstBrace, lastBrace + 1)
+        : cleaned.substring(firstBrace);
+
+    Map<String, dynamic>? tryDecode(String candidate) {
+      try {
+        final decoded = jsonDecode(candidate);
+        if (decoded is Map<String, dynamic>) return decoded;
+      } catch (_) {}
+      return null;
     }
-    try {
-      final decoded = jsonDecode(cleaned);
-      if (decoded is Map<String, dynamic>) return decoded;
-    } catch (_) {
-      // Fall through to lightweight syntax repair for compact on-device VLMs.
-    }
+
+    final direct = tryDecode(cleaned);
+    if (direct != null) return direct;
 
     // 1. Drop stray keyless string entries inside objects (e.g. `{"HEADING:", "semester": ...}`).
     var repaired = cleaned.replaceAllMapped(
@@ -318,12 +327,89 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
       RegExp(r',\s*([\]}])'),
       (m) => m.group(1)!,
     );
+    final repairedMap = tryDecode(repaired);
+    if (repairedMap != null) return repairedMap;
 
+    // 3. Recover complete courses/slots from JSON truncated at max_tokens.
+    final recovered = _recoverTruncatedJson(repaired);
+    if (recovered != null) {
+      final recoveredMap = tryDecode(recovered);
+      if (recoveredMap != null) return recoveredMap;
+    }
+
+    // Re-run jsonDecode on repaired text to surface a clean FormatException.
     final decoded = jsonDecode(repaired);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Model output was not a JSON object.');
     }
     return decoded;
+  }
+
+  /// Trims an incomplete trailing JSON fragment back to the last complete
+  /// closed object/array boundary and balances any remaining open delimiters.
+  static String? _recoverTruncatedJson(String input) {
+    final stack = <String>[];
+    var inString = false;
+    var escaped = false;
+    var lastClosedObjectOrArray = -1;
+
+    for (var i = 0; i < input.length; i++) {
+      final ch = input[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch == r'\') {
+          escaped = true;
+        } else if (ch == '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch == '"') {
+        inString = true;
+      } else if (ch == '{' || ch == '[') {
+        stack.add(ch);
+      } else if (ch == '}' || ch == ']') {
+        if (stack.isNotEmpty) {
+          stack.removeLast();
+          lastClosedObjectOrArray = i;
+        }
+      }
+    }
+
+    if (lastClosedObjectOrArray <= 0) return null;
+    final prefix = input.substring(0, lastClosedObjectOrArray + 1);
+
+    // Recompute unclosed delimiters on the clean prefix.
+    final openStack = <String>[];
+    inString = false;
+    escaped = false;
+    for (var i = 0; i < prefix.length; i++) {
+      final ch = prefix[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch == r'\') {
+          escaped = true;
+        } else if (ch == '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch == '"') {
+        inString = true;
+      } else if (ch == '{' || ch == '[') {
+        openStack.add(ch);
+      } else if (ch == '}' || ch == ']') {
+        if (openStack.isNotEmpty) openStack.removeLast();
+      }
+    }
+
+    final suffix = StringBuffer();
+    for (var i = openStack.length - 1; i >= 0; i--) {
+      suffix.write(openStack[i] == '{' ? '}' : ']');
+    }
+    return '$prefix$suffix';
   }
 
   static String? _nonEmptyOrNull(Object? raw) {

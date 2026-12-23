@@ -191,23 +191,48 @@ class _LiveLiteRtDriver implements EdgeAiDriver {
     try {
       final useSchema = model.refusalFor(timetableResponseFormat) == null;
       final responseFormat = useSchema ? timetableResponseFormat : null;
-      return await _runSingleImageTurn(
-        model: model,
-        imageBytes: imageBytes,
-        prompt: prompt,
-        responseFormat: responseFormat,
-        maxOutputTokens: maxContext >= 4096 ? 1536 : 1024,
-      );
-    } on StructuredOutputException {
-      // If grammar-constrained output hit a token limit or refusal mid-turn,
-      // retry once unconstrained and let VisionExtractor's strict parser recover.
-      return _runSingleImageTurn(
-        model: model,
-        imageBytes: imageBytes,
-        prompt: prompt,
-        responseFormat: null,
-        maxOutputTokens: maxContext >= 4096 ? 1536 : 1024,
-      );
+      try {
+        return await _runSingleImageTurn(
+          model: model,
+          imageBytes: imageBytes,
+          prompt: prompt,
+          responseFormat: responseFormat,
+          maxOutputTokens: null,
+        );
+      } on NonConformingStructuredOutputException catch (e) {
+        if (e.text.contains('{') && e.text.contains('}')) {
+          return e.text;
+        }
+        return await _runSingleImageTurn(
+          model: model,
+          imageBytes: imageBytes,
+          prompt: prompt,
+          responseFormat: null,
+          maxOutputTokens: null,
+        );
+      } on IncompleteStructuredOutputException catch (e) {
+        if (e.partialText.contains('{') &&
+            e.partialText.contains('}') &&
+            (e.partialText.contains('"courses"') ||
+                e.partialText.contains('"slots"'))) {
+          return e.partialText;
+        }
+        return await _runSingleImageTurn(
+          model: model,
+          imageBytes: imageBytes,
+          prompt: prompt,
+          responseFormat: null,
+          maxOutputTokens: null,
+        );
+      } on ResponseFormatUnsupportedException {
+        return await _runSingleImageTurn(
+          model: model,
+          imageBytes: imageBytes,
+          prompt: prompt,
+          responseFormat: null,
+          maxOutputTokens: null,
+        );
+      }
     } finally {
       await model.close();
     }
@@ -218,7 +243,7 @@ class _LiveLiteRtDriver implements EdgeAiDriver {
     required Uint8List imageBytes,
     required String prompt,
     required ResponseFormat? responseFormat,
-    required int maxOutputTokens,
+    required int? maxOutputTokens,
   }) async {
     final chat = await model.openChat(
       supportImage: true,

@@ -132,7 +132,9 @@ class NotificationService {
       if (parsed == null) continue;
       final localDate = rawDate.contains('T') ? parsed.toLocal() : parsed;
       if (a.submissionStatus == SubmissionStatus.submitted ||
-          a.submissionStatus == SubmissionStatus.graded) {
+          a.submissionStatus == SubmissionStatus.graded ||
+          a.effectiveLifecycleState == AssessmentLifecycleState.archived ||
+          a.effectiveLifecycleState == AssessmentLifecycleState.dismissed) {
         continue;
       }
       upcoming.add((a, localDate));
@@ -191,6 +193,24 @@ class NotificationService {
 
     reminders.sort((a, b) => a.scheduledAtUtc.compareTo(b.scheduledAtUtc));
     return reminders.take(_maxScheduledReminders).toList();
+  }
+
+  /// Cancels scheduled 24h & 2h reminders for deleted/archived assessment IDs,
+  /// even across app restarts on Windows where in-memory IDs are empty.
+  Future<void> cancelForAssessments(List<String> assessmentIds) async {
+    if (_skipInTest || assessmentIds.isEmpty) return;
+    try {
+      await ensureInitialized();
+      for (final aId in assessmentIds) {
+        for (final kind in const ['24h', '2h']) {
+          final nid = _stableReminderId(aId, kind);
+          try {
+            await _plugin.cancel(id: nid);
+          } catch (_) {}
+          _scheduledReminderIds.remove(nid);
+        }
+      }
+    } catch (_) {}
   }
 
   /// Syncs scheduled OS reminders with the current assessment list.

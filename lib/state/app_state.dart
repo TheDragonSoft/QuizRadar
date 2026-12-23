@@ -1,0 +1,208 @@
+import '../core/ai/edge_ai_service.dart';
+import '../core/models/models.dart';
+import '../core/plan/planner.dart';
+import '../platform/background_sync.dart';
+
+/// Immutable composite UI state snapshot aggregated from the 6 focused
+/// Riverpod notifiers (`semester`, `courses`, `radar`, `sync`, `settings`, `auth`).
+class AppState {
+  const AppState({
+    this.semesters = const [],
+    this.activeSemesterId = kDefaultSemesterId,
+    this.viewingSemesterId = kDefaultSemesterId,
+    this.isViewingArchived = false,
+    this.courses = const [],
+    this.slots = const [],
+    this.scheduleExceptions = const [],
+    this.assessments = const [],
+    this.evidence = const [],
+    this.overrides = const {},
+    this.checklistItems = const [],
+    this.grades = const [],
+    this.forumPosts = const [],
+    this.changes = const [],
+    this.completedTopics = const {},
+    this.customEvents = const [],
+    this.icsFeedUrls = const [],
+    this.themeMode = AppThemeMode.obsidianNight,
+    this.calendarViewMode = CalendarViewMode.week,
+    this.aiBackendMode = AiBackendMode.off,
+    this.edgeAiModelId = EdgeAiService.defaultModelId,
+    this.localAiUrl = 'http://localhost:11434/v1',
+    this.localAiModel = 'qwen2.5vl:3b',
+    this.hasGeminiKey = false,
+    this.examRemindersEnabled = true,
+    this.changeAlertsEnabled = true,
+    this.autoSyncMinutes = BackgroundSyncController.defaultIntervalMinutes,
+    this.minimizeToTray = true,
+    this.moodleUrl,
+    this.moodleSiteName,
+    this.moodleConnected = false,
+    this.googleClientId,
+    this.gmailEmail,
+    this.gmailConnected = false,
+    this.isSyncing = false,
+    this.lastSyncSummary,
+    this.syncErrors = const [],
+    this.recentSyncRuns = const [],
+    this.onboardingDone = false,
+    this.upgradedFromV6 = false,
+  });
+
+  final List<Semester> semesters;
+  final String activeSemesterId;
+  final String viewingSemesterId;
+  final bool isViewingArchived;
+  final List<Course> courses;
+  final List<ScheduleSlot> slots;
+  final List<ScheduleException> scheduleExceptions;
+  final List<Assessment> assessments;
+  final List<AssessmentEvidence> evidence;
+  final Map<String, AssessmentOverride> overrides;
+  final List<ChecklistItem> checklistItems;
+  final List<GradeItem> grades;
+  final List<ForumPost> forumPosts;
+  final List<ChangeEvent> changes;
+  final Set<String> completedTopics;
+  final List<CustomCalendarEvent> customEvents;
+  final List<String> icsFeedUrls;
+  final AppThemeMode themeMode;
+  final CalendarViewMode calendarViewMode;
+  final AiBackendMode aiBackendMode;
+  final String edgeAiModelId;
+  final String localAiUrl;
+  final String localAiModel;
+  final bool hasGeminiKey;
+  final bool examRemindersEnabled;
+  final bool changeAlertsEnabled;
+  final int autoSyncMinutes;
+  final bool minimizeToTray;
+  final String? moodleUrl;
+  final String? moodleSiteName;
+  final bool moodleConnected;
+  final String? googleClientId;
+  final String? gmailEmail;
+  final bool gmailConnected;
+  final bool isSyncing;
+  final String? lastSyncSummary;
+  final List<String> syncErrors;
+  final List<SyncRun> recentSyncRuns;
+  final bool onboardingDone;
+  final bool upgradedFromV6;
+
+  Semester? get activeSemester {
+    for (final s in semesters) {
+      if (s.id == activeSemesterId) return s;
+    }
+    return semesters.isEmpty ? null : semesters.first;
+  }
+
+  Semester? get viewingSemester {
+    for (final s in semesters) {
+      if (s.id == viewingSemesterId) return s;
+    }
+    return activeSemester;
+  }
+
+  ScheduleData get schedule => ScheduleData(
+    semester: viewingSemester?.name,
+    courses: courses,
+    slots: slots,
+  );
+
+  int get unseenChangeCount => changes.where((c) => !c.seen).length;
+
+  List<Assessment> radarAssessments([DateTime? ref]) =>
+      sortForRadar(assessments, ref ?? DateTime.now());
+
+  List<ConflictAlert> conflicts([DateTime? ref]) =>
+      detectConflicts(assessments, ref ?? DateTime.now());
+
+  AppState copyWith({
+    List<Semester>? semesters,
+    String? activeSemesterId,
+    String? viewingSemesterId,
+    bool? isViewingArchived,
+    List<Course>? courses,
+    List<ScheduleSlot>? slots,
+    List<ScheduleException>? scheduleExceptions,
+    List<Assessment>? assessments,
+    List<AssessmentEvidence>? evidence,
+    Map<String, AssessmentOverride>? overrides,
+    List<ChecklistItem>? checklistItems,
+    List<GradeItem>? grades,
+    List<ForumPost>? forumPosts,
+    List<ChangeEvent>? changes,
+    Set<String>? completedTopics,
+    List<CustomCalendarEvent>? customEvents,
+    List<String>? icsFeedUrls,
+    AppThemeMode? themeMode,
+    CalendarViewMode? calendarViewMode,
+    AiBackendMode? aiBackendMode,
+    String? edgeAiModelId,
+    String? localAiUrl,
+    String? localAiModel,
+    bool? hasGeminiKey,
+    bool? examRemindersEnabled,
+    bool? changeAlertsEnabled,
+    int? autoSyncMinutes,
+    bool? minimizeToTray,
+    String? moodleUrl,
+    String? moodleSiteName,
+    bool clearMoodleMeta = false,
+    bool? moodleConnected,
+    String? googleClientId,
+    String? gmailEmail,
+    bool clearGoogleMeta = false,
+    bool? gmailConnected,
+    bool? isSyncing,
+    String? lastSyncSummary,
+    List<String>? syncErrors,
+    List<SyncRun>? recentSyncRuns,
+    bool? onboardingDone,
+    bool? upgradedFromV6,
+  }) => AppState(
+    semesters: semesters ?? this.semesters,
+    activeSemesterId: activeSemesterId ?? this.activeSemesterId,
+    viewingSemesterId: viewingSemesterId ?? this.viewingSemesterId,
+    isViewingArchived: isViewingArchived ?? this.isViewingArchived,
+    courses: courses ?? this.courses,
+    slots: slots ?? this.slots,
+    scheduleExceptions: scheduleExceptions ?? this.scheduleExceptions,
+    assessments: assessments ?? this.assessments,
+    evidence: evidence ?? this.evidence,
+    overrides: overrides ?? this.overrides,
+    checklistItems: checklistItems ?? this.checklistItems,
+    grades: grades ?? this.grades,
+    forumPosts: forumPosts ?? this.forumPosts,
+    changes: changes ?? this.changes,
+    completedTopics: completedTopics ?? this.completedTopics,
+    customEvents: customEvents ?? this.customEvents,
+    icsFeedUrls: icsFeedUrls ?? this.icsFeedUrls,
+    themeMode: themeMode ?? this.themeMode,
+    calendarViewMode: calendarViewMode ?? this.calendarViewMode,
+    aiBackendMode: aiBackendMode ?? this.aiBackendMode,
+    edgeAiModelId: edgeAiModelId ?? this.edgeAiModelId,
+    localAiUrl: localAiUrl ?? this.localAiUrl,
+    localAiModel: localAiModel ?? this.localAiModel,
+    hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
+    examRemindersEnabled: examRemindersEnabled ?? this.examRemindersEnabled,
+    changeAlertsEnabled: changeAlertsEnabled ?? this.changeAlertsEnabled,
+    autoSyncMinutes: autoSyncMinutes ?? this.autoSyncMinutes,
+    minimizeToTray: minimizeToTray ?? this.minimizeToTray,
+    moodleUrl: clearMoodleMeta ? null : (moodleUrl ?? this.moodleUrl),
+    moodleSiteName: clearMoodleMeta
+        ? null
+        : (moodleSiteName ?? this.moodleSiteName),
+    moodleConnected: moodleConnected ?? this.moodleConnected,
+    googleClientId: googleClientId ?? this.googleClientId,
+    gmailEmail: clearGoogleMeta ? null : (gmailEmail ?? this.gmailEmail),
+    gmailConnected: gmailConnected ?? this.gmailConnected,
+    isSyncing: isSyncing ?? this.isSyncing,
+    lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
+    syncErrors: syncErrors ?? this.syncErrors,
+    recentSyncRuns: recentSyncRuns ?? this.recentSyncRuns,
+    onboardingDone: onboardingDone ?? this.onboardingDone,
+    upgradedFromV6: upgradedFromV6 ?? this.upgradedFromV6,
+  );
+}

@@ -10,7 +10,6 @@ import 'package:quizradar/core/ai/vision_extractor.dart';
 import 'package:quizradar/core/models/models.dart';
 import 'package:quizradar/platform/google_oauth.dart';
 import 'package:quizradar/platform/notifications.dart';
-import 'package:quizradar/theme/tokens.dart';
 
 class _StubAdapter implements HttpClientAdapter {
   _StubAdapter(this.handler);

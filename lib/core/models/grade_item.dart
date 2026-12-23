@@ -43,6 +43,7 @@ class GradeItem {
   }
 
   GradeItem copyWith({
+    String? courseId,
     String? name,
     String? itemModule,
     bool? isAttendance,
@@ -54,7 +55,7 @@ class GradeItem {
     String? updatedAtIso,
   }) => GradeItem(
     id: id,
-    courseId: courseId,
+    courseId: courseId ?? this.courseId,
     moodleItemId: moodleItemId,
     name: name ?? this.name,
     itemModule: itemModule ?? this.itemModule,
@@ -65,6 +66,36 @@ class GradeItem {
     percentage: percentage ?? this.percentage,
     feedback: feedback ?? this.feedback,
     updatedAtIso: updatedAtIso ?? this.updatedAtIso,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'courseId': courseId,
+    'moodleItemId': moodleItemId,
+    'name': name,
+    'itemModule': itemModule,
+    'isAttendance': isAttendance,
+    'rawScore': rawScore,
+    'maxScore': maxScore,
+    'formattedGrade': formattedGrade,
+    'percentage': percentage,
+    'feedback': feedback,
+    'updatedAtIso': updatedAtIso,
+  };
+
+  factory GradeItem.fromJson(Map<String, dynamic> m) => GradeItem(
+    id: m['id'] as String,
+    courseId: m['courseId'] as String,
+    moodleItemId: (m['moodleItemId'] as num?)?.toInt(),
+    name: m['name'] as String,
+    itemModule: m['itemModule'] as String?,
+    isAttendance: m['isAttendance'] as bool? ?? false,
+    rawScore: (m['rawScore'] as num?)?.toDouble(),
+    maxScore: (m['maxScore'] as num?)?.toDouble(),
+    formattedGrade: m['formattedGrade'] as String?,
+    percentage: (m['percentage'] as num?)?.toDouble(),
+    feedback: m['feedback'] as String?,
+    updatedAtIso: m['updatedAtIso'] as String?,
   );
 }
 
@@ -90,4 +121,40 @@ class ForumPost {
   final int modifiedEpoch;
   final int replyCount;
   final String? url;
+
+  ForumPost copyWith({String? courseId}) => ForumPost(
+    id: id,
+    courseId: courseId ?? this.courseId,
+    forumName: forumName,
+    subject: subject,
+    modifiedEpoch: modifiedEpoch,
+    author: author,
+    message: message,
+    replyCount: replyCount,
+    url: url,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'courseId': courseId,
+    'forumName': forumName,
+    'subject': subject,
+    'author': author,
+    'message': message,
+    'modifiedEpoch': modifiedEpoch,
+    'replyCount': replyCount,
+    'url': url,
+  };
+
+  factory ForumPost.fromJson(Map<String, dynamic> m) => ForumPost(
+    id: m['id'] as String,
+    courseId: m['courseId'] as String,
+    forumName: m['forumName'] as String,
+    subject: m['subject'] as String,
+    author: m['author'] as String?,
+    message: m['message'] as String? ?? '',
+    modifiedEpoch: (m['modifiedEpoch'] as num?)?.toInt() ?? 0,
+    replyCount: (m['replyCount'] as num?)?.toInt() ?? 0,
+    url: m['url'] as String?,
+  );
 }

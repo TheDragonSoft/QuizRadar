@@ -186,9 +186,7 @@ WhatIfResult calculateWhatIf({
   );
 }
 
-/// ISO week parity helper: odd ISO weeks = Week A, even ISO weeks = Week B.
-WeekParity weekParityForDate(DateTime date) {
-  final dayOfYear = date.difference(DateTime(date.year, 1, 1)).inDays + 1;
-  final isoWeek = ((dayOfYear - date.weekday + 10) / 7).floor();
-  return isoWeek.isOdd ? WeekParity.weekA : WeekParity.weekB;
-}
+/// Week parity helper: anchored to [weekAAnchorIso] when provided, or ISO-8601
+/// week parity fallback (odd = Week A, even = Week B).
+WeekParity weekParityForDate(DateTime date, {String? weekAAnchorIso}) =>
+    weekParityForSemesterDate(date, weekAAnchorIso: weekAAnchorIso);

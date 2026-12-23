@@ -46,10 +46,10 @@ class ChangeEvent {
   final String detectedAtIso;
   final bool seen;
 
-  ChangeEvent copyWith({bool? seen}) => ChangeEvent(
+  ChangeEvent copyWith({String? courseId, bool? seen}) => ChangeEvent(
     id: id,
     kind: kind,
-    courseId: courseId,
+    courseId: courseId ?? this.courseId,
     title: title,
     summary: summary,
     detail: detail,
@@ -59,4 +59,32 @@ class ChangeEvent {
     detectedAtIso: detectedAtIso,
     seen: seen ?? this.seen,
   );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'courseId': courseId,
+    'title': title,
+    'summary': summary,
+    'detail': detail,
+    'previousValue': previousValue,
+    'newValue': newValue,
+    'entityId': entityId,
+    'detectedAtIso': detectedAtIso,
+  };
+
+  factory ChangeEvent.fromJson(Map<String, dynamic> m, {bool? seenOverride}) =>
+      ChangeEvent(
+        id: m['id'] as String,
+        kind: ChangeKind.fromString(m['kind'] as String? ?? ''),
+        courseId: m['courseId'] as String?,
+        title: m['title'] as String,
+        summary: m['summary'] as String,
+        detail: m['detail'] as String?,
+        previousValue: m['previousValue'] as String?,
+        newValue: m['newValue'] as String?,
+        entityId: m['entityId'] as String?,
+        detectedAtIso: m['detectedAtIso'] as String,
+        seen: seenOverride ?? (m['seen'] == true || m['seen'] == 1),
+      );
 }

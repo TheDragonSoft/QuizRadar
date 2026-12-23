@@ -1,5 +1,13 @@
 export 'app_settings.dart';
 export 'assessment.dart';
-export 'course.dart';
+export 'assessment_enums.dart';
+export 'assessment_meta.dart';
 export 'change_event.dart';
+export 'course.dart';
+export 'domain_operations.dart';
 export 'grade_item.dart';
+export 'schedule_exception.dart';
+export 'schedule_slot.dart';
+export 'semester.dart';
+export 'subject_palette.dart';
+export 'sync_run.dart';

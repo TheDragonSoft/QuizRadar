@@ -1,91 +1,8 @@
-enum AssessmentType {
-  classQuiz('Class Quiz', 1.5),
-  onlineQuiz('Online Quiz', 1.0),
-  midtermExam('Midterm Exam', 2.5),
-  finalExam('Final Exam', 4.0),
-  labAssessment('Lab Assessment', 1.5),
-  assignment('Assignment', 2.0);
+import 'assessment_enums.dart';
+import 'assessment_meta.dart';
+import 'semester.dart';
 
-  const AssessmentType(this.label, this.defaultStudyHours);
-  final String label;
-  final double defaultStudyHours;
-
-  static AssessmentType fromLabel(String? raw) {
-    final lower = (raw ?? '').trim().toLowerCase();
-    for (final t in values) {
-      if (t.name.toLowerCase() == lower || t.label.toLowerCase() == lower) {
-        return t;
-      }
-    }
-    return AssessmentType.classQuiz;
-  }
-}
-
-enum AssessmentSource {
-  moodle,
-  gmail,
-  ics,
-  manual,
-  syllabusAi;
-
-  static AssessmentSource fromString(String? raw) => values.firstWhere(
-    (v) => v.name == raw,
-    orElse: () => AssessmentSource.manual,
-  );
-}
-
-enum SubmissionStatus {
-  unknown,
-  notSubmitted,
-  draft,
-  submitted,
-  graded;
-
-  static SubmissionStatus fromMoodle(
-    String? raw, {
-    String? gradingStatus,
-    bool hasSubmissionBlock = true,
-  }) {
-    if (gradingStatus == 'graded') return SubmissionStatus.graded;
-    if (raw == null && !hasSubmissionBlock) return SubmissionStatus.unknown;
-    return switch ((raw ?? '').trim().toLowerCase()) {
-      'submitted' => SubmissionStatus.submitted,
-      'draft' => SubmissionStatus.draft,
-      '' || 'none' || 'new' || 'not_submitted' => SubmissionStatus.notSubmitted,
-      _ => SubmissionStatus.unknown,
-    };
-  }
-
-  static SubmissionStatus fromString(String? raw) => values.firstWhere(
-    (v) => v.name == raw,
-    orElse: () => SubmissionStatus.unknown,
-  );
-
-  String get label => switch (this) {
-    SubmissionStatus.unknown => '—',
-    SubmissionStatus.notSubmitted => 'Not submitted',
-    SubmissionStatus.draft => 'Draft',
-    SubmissionStatus.submitted => 'Submitted',
-    SubmissionStatus.graded => 'Graded',
-  };
-}
-
-enum UrgencyLevel {
-  critical,
-  high,
-  medium,
-  upcoming,
-  past;
-
-  static UrgencyLevel fromDaysUntil(int? daysUntil) {
-    if (daysUntil == null) return UrgencyLevel.upcoming;
-    if (daysUntil < 0) return UrgencyLevel.past;
-    if (daysUntil <= 2) return UrgencyLevel.critical;
-    if (daysUntil <= 5) return UrgencyLevel.high;
-    if (daysUntil <= 14) return UrgencyLevel.medium;
-    return UrgencyLevel.upcoming;
-  }
-}
+export 'assessment_enums.dart';
 
 class Assessment {
   const Assessment({
@@ -93,6 +10,12 @@ class Assessment {
     required this.title,
     required this.type,
     required this.source,
+    this.semesterId = kDefaultSemesterId,
+    this.canonicalKey,
+    this.lifecycleState,
+    this.confidence,
+    this.isPinned = false,
+    this.preArchiveState,
     this.courseId,
     this.courseName,
     this.dateIso,
@@ -120,6 +43,12 @@ class Assessment {
   });
 
   final String id;
+  final String semesterId;
+  final String? canonicalKey;
+  final AssessmentLifecycleState? lifecycleState;
+  final ConfidenceTier? confidence;
+  final bool isPinned;
+  final AssessmentLifecycleState? preArchiveState;
   final String? courseId;
   final String? courseName;
   final String title;
@@ -156,6 +85,29 @@ class Assessment {
   final double? estimatedHours;
   final String? updatedAtIso;
 
+  /// Effective lifecycle state honoring explicit state or deriving honestly.
+  AssessmentLifecycleState get effectiveLifecycleState {
+    if (lifecycleState != null) return lifecycleState!;
+    if (submissionStatus == SubmissionStatus.graded || rawScore != null) {
+      return AssessmentLifecycleState.graded;
+    }
+    if (submissionStatus == SubmissionStatus.submitted) {
+      return AssessmentLifecycleState.submitted;
+    }
+    return dateIso == null
+        ? AssessmentLifecycleState.undated
+        : AssessmentLifecycleState.scheduled;
+  }
+
+  /// Effective confidence tier honoring explicit tier or deriving from source.
+  ConfidenceTier get effectiveConfidence =>
+      confidence ?? ConfidenceTier.defaultForSource(source);
+
+  /// Enforces Honesty Doctrine `INV-02`: inferred fields require provenanceNote.
+  bool get satisfiesProvenanceInvariant =>
+      effectiveConfidence != ConfidenceTier.inferred ||
+      (provenanceNote != null && provenanceNote!.trim().isNotEmpty);
+
   int? daysUntil(DateTime refDate) {
     if (dateIso == null) return null;
     final parsed = DateTime.tryParse(dateIso!);
@@ -183,12 +135,20 @@ class Assessment {
   }
 
   Assessment copyWith({
+    String? semesterId,
+    String? canonicalKey,
+    AssessmentLifecycleState? lifecycleState,
+    ConfidenceTier? confidence,
+    bool? isPinned,
+    AssessmentLifecycleState? preArchiveState,
+    bool clearPreArchiveState = false,
     String? courseId,
     String? courseName,
     String? title,
     AssessmentType? type,
     AssessmentSource? source,
     String? dateIso,
+    bool clearDateIso = false,
     String? cutoffIso,
     String? startTime,
     String? endTime,
@@ -212,12 +172,20 @@ class Assessment {
     String? updatedAtIso,
   }) => Assessment(
     id: id,
+    semesterId: semesterId ?? this.semesterId,
+    canonicalKey: canonicalKey ?? this.canonicalKey,
+    lifecycleState: lifecycleState ?? this.lifecycleState,
+    confidence: confidence ?? this.confidence,
+    isPinned: isPinned ?? this.isPinned,
+    preArchiveState: clearPreArchiveState
+        ? null
+        : (preArchiveState ?? this.preArchiveState),
     courseId: courseId ?? this.courseId,
     courseName: courseName ?? this.courseName,
     title: title ?? this.title,
     type: type ?? this.type,
     source: source ?? this.source,
-    dateIso: dateIso ?? this.dateIso,
+    dateIso: clearDateIso ? null : (dateIso ?? this.dateIso),
     cutoffIso: cutoffIso ?? this.cutoffIso,
     startTime: startTime ?? this.startTime,
     endTime: endTime ?? this.endTime,
@@ -239,5 +207,93 @@ class Assessment {
     feedback: feedback ?? this.feedback,
     estimatedHours: estimatedHours ?? this.estimatedHours,
     updatedAtIso: updatedAtIso ?? this.updatedAtIso,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'semesterId': semesterId,
+    if (canonicalKey != null) 'canonicalKey': canonicalKey,
+    if (lifecycleState != null) 'lifecycleState': lifecycleState!.name,
+    if (confidence != null) 'confidence': confidence!.name,
+    if (isPinned) 'isPinned': true,
+    if (preArchiveState != null) 'preArchiveState': preArchiveState!.name,
+    'courseId': courseId,
+    'courseName': courseName,
+    'title': title,
+    'type': type.name,
+    'source': source.name,
+    'dateIso': dateIso,
+    'cutoffIso': cutoffIso,
+    'startTime': startTime,
+    'endTime': endTime,
+    'room': room,
+    'group': group,
+    'instructor': instructor,
+    'topics': topics,
+    'warnings': warnings,
+    'provenanceNote': provenanceNote,
+    'sourceUrl': sourceUrl,
+    'sourceSnippet': sourceSnippet,
+    'moodleAssignId': moodleAssignId,
+    'moodleCmid': moodleCmid,
+    'submissionStatus': submissionStatus.name,
+    'gradingStatus': gradingStatus,
+    'rawScore': rawScore,
+    'maxScore': maxScore,
+    'weightPercent': weightPercent,
+    'feedback': feedback,
+    'estimatedHours': estimatedHours,
+    'updatedAtIso': updatedAtIso,
+  };
+
+  factory Assessment.fromJson(Map<String, dynamic> m) => Assessment(
+    id: m['id'] as String,
+    semesterId: (m['semesterId'] as String?)?.trim().isNotEmpty == true
+        ? (m['semesterId'] as String).trim()
+        : kDefaultSemesterId,
+    canonicalKey: m['canonicalKey'] as String?,
+    lifecycleState: m['lifecycleState'] != null
+        ? AssessmentLifecycleState.fromString(m['lifecycleState'] as String)
+        : null,
+    confidence: m['confidence'] != null
+        ? ConfidenceTier.fromString(m['confidence'] as String)
+        : null,
+    isPinned: m['isPinned'] == true || m['isPinned'] == 1,
+    preArchiveState: m['preArchiveState'] != null
+        ? AssessmentLifecycleState.fromString(m['preArchiveState'] as String)
+        : null,
+    courseId: m['courseId'] as String?,
+    courseName: m['courseName'] as String?,
+    title: m['title'] as String,
+    type: AssessmentType.fromLabel(m['type'] as String?),
+    source: AssessmentSource.fromString(m['source'] as String?),
+    dateIso: m['dateIso'] as String?,
+    cutoffIso: m['cutoffIso'] as String?,
+    startTime: m['startTime'] as String?,
+    endTime: m['endTime'] as String?,
+    room: m['room'] as String?,
+    group: m['group'] as String?,
+    instructor: m['instructor'] as String?,
+    topics: (m['topics'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList(),
+    warnings: (m['warnings'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList(),
+    provenanceNote: m['provenanceNote'] as String?,
+    sourceUrl: m['sourceUrl'] as String?,
+    sourceSnippet: m['sourceSnippet'] as String?,
+    moodleAssignId: (m['moodleAssignId'] as num?)?.toInt(),
+    moodleCmid: (m['moodleCmid'] as num?)?.toInt(),
+    submissionStatus: SubmissionStatus.fromString(
+      m['submissionStatus'] as String?,
+    ),
+    gradingStatus: m['gradingStatus'] as String?,
+    rawScore: (m['rawScore'] as num?)?.toDouble(),
+    maxScore: (m['maxScore'] as num?)?.toDouble(),
+    weightPercent: (m['weightPercent'] as num?)?.toDouble(),
+    feedback: m['feedback'] as String?,
+    estimatedHours: (m['estimatedHours'] as num?)?.toDouble(),
+    updatedAtIso: m['updatedAtIso'] as String?,
   );
 }

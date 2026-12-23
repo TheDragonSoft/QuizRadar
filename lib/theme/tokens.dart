@@ -282,7 +282,6 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
       checkmarkColor: c.accent,
       side: BorderSide(color: c.hairlineStrong),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.ink),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(

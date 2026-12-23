@@ -1,0 +1,13 @@
+{
+  "ref_date": "2027-03-12",
+  "email": {
+    "id": "em06",
+    "subject": "Weekly Tech Digest — Student Offer",
+    "from": "Newsletter <news@tech.io>",
+    "date": "Fri, 12 Mar 2027 08:00:00 +0200",
+    "body": "Unlock your free trial exam prep tool! Manage email preferences."
+  },
+  "expected": {
+    "count": 0
+  }
+}

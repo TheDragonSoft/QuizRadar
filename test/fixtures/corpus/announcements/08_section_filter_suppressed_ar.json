@@ -1,0 +1,16 @@
+{
+  "ref_date": "2027-03-05",
+  "prefer_day_first": true,
+  "email": {
+    "id": "ann08",
+    "subject": "كويز CS312 مجموعة أ",
+    "from": "TA Omar <omar@uni.edu>",
+    "date": "Fri, 05 Mar 2027 09:00:00 +0200",
+    "body": "الكويز خاص بـ مجموعة أ يوم 16 March 2027",
+    "source": "moodle"
+  },
+  "expected": {
+    "count": 0,
+    "suppressed": 1
+  }
+}

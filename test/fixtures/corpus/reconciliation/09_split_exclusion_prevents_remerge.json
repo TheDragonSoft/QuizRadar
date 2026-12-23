@@ -1,0 +1,46 @@
+{
+  "existing": [
+    {
+      "id": "m1",
+      "courseId": "CS312",
+      "title": "Lab Assessment",
+      "type": "labAssessment",
+      "source": "moodle",
+      "dateIso": "2027-03-16"
+    }
+  ],
+  "existingEvidence": [
+    {
+      "id": "ev1",
+      "assessmentId": "m1",
+      "source": "moodle",
+      "externalId": "m_101",
+      "extractedDateIso": "2027-03-16",
+      "observedAtIso": "2027-03-01T10:00:00Z"
+    }
+  ],
+  "splitExclusions": [
+    "gmail:g_202||moodle:m_101"
+  ],
+  "incoming": {
+    "id": "g1",
+    "courseId": "CS312",
+    "title": "Lab Assessment",
+    "type": "labAssessment",
+    "source": "gmail",
+    "dateIso": "2027-03-16"
+  },
+  "incomingEvidence": {
+    "id": "ev2",
+    "assessmentId": "g1",
+    "source": "gmail",
+    "externalId": "g_202",
+    "extractedDateIso": "2027-03-16",
+    "observedAtIso": "2027-03-02T10:00:00Z"
+  },
+  "expected": {
+    "isNew": true,
+    "matchedId": "g1",
+    "conflictDetected": false
+  }
+}

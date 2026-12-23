@@ -1,0 +1,18 @@
+{
+  "ref_date": "2027-03-15",
+  "prefer_day_first": true,
+  "email": {
+    "id": "ann15",
+    "subject": "محاضرة CS312",
+    "from": "Dr. Layla <layla@uni.edu>",
+    "date": "Mon, 15 Mar 2027 17:00:00 +0200",
+    "body": "محاضرة بكره ملغية",
+    "source": "moodle"
+  },
+  "expected": {
+    "count": 0,
+    "proposals": 1,
+    "proposalKind": "cancelled",
+    "proposalDateIso": "2027-03-16"
+  }
+}

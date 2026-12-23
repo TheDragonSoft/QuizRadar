@@ -1,0 +1,13 @@
+{
+  "ref_date": "2027-03-12",
+  "email": {
+    "id": "em04",
+    "subject": "CS312 Quiz 1 grades posted",
+    "from": "Dr. Layla <layla@uni.edu>",
+    "date": "Fri, 12 Mar 2027 15:00:00 +0200",
+    "body": "Quiz 1 grades are posted on Moodle. Check your feedback."
+  },
+  "expected": {
+    "count": 0
+  }
+}

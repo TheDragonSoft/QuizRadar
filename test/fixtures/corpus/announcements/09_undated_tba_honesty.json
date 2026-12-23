@@ -1,0 +1,20 @@
+{
+  "ref_date": "2027-03-05",
+  "prefer_day_first": true,
+  "email": {
+    "id": "ann09",
+    "subject": "CS312 Quiz 4 syllabus",
+    "from": "Dr. Layla <layla@uni.edu>",
+    "date": "Fri, 05 Mar 2027 14:00:00 +0200",
+    "body": "Quiz 4 will cover Chapter 6. Date TBA.",
+    "source": "moodle"
+  },
+  "expected": {
+    "count": 1,
+    "courseId": "CS312",
+    "type": "classQuiz",
+    "dateIso": null,
+    "startTime": null,
+    "room": null
+  }
+}

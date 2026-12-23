@@ -1,0 +1,13 @@
+{
+  "ref_date": "2027-03-12",
+  "email": {
+    "id": "em09",
+    "subject": "CS304 Attendance Warning",
+    "from": "Registrar <reg@uni.edu>",
+    "date": "Fri, 12 Mar 2027 08:00:00 +0200",
+    "body": "Your attendance is below 75% before the final exam."
+  },
+  "expected": {
+    "count": 0
+  }
+}

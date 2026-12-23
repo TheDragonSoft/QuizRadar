@@ -6,7 +6,8 @@ enum ChangeKind {
   deadlineExtended('Deadline changed'),
   submissionChanged('Submission updated'),
   forumPost('Course announcement'),
-  professorEmail('Professor email');
+  professorEmail('Professor email'),
+  sourceConflict('Source conflict');
 
   const ChangeKind(this.label);
   final String label;

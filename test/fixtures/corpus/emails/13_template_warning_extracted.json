@@ -1,0 +1,17 @@
+{
+  "ref_date": "2027-03-05",
+  "email": {
+    "id": "em13",
+    "subject": "CS312 Quiz 6",
+    "from": "Dr. Layla <layla@uni.edu>",
+    "date": "Fri, 05 Mar 2027 10:00:00 +0200",
+    "body": "Quiz 6 on 16 March 2027. Bring your printed template."
+  },
+  "expected": {
+    "count": 1,
+    "courseId": "CS312",
+    "type": "classQuiz",
+    "dateIso": "2027-03-16",
+    "hasWarning": true
+  }
+}

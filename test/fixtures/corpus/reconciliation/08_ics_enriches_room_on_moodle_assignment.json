@@ -1,0 +1,48 @@
+{
+  "existing": [
+    {
+      "id": "m1",
+      "courseId": "CS312",
+      "title": "Midterm Exam",
+      "type": "midtermExam",
+      "source": "moodle",
+      "dateIso": "2027-03-16",
+      "startTime": "09:00"
+    }
+  ],
+  "existingEvidence": [
+    {
+      "id": "ev1",
+      "assessmentId": "m1",
+      "source": "moodle",
+      "extractedDateIso": "2027-03-16",
+      "extractedTime": "09:00",
+      "observedAtIso": "2027-03-01T10:00:00Z"
+    }
+  ],
+  "incoming": {
+    "id": "i1",
+    "courseId": "CS312",
+    "title": "CS312 Midterm Exam",
+    "type": "midtermExam",
+    "source": "ics",
+    "dateIso": "2027-03-16",
+    "startTime": "09:00",
+    "room": "Hall A"
+  },
+  "incomingEvidence": {
+    "id": "ev2",
+    "assessmentId": "i1",
+    "source": "ics",
+    "extractedDateIso": "2027-03-16",
+    "extractedTime": "09:00",
+    "extractedRoom": "Hall A",
+    "observedAtIso": "2027-03-02T10:00:00Z"
+  },
+  "expected": {
+    "matchedId": "m1",
+    "room": "Hall A",
+    "confidence": "corroborated",
+    "conflictDetected": false
+  }
+}

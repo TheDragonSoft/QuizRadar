@@ -1,0 +1,18 @@
+{
+  "ref_date": "2027-03-10",
+  "email": {
+    "id": "em02",
+    "subject": "Fwd: CS304 Assignment 2",
+    "from": "TA Nour <nour@uni.edu>",
+    "date": "Wed, 10 Mar 2027 12:00:00 +0200",
+    "body": "---------- Forwarded message ---------\nFrom: Dr. Karim\nDate: Mon, 01 Mar 2027\nSubject: Assignment 2\n\nAssignment 2 deadline is 24 March 2027."
+  },
+  "expected": {
+    "count": 1,
+    "courseId": "CS304",
+    "type": "assignment",
+    "dateIso": "2027-03-24",
+    "startTime": "13:00",
+    "room": "C101"
+  }
+}

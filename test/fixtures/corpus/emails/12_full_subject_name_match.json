@@ -1,0 +1,18 @@
+{
+  "ref_date": "2027-03-05",
+  "email": {
+    "id": "em12",
+    "subject": "Operating Systems Lab Assessment",
+    "from": "TA <ta@uni.edu>",
+    "date": "Fri, 05 Mar 2027 10:00:00 +0200",
+    "body": "Operating Systems lab assessment on 17 March 2027."
+  },
+  "expected": {
+    "count": 1,
+    "courseId": "CS304",
+    "type": "labAssessment",
+    "dateIso": "2027-03-17",
+    "startTime": "13:00",
+    "room": "C101"
+  }
+}

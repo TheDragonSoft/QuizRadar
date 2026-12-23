@@ -1,5 +1,7 @@
 import '../models/models.dart';
 
+export 'conflict_detector.dart';
+
 /// Content-addressed topic key (`h<fnv1a64>`) so reordering topics never
 /// corrupts user checkmarks.
 String topicKeyFor(String assessmentId, String topicText) {
@@ -44,20 +46,48 @@ int priorityScore(Assessment a, DateTime refDate) {
   return (urgencyBase + typeBonus + unsubmittedBonus).clamp(0, 100);
 }
 
-/// Orders upcoming assessments first (soonest + highest priority), undated
-/// next, and past assessments last (most recent first).
+/// 5-tier Radar ordering (`UC-04.2`, `UC-04.7`):
+/// 1. Active conflicted items
+/// 2. Active pinned items
+/// 3. Upcoming dated items (soonest, highest priority, title)
+/// 4. Undated items (`dateIso == null`)
+/// 5. Past / completed items (most recent first)
 List<Assessment> sortForRadar(List<Assessment> items, DateTime refDate) {
+  int tierOf(Assessment a) {
+    final st = a.effectiveLifecycleState;
+    final isClosed = st == AssessmentLifecycleState.dismissed ||
+        st == AssessmentLifecycleState.submitted ||
+        st == AssessmentLifecycleState.archived ||
+        a.lifecycleState == AssessmentLifecycleState.graded ||
+        a.submissionStatus == SubmissionStatus.submitted ||
+        a.submissionStatus == SubmissionStatus.graded;
+    final d = a.daysUntil(refDate);
+    final isPast = d != null && d < 0;
+    if (isClosed || isPast) return 4;
+    if (st == AssessmentLifecycleState.conflicted) return 0;
+    if (a.isPinned) return 1;
+    if (d != null) return 2;
+    return 3;
+  }
+
   final sorted = List<Assessment>.from(items);
   sorted.sort((a, b) {
+    final ta = tierOf(a);
+    final tb = tierOf(b);
+    if (ta != tb) return ta.compareTo(tb);
+
     final da = a.daysUntil(refDate);
     final db = b.daysUntil(refDate);
-    final aPast = da != null && da < 0;
-    final bPast = db != null && db < 0;
-    if (aPast != bPast) return aPast ? 1 : -1;
-    if (aPast && bPast) return db.compareTo(da);
-    if (da == null && db != null) return 1;
-    if (da != null && db == null) return -1;
+    if (ta == 4) {
+      if (da != null && db == null) return -1;
+      if (da == null && db != null) return 1;
+      if (da != null && db != null && da != db) return db.compareTo(da);
+      return a.title.compareTo(b.title);
+    }
     if (da != null && db != null && da != db) return da.compareTo(db);
+    if (da != null && db == null) return -1;
+    if (da == null && db != null) return 1;
+
     final pa = priorityScore(a, refDate);
     final pb = priorityScore(b, refDate);
     if (pa != pb) return pb.compareTo(pa);
@@ -78,7 +108,7 @@ class ConflictAlert {
   final int gapHours;
 }
 
-/// Detects pairs of upcoming assessments within 48 hours of each other.
+/// Legacy pairwise 48h conflict detector (kept for compatibility alongside `ConflictDetector`).
 List<ConflictAlert> detectConflicts(List<Assessment> items, DateTime refDate) {
   final dated = items
       .where((a) => a.dateIso != null && (a.daysUntil(refDate) ?? -1) >= 0)
@@ -123,8 +153,15 @@ class ReadinessSummary {
   final int completedTopics;
   final int totalTopics;
 
-  double get percent =>
-      totalTopics == 0 ? 100.0 : (completedTopics / totalTopics) * 100.0;
+  bool get hasItems => totalTopics > 0;
+
+  /// Honest percentage (`INV-01`): `null` when 0 prep items exist (never fabricates 100%).
+  double? get percent =>
+      totalTopics == 0 ? null : (completedTopics / totalTopics) * 100.0;
+
+  String get displayLabel => totalTopics == 0
+      ? 'No prep items yet'
+      : '$completedTopics / $totalTopics checked';
 }
 
 ReadinessSummary computeReadiness(

@@ -1,0 +1,42 @@
+{
+  "existing": [
+    {
+      "id": "m1",
+      "courseId": "CS312",
+      "title": "Practice Quiz",
+      "type": "onlineQuiz",
+      "source": "moodle",
+      "dateIso": "2027-03-16",
+      "lifecycleState": "dismissed"
+    }
+  ],
+  "existingEvidence": [
+    {
+      "id": "ev1",
+      "assessmentId": "m1",
+      "source": "moodle",
+      "extractedDateIso": "2027-03-16",
+      "observedAtIso": "2027-03-01T10:00:00Z"
+    }
+  ],
+  "incoming": {
+    "id": "m1",
+    "courseId": "CS312",
+    "title": "Practice Quiz",
+    "type": "onlineQuiz",
+    "source": "moodle",
+    "dateIso": "2027-03-18"
+  },
+  "incomingEvidence": {
+    "id": "ev2",
+    "assessmentId": "m1",
+    "source": "moodle",
+    "extractedDateIso": "2027-03-18",
+    "observedAtIso": "2027-03-04T10:00:00Z"
+  },
+  "expected": {
+    "matchedId": "m1",
+    "lifecycleState": "dismissed",
+    "conflictDetected": false
+  }
+}

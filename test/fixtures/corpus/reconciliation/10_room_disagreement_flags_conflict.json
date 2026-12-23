@@ -1,0 +1,51 @@
+{
+  "existing": [
+    {
+      "id": "m1",
+      "courseId": "CS312",
+      "title": "Final Exam",
+      "type": "finalExam",
+      "source": "moodle",
+      "dateIso": "2027-05-20",
+      "startTime": "09:00",
+      "room": "Hall A"
+    }
+  ],
+  "existingEvidence": [
+    {
+      "id": "ev1",
+      "assessmentId": "m1",
+      "source": "moodle",
+      "extractedDateIso": "2027-05-20",
+      "extractedTime": "09:00",
+      "extractedRoom": "Hall A",
+      "observedAtIso": "2027-05-01T10:00:00Z"
+    }
+  ],
+  "incoming": {
+    "id": "g1",
+    "courseId": "CS312",
+    "title": "Final Exam",
+    "type": "finalExam",
+    "source": "gmail",
+    "dateIso": "2027-05-20",
+    "startTime": "09:00",
+    "room": "Hall B"
+  },
+  "incomingEvidence": {
+    "id": "ev2",
+    "assessmentId": "g1",
+    "source": "gmail",
+    "extractedDateIso": "2027-05-20",
+    "extractedTime": "09:00",
+    "extractedRoom": "Hall B",
+    "observedAtIso": "2027-05-05T10:00:00Z"
+  },
+  "expected": {
+    "matchedId": "m1",
+    "lifecycleState": "conflicted",
+    "confidence": "conflicted",
+    "conflictDetected": true,
+    "changeKind": "sourceConflict"
+  }
+}

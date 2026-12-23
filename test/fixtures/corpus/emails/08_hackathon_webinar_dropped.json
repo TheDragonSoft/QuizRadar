@@ -1,0 +1,13 @@
+{
+  "ref_date": "2027-03-12",
+  "email": {
+    "id": "em08",
+    "subject": "AI Hackathon Workshop",
+    "from": "Activities <act@uni.edu>",
+    "date": "Fri, 12 Mar 2027 08:00:00 +0200",
+    "body": "Join the exam-prep hackathon workshop!"
+  },
+  "expected": {
+    "count": 0
+  }
+}

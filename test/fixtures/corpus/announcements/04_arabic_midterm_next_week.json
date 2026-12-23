@@ -1,0 +1,20 @@
+{
+  "ref_date": "2027-03-06",
+  "prefer_day_first": true,
+  "email": {
+    "id": "ann04",
+    "subject": "ميدتيرم CS304",
+    "from": "Dr. Karim <karim@uni.edu>",
+    "date": "Sat, 06 Mar 2027 10:00:00 +0200",
+    "body": "امتحان الميدتيرم الاسبوع القادم في المحاضرة",
+    "source": "moodle"
+  },
+  "expected": {
+    "count": 1,
+    "courseId": "CS304",
+    "type": "midtermExam",
+    "dateIso": "2027-03-17",
+    "startTime": "13:00",
+    "room": "C101"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "existing": [
+    {
+      "id": "m1",
+      "courseId": "CS312",
+      "title": "Quiz 2",
+      "type": "classQuiz",
+      "source": "moodle",
+      "dateIso": "2027-03-18",
+      "room": "Hall C"
+    }
+  ],
+  "existingEvidence": [
+    {
+      "id": "ev1",
+      "assessmentId": "m1",
+      "source": "moodle",
+      "extractedDateIso": "2027-03-16",
+      "extractedRoom": "B204",
+      "observedAtIso": "2027-03-01T10:00:00Z"
+    }
+  ],
+  "overrides": {
+    "m1": {
+      "assessmentId": "m1",
+      "overriddenFields": {
+        "dateIso": "2027-03-18",
+        "room": "Hall C"
+      },
+      "updatedAtIso": "2027-03-05T10:00:00Z"
+    }
+  },
+  "incoming": {
+    "id": "m1",
+    "courseId": "CS312",
+    "title": "Quiz 2",
+    "type": "classQuiz",
+    "source": "moodle",
+    "dateIso": "2027-03-16",
+    "room": "B204"
+  },
+  "incomingEvidence": {
+    "id": "ev1b",
+    "assessmentId": "m1",
+    "source": "moodle",
+    "extractedDateIso": "2027-03-16",
+    "extractedRoom": "B204",
+    "observedAtIso": "2027-03-04T10:00:00Z"
+  },
+  "expected": {
+    "matchedId": "m1",
+    "dateIso": "2027-03-18",
+    "room": "Hall C",
+    "conflictDetected": false
+  }
+}

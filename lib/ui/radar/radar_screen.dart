@@ -1096,6 +1096,7 @@ class _ChangesStrip extends StatelessWidget {
     ChangeKind.assignmentAdded => Icons.assignment_outlined,
     ChangeKind.forumPost => Icons.campaign_outlined,
     ChangeKind.professorEmail => Icons.mail_outline_rounded,
+    ChangeKind.sourceConflict => Icons.compare_arrows_rounded,
   };
 }
 

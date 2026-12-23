@@ -1,0 +1,13 @@
+{
+  "ref_date": "2027-03-12",
+  "email": {
+    "id": "em07",
+    "subject": "IEEE Club Quiz Night — Win Prizes!",
+    "from": "IEEE Student Club <ieee@uni.edu>",
+    "date": "Fri, 12 Mar 2027 08:00:00 +0200",
+    "body": "RSVP for our trivia quiz night on 18 March 2027."
+  },
+  "expected": {
+    "count": 0
+  }
+}

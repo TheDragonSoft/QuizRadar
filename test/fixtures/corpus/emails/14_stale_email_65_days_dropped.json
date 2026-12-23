@@ -1,0 +1,14 @@
+{
+  "ref_date": "2027-03-15",
+  "email": {
+    "id": "em14",
+    "subject": "CS312 Quiz 1",
+    "from": "Dr. Layla <layla@uni.edu>",
+    "date": "Fri, 01 Jan 2027 10:00:00 +0200",
+    "body": "Quiz 1 on 10 Jan 2027."
+  },
+  "expected": {
+    "count": 0,
+    "skippedStale": 1
+  }
+}

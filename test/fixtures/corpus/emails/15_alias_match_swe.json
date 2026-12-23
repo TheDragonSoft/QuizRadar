@@ -1,0 +1,18 @@
+{
+  "ref_date": "2027-03-05",
+  "email": {
+    "id": "em15",
+    "subject": "SWE Quiz 7",
+    "from": "TA Omar <omar@uni.edu>",
+    "date": "Fri, 05 Mar 2027 10:00:00 +0200",
+    "body": "Quiz 7 for SWE on 16 March 2027 in lecture."
+  },
+  "expected": {
+    "count": 1,
+    "courseId": "CS312",
+    "type": "classQuiz",
+    "dateIso": "2027-03-16",
+    "startTime": "09:00",
+    "room": "B204"
+  }
+}

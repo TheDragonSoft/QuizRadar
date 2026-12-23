@@ -1,0 +1,47 @@
+{
+  "existing": [
+    {
+      "id": "g1",
+      "courseId": "CS312",
+      "title": "Quiz 3",
+      "type": "classQuiz",
+      "source": "gmail",
+      "dateIso": null,
+      "lifecycleState": "undated",
+      "confidence": "inferred",
+      "provenanceNote": "No date yet"
+    }
+  ],
+  "existingEvidence": [
+    {
+      "id": "ev1",
+      "assessmentId": "g1",
+      "source": "gmail",
+      "observedAtIso": "2027-03-01T10:00:00Z"
+    }
+  ],
+  "incoming": {
+    "id": "m3",
+    "courseId": "CS312",
+    "title": "Quiz 3",
+    "type": "classQuiz",
+    "source": "moodle",
+    "dateIso": "2027-03-25",
+    "startTime": "09:00"
+  },
+  "incomingEvidence": {
+    "id": "ev2",
+    "assessmentId": "m3",
+    "source": "moodle",
+    "extractedDateIso": "2027-03-25",
+    "extractedTime": "09:00",
+    "observedAtIso": "2027-03-05T10:00:00Z"
+  },
+  "expected": {
+    "matchedId": "g1",
+    "dateIso": "2027-03-25",
+    "lifecycleState": "scheduled",
+    "confidence": "verified",
+    "conflictDetected": false
+  }
+}

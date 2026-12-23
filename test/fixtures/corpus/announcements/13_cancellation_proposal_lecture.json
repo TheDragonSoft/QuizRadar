@@ -1,0 +1,18 @@
+{
+  "ref_date": "2027-03-15",
+  "prefer_day_first": true,
+  "email": {
+    "id": "ann13",
+    "subject": "CS312 lecture tomorrow",
+    "from": "Dr. Layla <layla@uni.edu>",
+    "date": "Mon, 15 Mar 2027 18:00:00 +0200",
+    "body": "Tomorrow's Software Engineering lecture is cancelled due to faculty meeting.",
+    "source": "moodle"
+  },
+  "expected": {
+    "count": 0,
+    "proposals": 1,
+    "proposalKind": "cancelled",
+    "proposalDateIso": "2027-03-16"
+  }
+}

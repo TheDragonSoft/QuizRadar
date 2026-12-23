@@ -1,0 +1,13 @@
+{
+  "ref_date": "2027-03-12",
+  "email": {
+    "id": "em10",
+    "subject": "CS312 Office Hours before Midterm",
+    "from": "Dr. Layla <layla@uni.edu>",
+    "date": "Fri, 12 Mar 2027 08:00:00 +0200",
+    "body": "Office hours are Monday 11:00–13:00 in Room B102."
+  },
+  "expected": {
+    "count": 0
+  }
+}

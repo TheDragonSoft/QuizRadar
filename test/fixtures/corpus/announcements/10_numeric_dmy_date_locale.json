@@ -1,0 +1,21 @@
+{
+  "ref_date": "2027-04-20",
+  "prefer_day_first": true,
+  "email": {
+    "id": "ann10",
+    "subject": "CS304 Final Exam date",
+    "from": "Dr. Karim <karim@uni.edu>",
+    "date": "Tue, 20 Apr 2027 10:00:00 +0200",
+    "body": "Final exam is on 04/05/2027.",
+    "source": "moodle"
+  },
+  "expected": {
+    "count": 1,
+    "courseId": "CS304",
+    "type": "finalExam",
+    "dateIso": "2027-05-04",
+    "startTime": null,
+    "room": null,
+    "provenanceContains": "DD/MM"
+  }
+}

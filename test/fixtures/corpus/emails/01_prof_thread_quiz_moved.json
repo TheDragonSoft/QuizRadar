@@ -1,0 +1,18 @@
+{
+  "ref_date": "2027-03-10",
+  "email": {
+    "id": "em01",
+    "subject": "Re: CS312 Quiz 2 postponed",
+    "from": "Dr. Layla <layla@uni.edu>",
+    "date": "Wed, 10 Mar 2027 10:00:00 +0200",
+    "body": "Quiz 2 is moved to 23 March 2027 during lecture."
+  },
+  "expected": {
+    "count": 1,
+    "courseId": "CS312",
+    "type": "classQuiz",
+    "dateIso": "2027-03-23",
+    "startTime": "09:00",
+    "room": "B204"
+  }
+}

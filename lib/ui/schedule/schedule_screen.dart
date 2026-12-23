@@ -13,9 +13,16 @@ import '../import/timetable_import_dialog.dart';
 /// side-by-side overlap lanes, sticky time axis on mobile horizontal scroll,
 /// bounded pinned-exams header, and live "Now" horizon line.
 class ScheduleScreen extends ConsumerStatefulWidget {
-  const ScheduleScreen({super.key, required this.onSelectAssessment});
+  const ScheduleScreen({
+    super.key,
+    required this.onSelectAssessment,
+    this.initialDate,
+    this.focusNonce = 0,
+  });
 
   final ValueChanged<Assessment> onSelectAssessment;
+  final DateTime? initialDate;
+  final int focusNonce;
 
   @override
   ConsumerState<ScheduleScreen> createState() => _ScheduleScreenState();
@@ -27,10 +34,19 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   static const int _defaultEndHour = 19;
   static const double _hourHeight = 56.0;
 
-  DateTime _anchor = DateTime.now();
+  late DateTime _anchor = widget.initialDate ?? DateTime.now();
   final _hHeaderCtrl = ScrollController();
   final _hBodyCtrl = ScrollController();
   bool _syncingScroll = false;
+
+  @override
+  void didUpdateWidget(covariant ScheduleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialDate != null &&
+        widget.focusNonce != oldWidget.focusNonce) {
+      _anchor = widget.initialDate!;
+    }
+  }
 
   @override
   void initState() {
@@ -125,7 +141,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                       children: [
                         Text(
                           'Schedule',
-                          style: ObservatoryType.display(context, size: 30),
+                          style: ObservatoryType.display(context, size: 24),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -785,6 +801,9 @@ class _HourlyDayColumn extends StatelessWidget {
 
     final course = appState.schedule.findCourse(slot.courseId);
     final color = parseHexColor(course?.colorHex ?? '#2563EB');
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+    final compactThreshold = 46.0 * textScale;
+    final roomThreshold = 70.0 * textScale;
 
     return Positioned(
       top: top,
@@ -794,14 +813,15 @@ class _HourlyDayColumn extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.symmetric(
           horizontal: item.laneCount > 1 ? 5 : 8,
-          vertical: height < 40 ? 3 : 6,
+          vertical: height < compactThreshold ? 3 : 6,
         ),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(9),
           border: Border.all(color: color.withValues(alpha: 0.42), width: 1),
         ),
-        child: height < 44
+        clipBehavior: Clip.hardEdge,
+        child: height < compactThreshold
             ? Row(
                 children: [
                   Container(
@@ -830,6 +850,7 @@ class _HourlyDayColumn extends StatelessWidget {
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
                     children: [
@@ -864,7 +885,7 @@ class _HourlyDayColumn extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (height >= 64 &&
+                  if (height >= roomThreshold &&
                       (slot.room != null || slot.slotType != null))
                     Text(
                       [slot.slotType, slot.room].whereType<String>().join(' · '),

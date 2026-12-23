@@ -5,27 +5,37 @@ import '../core/models/models.dart';
 import 'tokens.dart';
 
 /// Custom-drawn geometric Observatory brand emblem (astrolabe ring + Polaris
-/// compass star) — replaces stock icons in the rail and onboarding.
+/// compass star).
 class ObservatoryEmblem extends StatelessWidget {
   const ObservatoryEmblem({
     super.key,
     required this.mode,
     this.size = 24,
+    this.onDarkSky = false,
   });
 
   final AppThemeMode mode;
   final double size;
+  final bool onDarkSky;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final starColor = onDarkSky
+        ? const Color(0xFFFACC15)
+        : mode == AppThemeMode.solarDawn
+            ? c.solarGold
+            : c.accent;
+    final ringColor = onDarkSky
+        ? Colors.white.withValues(alpha: 0.45)
+        : c.accent.withValues(alpha: 0.55);
     return SizedBox(
       width: size,
       height: size,
       child: CustomPaint(
         painter: _EmblemPainter(
-          primary: mode == AppThemeMode.solarDawn ? c.solarGold : c.accent,
-          ring: c.hairlineStrong,
+          ringColor: ringColor,
+          star: starColor,
         ),
       ),
     );
@@ -33,9 +43,12 @@ class ObservatoryEmblem extends StatelessWidget {
 }
 
 class _EmblemPainter extends CustomPainter {
-  const _EmblemPainter({required this.primary, required this.ring});
-  final Color primary;
-  final Color ring;
+  const _EmblemPainter({
+    required this.ringColor,
+    required this.star,
+  });
+  final Color ringColor;
+  final Color star;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -46,8 +59,8 @@ class _EmblemPainter extends CustomPainter {
       r,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.3
-        ..color = ring,
+        ..strokeWidth = 1.4
+        ..color = ringColor,
     );
     // 4-point Polaris diamond star
     final outer = size.width * 0.34;
@@ -62,28 +75,25 @@ class _EmblemPainter extends CustomPainter {
       ..lineTo(center.dx - outer, center.dy)
       ..lineTo(center.dx - inner, center.dy - inner)
       ..close();
-    canvas.drawPath(path, Paint()..color = primary);
+    canvas.drawPath(path, Paint()..color = star);
   }
 
   @override
   bool shouldRepaint(covariant _EmblemPainter old) =>
-      old.primary != primary || old.ring != ring;
+      old.ringColor != ringColor || old.star != star;
 }
 
-/// Elevated Celestial Observatory backdrop:
-/// - **Solar Dawn:** sunlit warm ivory sky with layered golden dawn orb,
-///   precision astrolabe orbital rings, radial degree ticks, and horizon arc.
-/// - **Obsidian Night:** deep nocturnal observatory canvas with multi-magnitude
-///   spectral stars, two subtle vector constellations, astrolabe meridian arcs,
-///   and Polaris diffraction glints.
-/// - **Pitch Black:** true `#000000` OLED canvas with crisp pinprick stardust
-///   and whisper-faint constellation geometry.
+/// Luminous Celestial Hero Backdrop combining v5's beloved cobalt/indigo/AMOLED
+/// glow, breathing golden sun corona, blooming sparkling stars, and sweeping
+/// diagonal glimmer sheen with v6's plotted vector constellations.
+///
+/// Always renders a deep luminous sky behind crisp white hero foreground text.
 class CelestialSky extends StatefulWidget {
   const CelestialSky({
     super.key,
     required this.mode,
     required this.child,
-    this.borderRadius = const BorderRadius.all(Radius.circular(16)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(18)),
   });
 
   final AppThemeMode mode;
@@ -103,7 +113,7 @@ class _CelestialSkyState extends State<CelestialSky>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 12),
+      duration: const Duration(seconds: 7),
     );
   }
 
@@ -126,39 +136,46 @@ class _CelestialSkyState extends State<CelestialSky>
 
   @override
   Widget build(BuildContext context) {
-    final c = context.obs;
     final reducedMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final borderCol = switch (widget.mode) {
+      AppThemeMode.solarDawn => const Color(0x551D4ED8),
+      AppThemeMode.obsidianNight => const Color(0x703B82F6),
+      AppThemeMode.pitchBlack => const Color(0xFF1F2937),
+    };
 
     return ClipRRect(
       borderRadius: widget.borderRadius,
       child: Container(
         foregroundDecoration: BoxDecoration(
           borderRadius: widget.borderRadius,
-          border: Border.all(color: c.hairlineStrong, width: 1),
+          border: Border.all(color: borderCol, width: 1),
         ),
         child: Stack(
           children: [
             Positioned.fill(
-              child: reducedMotion
-                  ? CustomPaint(
-                      painter: _CelestialPainter(
-                        mode: widget.mode,
-                        colors: c,
-                        phase: 0.25,
-                      ),
-                    )
-                  : AnimatedBuilder(
-                      animation: _controller,
-                      builder: (_, __) => CustomPaint(
+              child: RepaintBoundary(
+                child: reducedMotion
+                    ? CustomPaint(
                         painter: _CelestialPainter(
                           mode: widget.mode,
-                          colors: c,
-                          phase: _controller.value,
+                          phase: 0.32,
+                        ),
+                      )
+                    : AnimatedBuilder(
+                        animation: _controller,
+                        builder: (_, __) => CustomPaint(
+                          painter: _CelestialPainter(
+                            mode: widget.mode,
+                            phase: _controller.value,
+                          ),
                         ),
                       ),
-                    ),
+              ),
             ),
-            widget.child,
+            Material(
+              type: MaterialType.transparency,
+              child: widget.child,
+            ),
           ],
         ),
       ),
@@ -172,44 +189,49 @@ class _Star {
     this.y,
     this.radius,
     this.baseAlpha,
-    this.phaseOffset, {
+    this.layerB, {
     this.sparkle = false,
-    this.warm = false,
   });
 
   final double x;
   final double y;
   final double radius;
   final double baseAlpha;
-  final double phaseOffset;
+  final bool layerB;
   final bool sparkle;
-  final bool warm;
 }
 
-const _stars = <_Star>[
+// Plotted constellation landmarks (0..7) + v5's beloved rich night starfield
+const _nightStars = <_Star>[
   // Constellation A (upper-center Cassiopeia-inspired arc, indices 0..4)
-  _Star(0.46, 0.24, 1.3, 0.82, 0.10),
-  _Star(0.53, 0.34, 1.1, 0.70, 0.30, warm: true),
-  _Star(0.61, 0.22, 1.6, 0.94, 0.60, sparkle: true),
-  _Star(0.68, 0.36, 1.15, 0.76, 0.20),
-  _Star(0.75, 0.24, 1.3, 0.84, 0.80, warm: true),
+  _Star(0.47, 0.24, 1.45, 0.94, false, sparkle: true),
+  _Star(0.54, 0.38, 1.20, 0.86, true),
+  _Star(0.62, 0.20, 1.65, 0.98, false, sparkle: true),
+  _Star(0.69, 0.36, 1.25, 0.88, true),
+  _Star(0.76, 0.22, 1.45, 0.92, false, sparkle: true),
   // Constellation B (right horizon triad, indices 5..7)
-  _Star(0.84, 0.18, 1.7, 0.96, 0.90, sparkle: true, warm: true),
-  _Star(0.91, 0.32, 1.15, 0.72, 0.45),
-  _Star(0.86, 0.56, 1.25, 0.78, 0.65),
-  // Ambient field stars
-  _Star(0.06, 0.22, 1.0, 0.55, 0.00),
-  _Star(0.13, 0.68, 0.85, 0.38, 0.22),
-  _Star(0.20, 0.28, 1.1, 0.62, 0.44, warm: true),
-  _Star(0.28, 0.78, 0.8, 0.35, 0.66),
-  _Star(0.35, 0.16, 1.05, 0.58, 0.82),
-  _Star(0.41, 0.64, 0.9, 0.42, 0.14),
-  _Star(0.56, 0.76, 0.85, 0.40, 0.52),
-  _Star(0.72, 0.74, 0.95, 0.48, 0.36, warm: true),
-  _Star(0.94, 0.66, 0.95, 0.52, 0.28),
-  _Star(0.96, 0.14, 0.9, 0.50, 0.74),
-  _Star(0.11, 0.86, 0.8, 0.34, 0.58),
-  _Star(0.64, 0.86, 0.9, 0.40, 0.92),
+  _Star(0.84, 0.16, 1.70, 0.98, false, sparkle: true),
+  _Star(0.91, 0.32, 1.25, 0.85, true),
+  _Star(0.86, 0.58, 1.35, 0.88, false),
+  // Rich blooming field stars (layer A + alternating layer B shimmer)
+  _Star(0.05, 0.18, 1.30, 0.85, false),
+  _Star(0.14, 0.42, 1.15, 0.82, true),
+  _Star(0.19, 0.14, 1.05, 0.72, false),
+  _Star(0.28, 0.26, 1.40, 0.86, false, sparkle: true),
+  _Star(0.36, 0.10, 1.55, 0.88, true, sparkle: true),
+  _Star(0.41, 0.68, 1.15, 0.78, true),
+  _Star(0.51, 0.86, 1.20, 0.76, false),
+  _Star(0.60, 0.62, 1.45, 0.88, true, sparkle: true),
+  _Star(0.68, 0.78, 1.20, 0.80, false),
+  _Star(0.75, 0.50, 1.40, 0.90, true, sparkle: true),
+  _Star(0.81, 0.84, 1.25, 0.82, false),
+  _Star(0.93, 0.72, 1.35, 0.86, true),
+  _Star(0.96, 0.12, 1.15, 0.78, false),
+  _Star(0.11, 0.84, 1.20, 0.75, true),
+  _Star(0.24, 0.76, 1.15, 0.74, false),
+  _Star(0.33, 0.52, 1.30, 0.80, true),
+  _Star(0.56, 0.08, 1.15, 0.76, false),
+  _Star(0.95, 0.48, 1.45, 0.86, true, sparkle: true),
 ];
 
 const _constellationEdges = <(int, int)>[
@@ -221,178 +243,210 @@ const _constellationEdges = <(int, int)>[
   (6, 7),
 ];
 
+const _dayStars = <_Star>[
+  _Star(0.08, 0.24, 1.0, 0.30, false),
+  _Star(0.16, 0.66, 1.1, 0.22, true),
+  _Star(0.26, 0.30, 0.95, 0.34, false),
+  _Star(0.35, 0.74, 1.0, 0.24, true),
+  _Star(0.44, 0.20, 1.1, 0.32, false),
+  _Star(0.54, 0.44, 1.0, 0.28, true),
+  _Star(0.62, 0.24, 1.2, 0.38, false),
+  _Star(0.70, 0.68, 0.95, 0.24, true),
+  _Star(0.76, 0.38, 1.05, 0.30, false),
+  _Star(0.22, 0.86, 0.95, 0.26, true),
+];
+
 class _CelestialPainter extends CustomPainter {
   const _CelestialPainter({
     required this.mode,
-    required this.colors,
     required this.phase,
   });
 
   final AppThemeMode mode;
-  final ObservatoryColors colors;
   final double phase;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final bgPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [colors.skyTop, colors.skyBottom],
-      ).createShader(rect);
-    canvas.drawRect(rect, bgPaint);
-
     final breath = 0.5 + 0.5 * math.sin(phase * 2 * math.pi);
 
+    // 1. Rich celestial base gradient (matches v5's signature look per theme)
+    final gradientColors = switch (mode) {
+      AppThemeMode.solarDawn => const [
+        Color(0xFF1E3A8A),
+        Color(0xFF1E40AF),
+        Color(0xFF1D4ED8),
+      ],
+      AppThemeMode.obsidianNight => const [
+        Color(0xFF0F172A),
+        Color(0xFF172554),
+        Color(0xFF1E1B4B),
+      ],
+      AppThemeMode.pitchBlack => const [
+        Color(0xFF04060D),
+        Color(0xFF090E1B),
+        Color(0xFF060913),
+      ],
+    };
+
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: gradientColors,
+        ).createShader(rect),
+    );
+
     if (mode == AppThemeMode.solarDawn) {
-      _paintSolarDawn(canvas, size, breath);
+      _paintSolarDaySky(canvas, size, breath);
     } else {
-      _paintNightSky(
+      _paintStarryNightSky(
         canvas,
         size,
         breath,
         isPitchBlack: mode == AppThemeMode.pitchBlack,
       );
     }
+
+    // 4. Sweeping diagonal glimmer sheen (v5 signature shine!)
+    _paintSheen(canvas, size, phase);
   }
 
-  void _paintSolarDawn(Canvas canvas, Size size, double breath) {
-    final sunCenter = Offset(size.width * 0.86, size.height * 0.30);
-    final outerRadius =
-        math.max(size.width, size.height) * (0.48 + 0.025 * breath);
-
-    // Warm sunlit dawn atmosphere
-    final wash = Paint()
-      ..shader = const RadialGradient(
-        colors: [
-          Color(0x52F59E0B),
-          Color(0x28FDE68A),
-          Color(0x00FDF8EC),
-        ],
-        stops: [0.0, 0.42, 1.0],
-      ).createShader(Rect.fromCircle(center: sunCenter, radius: outerRadius));
-    canvas.drawCircle(sunCenter, outerRadius, wash);
-
-    // Precision astrolabe orbital rings + subtle radial degree ticks
-    final ringPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.9
-      ..color = Color.fromRGBO(217, 119, 6, 0.20 + 0.05 * breath);
-    canvas.drawCircle(sunCenter, 44 + 2.5 * breath, ringPaint);
-    canvas.drawCircle(
-      sunCenter,
-      78 + 3.5 * breath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.75
-        ..color = const Color(0x1CD97706),
-    );
-    canvas.drawCircle(
-      sunCenter,
-      126,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.65
-        ..color = const Color(0x121D4ED8),
-    );
-
-    final tickPaint = Paint()
-      ..strokeWidth = 0.9
-      ..color = const Color(0x30B45309);
-    for (var i = 0; i < 12; i++) {
-      final angle = (i * math.pi / 6);
-      final p1 = Offset(
-        sunCenter.dx + math.cos(angle) * 52,
-        sunCenter.dy + math.sin(angle) * 52,
+  void _paintSolarDaySky(Canvas canvas, Size size, double breath) {
+    // Crystalline faint day stars + subtle constellation geometry
+    for (final s in _dayStars) {
+      final pos = Offset(s.x * size.width, s.y * size.height);
+      final a = s.baseAlpha * (0.75 + 0.25 * breath);
+      canvas.drawCircle(
+        pos,
+        s.radius * 2.6,
+        Paint()..color = Color.fromRGBO(224, 231, 255, a * 0.42),
       );
-      final p2 = Offset(
-        sunCenter.dx + math.cos(angle) * 58,
-        sunCenter.dy + math.sin(angle) * 58,
+      canvas.drawCircle(
+        pos,
+        s.radius * 1.25,
+        Paint()..color = Color.fromRGBO(255, 255, 255, a),
       );
-      canvas.drawLine(p1, p2, tickPaint);
     }
 
-    // Crisp golden sun disc
-    final discPaint = Paint()
-      ..shader = const RadialGradient(
-        colors: [Color(0xFFFFFBEB), Color(0xFFFCD34D), Color(0xFFD97706)],
-        stops: [0.0, 0.62, 1.0],
-      ).createShader(Rect.fromCircle(center: sunCenter, radius: 22));
-    canvas.drawCircle(sunCenter, 22, discPaint);
+    // Expansive warm golden sun glowing from the top-right edge (v5 signature)
+    final sunCenter = Offset(size.width * 0.94, size.height * 0.08);
+    final coronaRadius = math.min(size.width * 0.32, 220.0) * (0.96 + 0.05 * breath);
 
-    // Ecliptic horizon sweep
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.52, size.height * 2.15),
-        width: size.width * 1.45,
-        height: size.height * 2.55,
-      ),
-      math.pi * 1.12,
-      math.pi * 0.76,
-      false,
+    canvas.drawCircle(
+      sunCenter,
+      coronaRadius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Color.fromRGBO(254, 240, 138, 0.50 + 0.06 * breath),
+            Color.fromRGBO(251, 191, 36, 0.30 + 0.05 * breath),
+            const Color(0x1EF59E0B),
+            const Color(0x00F59E0B),
+          ],
+          stops: const [0.0, 0.34, 0.65, 1.0],
+        ).createShader(Rect.fromCircle(center: sunCenter, radius: coronaRadius)),
+    );
+
+    // Subtle astrolabe orbital ring around the sun
+    canvas.drawCircle(
+      sunCenter,
+      68 + 3 * breath,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.85
-        ..color = const Color(0x1E1D4ED8),
+        ..color = Color.fromRGBO(254, 243, 199, 0.24 + 0.06 * breath),
+    );
+
+    // Soft glowing solar disc
+    final discR = 40.0 + 2.0 * breath;
+    canvas.drawCircle(
+      sunCenter,
+      discR,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [
+            Color(0xDDFFFBEB),
+            Color(0xCCFDE047),
+            Color(0x88F59E0B),
+            Color(0x00F59E0B),
+          ],
+          stops: [0.0, 0.45, 0.78, 1.0],
+        ).createShader(Rect.fromCircle(center: sunCenter, radius: discR)),
+    );
+
+    // Gentle left-side cobalt scrim guarantees AA contrast for hero copy
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0x4A172554),
+            Color(0x281E3A8A),
+            Color(0x001E3A8A),
+          ],
+          stops: [0.0, 0.58, 0.92],
+        ).createShader(Offset.zero & size),
     );
   }
 
-  void _paintNightSky(
+  void _paintStarryNightSky(
     Canvas canvas,
     Size size,
     double breath, {
     required bool isPitchBlack,
   }) {
-    // Restrained celestial nebula + horizon luminance
+    // Subtle indigo-violet nebula glow on right for Obsidian Night
     if (!isPitchBlack) {
-      final glowCenter = Offset(size.width * 0.80, size.height * 0.24);
+      final glowCenter = Offset(size.width * 0.78, size.height * 0.22);
       canvas.drawCircle(
         glowCenter,
-        size.width * 0.44,
+        size.width * 0.45,
         Paint()
           ..shader = const RadialGradient(
-            colors: [Color(0x2E3B82F6), Color(0x1060A5FA), Color(0x00000000)],
+            colors: [
+              Color(0x366366F1),
+              Color(0x143B82F6),
+              Color(0x00000000),
+            ],
             stops: [0.0, 0.52, 1.0],
           ).createShader(
-            Rect.fromCircle(center: glowCenter, radius: size.width * 0.44),
+            Rect.fromCircle(center: glowCenter, radius: size.width * 0.45),
           ),
       );
     }
 
-    // Astrolabe celestial coordinate arcs
-    final arcPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.7
-      ..color = isPitchBlack
-          ? const Color(0x1693C5FD)
-          : const Color(0x1F93C5FD);
-    canvas.drawCircle(
-      Offset(size.width * 0.84, size.height * 0.24),
-      92,
-      arcPaint,
-    );
+    // Subtle astrolabe celestial arc
     canvas.drawArc(
       Rect.fromCenter(
-        center: Offset(size.width * 0.55, size.height * 2.1),
-        width: size.width * 1.35,
-        height: size.height * 2.45,
+        center: Offset(size.width * 0.55, size.height * 2.15),
+        width: size.width * 1.38,
+        height: size.height * 2.5,
       ),
       math.pi * 1.15,
       math.pi * 0.72,
       false,
-      arcPaint,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.75
+        ..color = isPitchBlack
+            ? const Color(0x1A93C5FD)
+            : const Color(0x2893C5FD),
     );
 
-    // Subtle constellation lines connecting plotted stars
+    // v6 vector constellation lines connecting landmark stars
     final linePaint = Paint()
-      ..strokeWidth = 0.65
+      ..strokeWidth = 0.75
       ..color = isPitchBlack
-          ? const Color(0x2293C5FD)
-          : const Color(0x2C93C5FD);
+          ? const Color(0x28C7D2FE)
+          : const Color(0x38C7D2FE);
     for (final (a, b) in _constellationEdges) {
-      final sa = _stars[a];
-      final sb = _stars[b];
+      final sa = _nightStars[a];
+      final sb = _nightStars[b];
       canvas.drawLine(
         Offset(sa.x * size.width, sa.y * size.height),
         Offset(sb.x * size.width, sb.y * size.height),
@@ -400,31 +454,39 @@ class _CelestialPainter extends CustomPainter {
       );
     }
 
-    // Multi-magnitude spectral stars (softened on the left behind typography)
-    final starPaint = Paint()..style = PaintingStyle.fill;
-    for (final s in _stars) {
-      final twinkle =
-          0.68 + 0.32 * math.sin((phase + s.phaseOffset) * 2 * math.pi);
-      final leftMask = s.x < 0.44 ? 0.38 : 1.0;
-      final alpha = (s.baseAlpha *
-              twinkle *
+    // Alternating dual-layer blooming stars + 4-point sparkle crosses
+    final alphaA = 0.62 + 0.38 * breath;
+    final alphaB = 0.62 + 0.38 * (1.0 - breath);
+
+    for (final s in _nightStars) {
+      final layerAlpha = s.layerB ? alphaB : alphaA;
+      final leftMask = s.x < 0.38 ? 0.48 : 1.0;
+      final a = (s.baseAlpha *
+              layerAlpha *
               leftMask *
-              (isPitchBlack ? 0.84 : 1.0))
-          .clamp(0.08, 1.0);
+              (isPitchBlack ? 0.90 : 1.0))
+          .clamp(0.10, 1.0);
       final pos = Offset(s.x * size.width, s.y * size.height);
 
-      starPaint.color = s.warm
-          ? Color.fromRGBO(255, 241, 214, alpha)
-          : Color.fromRGBO(214, 232, 255, alpha);
-      canvas.drawCircle(pos, s.radius, starPaint);
+      // Soft lavender diffraction bloom (v5 signature glow!)
+      canvas.drawCircle(
+        pos,
+        s.radius * 3.4,
+        Paint()..color = Color.fromRGBO(199, 210, 254, a * 0.38),
+      );
+      // Brilliant white focal core
+      canvas.drawCircle(
+        pos,
+        s.radius * 1.35,
+        Paint()..color = Color.fromRGBO(255, 255, 255, a),
+      );
 
+      // Prominent 4-point sparkle cross on landmark stars
       if (s.sparkle) {
-        final arm = 5.5 + 1.5 * twinkle;
+        final arm = s.radius * 4.4 * (0.85 + 0.15 * layerAlpha);
         final glint = Paint()
-          ..color = s.warm
-              ? Color.fromRGBO(254, 240, 199, alpha * 0.70)
-              : Color.fromRGBO(219, 234, 254, alpha * 0.70)
-          ..strokeWidth = 0.9
+          ..color = Color.fromRGBO(255, 255, 255, a * 0.78)
+          ..strokeWidth = 1.05
           ..strokeCap = StrokeCap.round;
         canvas.drawLine(
           Offset(pos.dx - arm, pos.dy),
@@ -440,7 +502,34 @@ class _CelestialPainter extends CustomPainter {
     }
   }
 
+  /// Diagonal luminous glimmer sweeping left → right across the hero card.
+  void _paintSheen(Canvas canvas, Size size, double progress) {
+    final span = size.width * 1.7;
+    final x = -size.width * 0.35 + progress * span;
+    final rect = Offset.zero & size;
+    final peakAlpha = mode == AppThemeMode.pitchBlack ? 0.10 : 0.17;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment(-1.0 + (x / math.max(size.width, 1)) * 2.0, -0.4),
+          end: Alignment(
+            -1.0 + ((x + size.width * 0.34) / math.max(size.width, 1)) * 2.0,
+            1.0,
+          ),
+          colors: [
+            Colors.transparent,
+            Colors.white.withValues(alpha: peakAlpha * 0.35),
+            Colors.white.withValues(alpha: peakAlpha),
+            Colors.white.withValues(alpha: peakAlpha * 0.35),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
+        ).createShader(rect),
+    );
+  }
+
   @override
   bool shouldRepaint(covariant _CelestialPainter old) =>
-      old.mode != mode || old.phase != phase || old.colors != colors;
+      old.mode != mode || old.phase != phase;
 }

@@ -12,6 +12,7 @@ class RadarScreen extends ConsumerStatefulWidget {
     required this.onSelectAssessment,
     required this.onSelectChange,
     required this.onOpenSettings,
+    required this.onOpenSchedule,
     this.selectedId,
   });
 
@@ -19,6 +20,7 @@ class RadarScreen extends ConsumerStatefulWidget {
   final ValueChanged<Assessment> onSelectAssessment;
   final ValueChanged<ChangeEvent> onSelectChange;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenSchedule;
 
   @override
   ConsumerState<RadarScreen> createState() => _RadarScreenState();
@@ -99,6 +101,10 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                         'Radar',
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
+                    ),
+                    _ThemeCycleButton(
+                      mode: appState.themeMode,
+                      onCycle: () => _cycleTheme(appState.themeMode),
                     ),
                     if (showInlineSync)
                       IconButton(
@@ -191,7 +197,12 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
+                    _ThemeCycleButton(
+                      mode: appState.themeMode,
+                      onCycle: () => _cycleTheme(appState.themeMode),
+                    ),
+                    const SizedBox(width: 8),
                     FilledButton.icon(
                       onPressed: () => _showQuickAddDialog(context, appState),
                       icon: const Icon(Icons.add_rounded, size: 18),
@@ -201,7 +212,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                 ),
               const SizedBox(height: 18),
 
-              // Focal Celestial Hero — the ONE expressive surface on this screen
+              // Focal Celestial Hero — v5's luminous glimmer/shine + v6 constellations
               CelestialSky(
                 mode: appState.themeMode,
                 child: Padding(
@@ -216,8 +227,9 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                           assessment: nextUp,
                           refDate: now,
                           course: appState.schedule.findCourse(nextUp.courseId),
-                          isNarrow: paneWidth < 480,
+                          isNarrow: paneWidth < 540,
                           onInspect: () => widget.onSelectAssessment(nextUp),
+                          onOpenSchedule: widget.onOpenSchedule,
                         ),
                 ),
               ),
@@ -364,6 +376,12 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     );
   }
 
+  void _cycleTheme(AppThemeMode current) {
+    final values = AppThemeMode.values;
+    final next = values[(values.indexOf(current) + 1) % values.length];
+    ref.read(appControllerProvider.notifier).setTheme(next);
+  }
+
   Future<void> _showQuickAddDialog(BuildContext context, AppState state) async {
     final titleCtrl = TextEditingController();
     final dateCtrl = TextEditingController();
@@ -478,6 +496,33 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
   }
 }
 
+class _ThemeCycleButton extends StatelessWidget {
+  const _ThemeCycleButton({required this.mode, required this.onCycle});
+
+  final AppThemeMode mode;
+  final VoidCallback onCycle;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    final (icon, tooltip) = switch (mode) {
+      AppThemeMode.solarDawn => (Icons.wb_sunny_outlined, 'Theme: Solar Dawn (tap to switch)'),
+      AppThemeMode.obsidianNight => (Icons.nights_stay_outlined, 'Theme: Obsidian Night (tap to switch)'),
+      AppThemeMode.pitchBlack => (Icons.auto_awesome_outlined, 'Theme: Pitch Black (tap to switch)'),
+    };
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onCycle,
+      style: IconButton.styleFrom(
+        backgroundColor: c.surfaceElevated,
+        side: BorderSide(color: c.hairline),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      icon: Icon(icon, size: 18, color: c.ink),
+    );
+  }
+}
+
 class _NextUpBanner extends StatelessWidget {
   const _NextUpBanner({
     required this.assessment,
@@ -485,6 +530,7 @@ class _NextUpBanner extends StatelessWidget {
     required this.course,
     required this.isNarrow,
     required this.onInspect,
+    required this.onOpenSchedule,
   });
 
   final Assessment assessment;
@@ -492,10 +538,10 @@ class _NextUpBanner extends StatelessWidget {
   final Course? course;
   final bool isNarrow;
   final VoidCallback onInspect;
+  final VoidCallback onOpenSchedule;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.obs;
     final days = assessment.daysUntil(refDate);
     final countdown = switch (days) {
       null => 'Date TBD',
@@ -503,59 +549,49 @@ class _NextUpBanner extends StatelessWidget {
       1 => 'Tomorrow',
       _ => 'In $days days',
     };
-    final courseColor = parseHexColor(course?.colorHex ?? '#2563EB');
-    final urgencyCol = c.urgencyColor(assessment.urgencyAt(refDate));
+    final focusLine = assessment.warnings.isNotEmpty
+        ? assessment.warnings.first
+        : assessment.provenanceNote;
 
-    final badge = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      decoration: BoxDecoration(
-        color: c.surface.withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: urgencyCol.withValues(alpha: 0.45)),
-      ),
-      child: isNarrow
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  countdown,
-                  style: ObservatoryType.mono(
-                    context,
-                    size: 13.5,
-                    weight: FontWeight.w600,
-                    color: urgencyCol,
-                  ),
-                ),
-                if (assessment.startTime != null) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    assessment.startTime!,
-                    style: ObservatoryType.mono(context, size: 12),
-                  ),
-                ],
-              ],
-            )
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  countdown,
-                  style: ObservatoryType.mono(
-                    context,
-                    size: 14.5,
-                    weight: FontWeight.w600,
-                    color: urgencyCol,
-                  ),
-                ),
-                if (assessment.startTime != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    assessment.startTime!,
-                    style: ObservatoryType.mono(context, size: 11),
-                  ),
-                ],
-              ],
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        ElevatedButton.icon(
+          onPressed: onInspect,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: const Color(0xFF0F172A),
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
             ),
+          ),
+          icon: const Icon(Icons.menu_book_rounded, size: 16),
+          label: const Text(
+            'Inspect',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: onOpenSchedule,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: const Color(0xFF0F172A).withValues(alpha: 0.56),
+            foregroundColor: Colors.white,
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.34)),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          icon: const Icon(Icons.calendar_today_rounded, size: 15),
+          label: const Text(
+            'Schedule',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
+        ),
+      ],
     );
 
     final details = Column(
@@ -566,66 +602,110 @@ class _NextUpBanner extends StatelessWidget {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (assessment.courseId != null)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: c.surface.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(
-                    color: courseColor.withValues(alpha: 0.55),
+            // Iconic v5 warm gold "Up next" pill
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFACC15),
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.bolt_rounded,
+                    size: 14,
+                    color: Color(0xFF0F172A),
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: courseColor,
-                        shape: BoxShape.circle,
+                  const SizedBox(width: 3),
+                  Flexible(
+                    child: Text(
+                      'Up next · $countdown',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      assessment.courseId!,
-                      style: ObservatoryType.mono(
-                        context,
-                        size: 11.5,
-                        weight: FontWeight.w600,
-                        color: c.ink,
-                      ),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+            // Translucent dark-glass course + type pill (blocks star bleed-through)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B1224).withValues(alpha: 0.54),
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.22),
                 ),
               ),
-            Text(
-              assessment.type.label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: c.inkMuted,
+              child: Text(
+                [
+                  if (course?.name != null)
+                    course!.name
+                  else if (assessment.courseId != null)
+                    assessment.courseId!,
+                  assessment.type.label,
+                ].join(' · '),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            // Translucent dark-glass room pill
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B1224).withValues(alpha: 0.54),
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.20),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.place_outlined,
+                    size: 13,
+                    color: Colors.white70,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      'Room ${assessment.room ?? '—'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             ),
             if (assessment.submissionStatus != SubmissionStatus.unknown)
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2.5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: c.surface.withValues(alpha: 0.80),
+                  color: const Color(0xFF0B1224).withValues(alpha: 0.64),
                   borderRadius: BorderRadius.circular(99),
                   border: Border.all(
                     color: (assessment.submissionStatus ==
                                 SubmissionStatus.notSubmitted
-                            ? c.high
-                            : c.calm)
-                        .withValues(alpha: 0.45),
+                            ? const Color(0xFFFDE047)
+                            : const Color(0xFF6EE7B7))
+                        .withValues(alpha: 0.55),
                   ),
                 ),
                 child: Text(
@@ -635,17 +715,21 @@ class _NextUpBanner extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     color: assessment.submissionStatus ==
                             SubmissionStatus.notSubmitted
-                        ? c.high
-                        : c.calm,
+                        ? const Color(0xFFFDE047)
+                        : const Color(0xFF6EE7B7),
                   ),
                 ),
               ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Text(
           assessment.title,
-          style: ObservatoryType.display(context, size: isNarrow ? 26 : 30),
+          style: ObservatoryType.display(
+            context,
+            size: isNarrow ? 21 : 26,
+            color: Colors.white,
+          ),
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -653,21 +737,87 @@ class _NextUpBanner extends StatelessWidget {
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(
-              assessment.dateIso ?? 'Date not set',
-              style: ObservatoryType.mono(context, size: 12.5),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.calendar_today_outlined,
+                  size: 14,
+                  color: Colors.white70,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    '${assessment.dateIso ?? 'Date not set'}${assessment.startTime != null ? ' · ${assessment.startTime}' : ''}',
+                    style: ObservatoryType.mono(
+                      context,
+                      size: 12.5,
+                      color: Colors.white.withValues(alpha: 0.90),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-            if (assessment.startTime == null)
-              Text(
-                '—',
-                style: ObservatoryType.mono(context, size: 12.5),
+            if (assessment.instructor != null)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.person_outline_rounded,
+                    size: 15,
+                    color: Colors.white70,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      assessment.instructor!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
-            Text(
-              'Room ${assessment.room ?? '—'}',
-              style: TextStyle(fontSize: 13, color: c.inkMuted),
-            ),
           ],
         ),
+        if (focusLine != null && focusLine.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B1224).withValues(alpha: 0.52),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 14,
+                  color: Color(0xFFFDE047),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    focusLine,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.white.withValues(alpha: 0.90),
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
 
@@ -679,16 +829,16 @@ class _NextUpBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 details,
-                const SizedBox(height: 12),
-                badge,
+                const SizedBox(height: 14),
+                actions,
               ],
             )
           : Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(child: details),
-                const SizedBox(width: 16),
-                badge,
+                const SizedBox(width: 18),
+                actions,
               ],
             ),
     );
@@ -703,34 +853,55 @@ class _EmptyNextUp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.obs;
-    return Row(
+    return Wrap(
+      spacing: 16,
+      runSpacing: 12,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Expanded(
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 connected ? 'Clear skies ahead' : 'Your academic radar is ready',
-                style: ObservatoryType.display(context, size: 28),
+                style: ObservatoryType.display(
+                  context,
+                  size: 24,
+                  color: Colors.white,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
                 connected
                     ? 'No upcoming exams or unsubmitted deadlines right now.'
                     : 'Connect Moodle or an .ics calendar feed in Settings, or add an assessment to get started.',
-                style: TextStyle(fontSize: 13.5, color: c.inkMuted),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: Colors.white.withValues(alpha: 0.84),
+                ),
               ),
             ],
           ),
         ),
-        if (!connected) ...[
-          const SizedBox(width: 14),
-          FilledButton(
+        if (!connected)
+          ElevatedButton(
             onPressed: onConnect,
-            child: const Text('Connect Moodle'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF0F172A),
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: const Text(
+              'Connect Moodle',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
-        ],
       ],
     );
   }

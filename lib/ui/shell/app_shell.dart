@@ -11,6 +11,7 @@ import '../detail/detail_inspector.dart';
 import '../radar/radar_screen.dart';
 import '../schedule/schedule_screen.dart';
 import '../settings/settings_screen.dart';
+import 'sidebar_widgets.dart';
 
 enum AppTab { radar, schedule, courses, settings }
 
@@ -25,6 +26,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   AppTab _tab = AppTab.radar;
   Assessment? _selectedAssessment;
   ChangeEvent? _selectedChange;
+  DateTime? _scheduleFocusDate;
+  int _scheduleFocusSeq = 0;
 
   void _inspectAssessment(Assessment a, bool isWide) {
     if (isWide) {
@@ -108,8 +111,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         onSelectAssessment: (a) => _inspectAssessment(a, isWide),
         onSelectChange: (ev) => _inspectChange(ev, isWide),
         onOpenSettings: () => setState(() => _tab = AppTab.settings),
+        onOpenSchedule: () => setState(() => _tab = AppTab.schedule),
       ),
       AppTab.schedule => ScheduleScreen(
+        initialDate: _scheduleFocusDate,
+        focusNonce: _scheduleFocusSeq,
         onSelectAssessment: (a) => _inspectAssessment(a, isWide),
       ),
       AppTab.courses => CoursesScreen(
@@ -141,7 +147,16 @@ class _AppShellState extends ConsumerState<AppShell> {
                     _DesktopRail(
                       activeTab: _tab,
                       appState: appState,
-                      onSelect: (t) => setState(() => _tab = t),
+                      onSelect: (t) => setState(() {
+                        if (t == AppTab.schedule) _scheduleFocusDate = null;
+                        _tab = t;
+                      }),
+                      onSelectAssessment: (a) => _inspectAssessment(a, isWide),
+                      onOpenScheduleDate: (d) => setState(() {
+                        _scheduleFocusDate = d;
+                        _scheduleFocusSeq++;
+                        _tab = AppTab.schedule;
+                      }),
                       onSync: () =>
                           ref.read(appControllerProvider.notifier).syncAllSources(),
                     ),
@@ -186,7 +201,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                         label: Text('${appState.unseenChangeCount}'),
                         child: const Icon(Icons.radar_outlined),
                       ),
-                      selectedIcon: const Icon(Icons.radar),
+                      selectedIcon: Badge(
+                        isLabelVisible: appState.unseenChangeCount > 0,
+                        label: Text('${appState.unseenChangeCount}'),
+                        child: const Icon(Icons.radar),
+                      ),
                       label: 'Radar',
                     ),
                     const NavigationDestination(
@@ -217,34 +236,40 @@ class _DesktopRail extends StatelessWidget {
     required this.activeTab,
     required this.appState,
     required this.onSelect,
+    required this.onSelectAssessment,
+    required this.onOpenScheduleDate,
     required this.onSync,
   });
 
   final AppTab activeTab;
   final AppState appState;
   final ValueChanged<AppTab> onSelect;
+  final ValueChanged<Assessment> onSelectAssessment;
+  final ValueChanged<DateTime> onOpenScheduleDate;
   final VoidCallback onSync;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    return Container(
-      width: 228,
+    return Material(
       color: c.rail,
-      padding: const EdgeInsets.fromLTRB(14, 20, 14, 16),
-      child: Column(
+      child: SizedBox(
+        width: 248,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             child: Row(
               children: [
                 ObservatoryEmblem(mode: appState.themeMode, size: 22),
-                const SizedBox(width: 10),
+                const SizedBox(width: 9),
                 Expanded(
                   child: Text(
                     'QuizRadar',
-                    style: ObservatoryType.display(context, size: 23),
+                    style: ObservatoryType.display(context, size: 19),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -252,7 +277,7 @@ class _DesktopRail extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           _RailItem(
             icon: Icons.radar_rounded,
             label: 'Radar',
@@ -260,26 +285,60 @@ class _DesktopRail extends StatelessWidget {
             selected: activeTab == AppTab.radar,
             onTap: () => onSelect(AppTab.radar),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           _RailItem(
             icon: Icons.calendar_view_week_rounded,
             label: 'Schedule',
             selected: activeTab == AppTab.schedule,
             onTap: () => onSelect(AppTab.schedule),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           _RailItem(
             icon: Icons.school_rounded,
             label: 'Courses',
             selected: activeTab == AppTab.courses,
             onTap: () => onSelect(AppTab.courses),
           ),
-          const Spacer(),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: c.hairline),
+          const SizedBox(height: 12),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MiniMonthCalendar(
+                    assessments: appState.assessments,
+                    onSelectDate: (date) {
+                      final iso =
+                          '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+                      final hit = appState.assessments
+                          .cast<Assessment?>()
+                          .firstWhere((a) => a?.dateIso == iso, orElse: () => null);
+                      if (hit != null) {
+                        onSelectAssessment(hit);
+                      } else {
+                        onOpenScheduleDate(date);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  Divider(height: 1, color: c.hairline),
+                  const SizedBox(height: 12),
+                  WeekSidebarPreview(
+                    appState: appState,
+                    onSelectAssessment: onSelectAssessment,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
           if (appState.moodleConnected ||
               appState.gmailConnected ||
               appState.icsFeedUrls.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 8),
               child: SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
@@ -305,6 +364,8 @@ class _DesktopRail extends StatelessWidget {
             onTap: () => onSelect(AppTab.settings),
           ),
         ],
+      ),
+        ),
       ),
     );
   }

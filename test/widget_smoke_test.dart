@@ -267,7 +267,11 @@ void main() {
           secureStoreProvider.overrideWithValue(_FakeSecretStore()),
         ],
         child: const MediaQuery(
-          data: MediaQueryData(size: Size(960, 800), disableAnimations: true),
+          data: MediaQueryData(
+            size: Size(960, 800),
+            disableAnimations: true,
+            textScaler: TextScaler.linear(1.35),
+          ),
           child: QuizRadarApp(),
         ),
       ),
@@ -280,7 +284,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     // Switch to Schedule while inspector stays open at 960px
-    await tester.tap(find.text('Schedule'));
+    await tester.tap(find.text('Schedule').first);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('06:00'), findsOneWidget);
     expect(find.text('21:00'), findsOneWidget);

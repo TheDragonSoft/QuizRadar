@@ -4,20 +4,22 @@ import '../core/models/models.dart';
 
 /// Celestial Observatory typography constants (self-hosted offline in assets/fonts).
 class ObservatoryType {
-  static const String displayFamily = 'InstrumentSerif';
+  static const String displayFamily = 'PlusJakartaSans';
   static const String sansFamily = 'PlusJakartaSans';
   static const String monoFamily = 'JetBrainsMono';
 
   static TextStyle display(
     BuildContext context, {
-    double size = 30,
+    double size = 26,
+    FontWeight weight = FontWeight.w700,
     Color? color,
     bool italic = false,
   }) => TextStyle(
     fontFamily: displayFamily,
     fontSize: size,
-    height: 1.12,
-    letterSpacing: -0.25,
+    fontWeight: weight,
+    height: 1.18,
+    letterSpacing: -0.45,
     fontStyle: italic ? FontStyle.italic : FontStyle.normal,
     color: color ?? context.obs.ink,
   );
@@ -253,9 +255,10 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
     textTheme: TextTheme(
       headlineSmall: TextStyle(
         fontFamily: ObservatoryType.displayFamily,
-        fontSize: 30,
-        height: 1.12,
-        letterSpacing: -0.25,
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        height: 1.18,
+        letterSpacing: -0.4,
         color: c.ink,
       ),
       titleMedium: TextStyle(

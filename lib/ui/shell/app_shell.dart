@@ -150,7 +150,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       VerticalDivider(width: 1, thickness: 1, color: c.hairline),
                       SizedBox(
                         width: 390,
-                        child: Container(
+                        child: Material(
                           color: c.surface,
                           child: liveSelected != null
                               ? AssessmentInspector(

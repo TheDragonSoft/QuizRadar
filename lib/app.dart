@@ -19,6 +19,7 @@ class QuizRadarApp extends ConsumerWidget {
       title: 'QuizRadar',
       debugShowCheckedModeBanner: false,
       theme: buildObservatoryTheme(mode),
+      themeAnimationDuration: const Duration(milliseconds: 150),
       home: asyncState.when(
         loading: () => Scaffold(
           backgroundColor: ObservatoryColors.forMode(mode).canvas,

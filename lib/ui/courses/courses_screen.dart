@@ -359,7 +359,7 @@ class _CourseCardState extends State<_CourseCard> {
                               child: Text(g.name, style: TextStyle(fontSize: 13.5, color: c.ink)),
                             ),
                             Text(
-                              '${g.rawScore} / ${g.maxScore ?? '—'}',
+                              '${_fmtNum(g.rawScore!)} / ${g.maxScore != null ? _fmtNum(g.maxScore!) : '—'}',
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
@@ -517,3 +517,6 @@ class _CompactMetric extends StatelessWidget {
     );
   }
 }
+
+String _fmtNum(double v) =>
+    v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);

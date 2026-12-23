@@ -187,8 +187,10 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
     brightness: brightness,
     primary: c.accent,
     onPrimary: mode.isDark ? const Color(0xFF071021) : Colors.white,
-    secondary: c.solarGold,
-    onSecondary: const Color(0xFF1A1200),
+    secondary: c.accent,
+    onSecondary: mode.isDark ? const Color(0xFF071021) : Colors.white,
+    secondaryContainer: c.accentSoft,
+    onSecondaryContainer: c.accent,
     error: c.critical,
     onError: Colors.white,
     surface: c.surface,
@@ -272,6 +274,42 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         side: BorderSide(color: c.hairlineStrong),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: c.surface,
+      selectedColor: c.accentSoft,
+      checkmarkColor: c.accent,
+      side: BorderSide(color: c.hairlineStrong),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.ink),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.accentSoft : c.surface,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.accent : c.inkMuted,
+        ),
+        side: WidgetStatePropertyAll(BorderSide(color: c.hairlineStrong)),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: c.surface,
+      indicatorColor: c.accentSoft,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          color: s.contains(WidgetState.selected) ? c.accent : c.inkMuted,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 12,
+          fontWeight:
+              s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
+          color: s.contains(WidgetState.selected) ? c.ink : c.inkMuted,
+        ),
       ),
     ),
   );

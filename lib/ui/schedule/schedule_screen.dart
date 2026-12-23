@@ -472,45 +472,53 @@ class _SlotTile extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: c.surfaceElevated,
         borderRadius: BorderRadius.circular(10),
-        border: Border(
-          left: BorderSide(color: color, width: 3),
-          top: BorderSide(color: c.hairline),
-          right: BorderSide(color: c.hairline),
-          bottom: BorderSide(color: c.hairline),
-        ),
+        border: Border.all(color: c.hairline),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            slot.courseId,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: c.ink,
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 3.5, color: color),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      slot.courseId,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${slot.startTime}–${slot.endTime}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: c.inkMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    if (slot.room != null || slot.slotType != null)
+                      Text(
+                        [slot.slotType, slot.room].whereType<String>().join(' · '),
+                        style: TextStyle(fontSize: 11.5, color: c.inkMuted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '${slot.startTime}–${slot.endTime}',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: c.inkMuted,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          if (slot.room != null || slot.slotType != null)
-            Text(
-              [slot.slotType, slot.room].whereType<String>().join(' · '),
-              style: TextStyle(fontSize: 11.5, color: c.inkMuted),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

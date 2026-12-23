@@ -1,0 +1,534 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../connectors/drive_sync/drive_backup.dart';
+import '../connectors/gmail/gmail_client.dart';
+import '../connectors/ics/ics_client.dart';
+import '../connectors/moodle/moodle_client.dart';
+import '../core/db/app_store.dart';
+import '../core/diff/diff_engine.dart';
+import '../core/models/models.dart';
+import '../core/plan/planner.dart';
+import '../platform/secure_store.dart';
+
+class AppState {
+  const AppState({
+    this.courses = const [],
+    this.slots = const [],
+    this.assessments = const [],
+    this.grades = const [],
+    this.forumPosts = const [],
+    this.changes = const [],
+    this.completedTopics = const {},
+    this.customEvents = const [],
+    this.icsFeedUrls = const [],
+    this.themeMode = AppThemeMode.obsidianNight,
+    this.calendarViewMode = CalendarViewMode.week,
+    this.aiBackendMode = AiBackendMode.off,
+    this.moodleUrl,
+    this.moodleSiteName,
+    this.moodleConnected = false,
+    this.gmailEmail,
+    this.gmailConnected = false,
+    this.isSyncing = false,
+    this.lastSyncSummary,
+    this.syncErrors = const [],
+    this.onboardingDone = false,
+  });
+
+  final List<Course> courses;
+  final List<ScheduleSlot> slots;
+  final List<Assessment> assessments;
+  final List<GradeItem> grades;
+  final List<ForumPost> forumPosts;
+  final List<ChangeEvent> changes;
+  final Set<String> completedTopics;
+  final List<CustomCalendarEvent> customEvents;
+  final List<String> icsFeedUrls;
+  final AppThemeMode themeMode;
+  final CalendarViewMode calendarViewMode;
+  final AiBackendMode aiBackendMode;
+  final String? moodleUrl;
+  final String? moodleSiteName;
+  final bool moodleConnected;
+  final String? gmailEmail;
+  final bool gmailConnected;
+  final bool isSyncing;
+  final String? lastSyncSummary;
+  final List<String> syncErrors;
+  final bool onboardingDone;
+
+  ScheduleData get schedule => ScheduleData(courses: courses, slots: slots);
+
+  int get unseenChangeCount => changes.where((c) => !c.seen).length;
+
+  List<Assessment> radarAssessments([DateTime? ref]) =>
+      sortForRadar(assessments, ref ?? DateTime.now());
+
+  List<ConflictAlert> conflicts([DateTime? ref]) =>
+      detectConflicts(assessments, ref ?? DateTime.now());
+
+  AppState copyWith({
+    List<Course>? courses,
+    List<ScheduleSlot>? slots,
+    List<Assessment>? assessments,
+    List<GradeItem>? grades,
+    List<ForumPost>? forumPosts,
+    List<ChangeEvent>? changes,
+    Set<String>? completedTopics,
+    List<CustomCalendarEvent>? customEvents,
+    List<String>? icsFeedUrls,
+    AppThemeMode? themeMode,
+    CalendarViewMode? calendarViewMode,
+    AiBackendMode? aiBackendMode,
+    String? moodleUrl,
+    String? moodleSiteName,
+    bool clearMoodleMeta = false,
+    bool? moodleConnected,
+    String? gmailEmail,
+    bool? gmailConnected,
+    bool? isSyncing,
+    String? lastSyncSummary,
+    List<String>? syncErrors,
+    bool? onboardingDone,
+  }) => AppState(
+    courses: courses ?? this.courses,
+    slots: slots ?? this.slots,
+    assessments: assessments ?? this.assessments,
+    grades: grades ?? this.grades,
+    forumPosts: forumPosts ?? this.forumPosts,
+    changes: changes ?? this.changes,
+    completedTopics: completedTopics ?? this.completedTopics,
+    customEvents: customEvents ?? this.customEvents,
+    icsFeedUrls: icsFeedUrls ?? this.icsFeedUrls,
+    themeMode: themeMode ?? this.themeMode,
+    calendarViewMode: calendarViewMode ?? this.calendarViewMode,
+    aiBackendMode: aiBackendMode ?? this.aiBackendMode,
+    moodleUrl: clearMoodleMeta ? null : (moodleUrl ?? this.moodleUrl),
+    moodleSiteName: clearMoodleMeta ? null : (moodleSiteName ?? this.moodleSiteName),
+    moodleConnected: moodleConnected ?? this.moodleConnected,
+    gmailEmail: gmailEmail ?? this.gmailEmail,
+    gmailConnected: gmailConnected ?? this.gmailConnected,
+    isSyncing: isSyncing ?? this.isSyncing,
+    lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
+    syncErrors: syncErrors ?? this.syncErrors,
+    onboardingDone: onboardingDone ?? this.onboardingDone,
+  );
+}
+
+final localStoreProvider = Provider<AppStore>((ref) {
+  throw UnimplementedError('AppStore must be overridden in ProviderScope');
+});
+
+final secureStoreProvider = Provider<SecureSecretStore>(
+  (ref) => SecureSecretStore(),
+);
+
+final appControllerProvider =
+    AsyncNotifierProvider<AppController, AppState>(AppController.new);
+
+class AppController extends AsyncNotifier<AppState> {
+  final _moodle = MoodleClient();
+  final _gmail = GmailClient();
+  final _ics = IcsFeedClient();
+  final _drive = DriveAppDataSync();
+  final _diff = const DiffEngine();
+
+  AppStore get _db => ref.read(localStoreProvider);
+  SecureSecretStore get _secrets => ref.read(secureStoreProvider);
+
+  @override
+  Future<AppState> build() async {
+    final courses = await _db.loadCourses();
+    final slots = await _db.loadSlots();
+    final assessments = await _db.loadAssessments();
+    final grades = await _db.loadGradeItems();
+    final forumPosts = await _db.loadForumPosts();
+    final changes = await _db.loadChangeEvents();
+    final topics = await _db.loadCompletedTopics();
+    final customEvents = await _db.loadCustomEvents();
+
+    final theme = AppThemeMode.fromString(await _db.getConfig('theme_mode'));
+    final calMode =
+        CalendarViewMode.fromString(await _db.getConfig('calendar_mode'));
+    final aiMode = AiBackendMode.fromString(await _db.getConfig('ai_mode'));
+    final moodleUrl = await _db.getConfig('moodle_url');
+    final moodleSiteName = await _db.getConfig('moodle_site_name');
+    final gmailEmail = await _db.getConfig('gmail_email');
+    final onboardingDone = (await _db.getConfig('onboarding_done')) == '1';
+    final rawFeeds = await _db.getConfig('ics_feeds');
+    final icsFeeds = _safeStringList(rawFeeds);
+
+    final hasMoodleToken = (await _secrets.readMoodleToken())?.isNotEmpty ?? false;
+    final hasGmailToken =
+        (await _secrets.readGmailAccessToken())?.isNotEmpty ?? false;
+
+    return AppState(
+      courses: courses,
+      slots: slots,
+      assessments: assessments,
+      grades: grades,
+      forumPosts: forumPosts,
+      changes: changes,
+      completedTopics: topics,
+      customEvents: customEvents,
+      icsFeedUrls: icsFeeds,
+      themeMode: theme,
+      calendarViewMode: calMode,
+      aiBackendMode: aiMode,
+      moodleUrl: moodleUrl,
+      moodleSiteName: moodleSiteName,
+      moodleConnected: hasMoodleToken && (moodleUrl?.isNotEmpty ?? false),
+      gmailEmail: gmailEmail,
+      gmailConnected: hasGmailToken,
+      onboardingDone: onboardingDone || courses.isNotEmpty || hasMoodleToken,
+    );
+  }
+
+  Future<void> setTheme(AppThemeMode mode) async {
+    await _db.setConfig('theme_mode', mode.name);
+    state = AsyncData((state.value ?? const AppState()).copyWith(themeMode: mode));
+  }
+
+  Future<void> setCalendarMode(CalendarViewMode mode) async {
+    await _db.setConfig('calendar_mode', mode.name);
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(calendarViewMode: mode),
+    );
+  }
+
+  Future<void> setAiMode(AiBackendMode mode) async {
+    await _db.setConfig('ai_mode', mode.name);
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(aiBackendMode: mode),
+    );
+  }
+
+  Future<void> completeOnboarding() async {
+    await _db.setConfig('onboarding_done', '1');
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(onboardingDone: true),
+    );
+  }
+
+  Future<void> connectMoodle({
+    required String baseUrl,
+    required String username,
+    required String password,
+  }) async {
+    final cleanUrl = MoodleClient.normalizeBaseUrl(baseUrl);
+    final token = await _moodle.loginWithPassword(
+      baseUrl: cleanUrl,
+      username: username,
+      password: password,
+    );
+    final info = await _moodle.fetchSiteInfo(baseUrl: cleanUrl, token: token);
+    await _secrets.writeMoodleToken(token);
+    await _db.setConfig('moodle_url', cleanUrl);
+    await _db.setConfig('moodle_site_name', info.siteName);
+    await _db.setConfig('moodle_user_id', info.userId.toString());
+    await _db.setConfig('onboarding_done', '1');
+
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(
+        moodleUrl: cleanUrl,
+        moodleSiteName: info.siteName,
+        moodleConnected: true,
+        onboardingDone: true,
+      ),
+    );
+    await syncAllSources();
+  }
+
+  Future<void> disconnectMoodle() async {
+    await _secrets.clearMoodleToken();
+    await _db.deleteConfig('moodle_url');
+    await _db.deleteConfig('moodle_site_name');
+    await _db.deleteConfig('moodle_user_id');
+    await _db.deleteConfig('moodle_baseline_done');
+    state = AsyncData(
+      (state.value ?? const AppState()).copyWith(
+        moodleConnected: false,
+        clearMoodleMeta: true,
+      ),
+    );
+  }
+
+  Future<void> addIcsFeed(String url) async {
+    final clean = url.trim();
+    if (!clean.startsWith('https://')) {
+      throw ArgumentError('Calendar feed URL must start with https://');
+    }
+    final cur = state.value ?? const AppState();
+    final next = {...cur.icsFeedUrls, clean}.take(IcsFeedClient.maxFeeds).toList();
+    await _db.setConfig('ics_feeds', jsonEncode(next));
+    state = AsyncData(cur.copyWith(icsFeedUrls: next));
+  }
+
+  Future<void> removeIcsFeed(String url) async {
+    final cur = state.value ?? const AppState();
+    final next = cur.icsFeedUrls.where((u) => u != url).toList();
+    await _db.setConfig('ics_feeds', jsonEncode(next));
+    state = AsyncData(cur.copyWith(icsFeedUrls: next));
+  }
+
+  Future<void> syncAllSources() async {
+    final startState = state.value ?? const AppState();
+    if (startState.isSyncing) return;
+    state = AsyncData(
+      startState.copyWith(isSyncing: true, syncErrors: const []),
+    );
+
+    final nowUtc = DateTime.now().toUtc();
+    final errors = <String>[];
+    final newChanges = <ChangeEvent>[];
+
+    try {
+      // 1. Moodle
+      final moodleToken = await _secrets.readMoodleToken();
+      final moodleUrl = startState.moodleUrl;
+      if (moodleToken != null && moodleToken.isNotEmpty && moodleUrl != null) {
+        try {
+          final isBaseline =
+              (await _db.getConfig('moodle_baseline_done')) != '1';
+          final uidStr = await _db.getConfig('moodle_user_id');
+          final prevMoodleAssess = startState.assessments
+              .where((a) => a.source == AssessmentSource.moodle)
+              .toList();
+          final payload = await _moodle.syncAll(
+            baseUrl: moodleUrl,
+            token: moodleToken,
+            existingSchedule: startState.schedule,
+            nowUtc: nowUtc,
+            cachedUserId: int.tryParse(uidStr ?? ''),
+            previousSubmissionStatuses: {
+              for (final a in prevMoodleAssess) a.id: a.submissionStatus,
+            },
+          );
+          errors.addAll(payload.errors);
+
+          if (payload.courses.isNotEmpty) {
+            await _db.saveCourses(payload.courses);
+          }
+          final diffs = _diff.diffMoodle(
+            isBaseline: isBaseline,
+            nowUtc: nowUtc,
+            previousAssessments: prevMoodleAssess,
+            nextAssessments: payload.assessments,
+            previousGrades: startState.grades,
+            nextGrades: payload.grades,
+            previousPosts: startState.forumPosts,
+            nextPosts: payload.forumPosts,
+          );
+          newChanges.addAll(diffs);
+
+          await _db.upsertAssessments(payload.assessments);
+          await _db.upsertGradeItems(payload.grades);
+          await _db.upsertForumPosts(payload.forumPosts);
+          // Only mark baseline complete when Moodle actually synced courses cleanly.
+          if (payload.courses.isNotEmpty && payload.errors.isEmpty) {
+            await _db.setConfig('moodle_baseline_done', '1');
+          }
+        } catch (e) {
+          errors.add('Moodle sync failed: $e');
+        }
+      }
+
+      // 2. Gmail (when connected)
+      final gmailToken = await _secrets.readGmailAccessToken();
+      if (gmailToken != null && gmailToken.isNotEmpty) {
+        try {
+          final isBaseline =
+              (await _db.getConfig('gmail_baseline_done')) != '1';
+          final lastEpoch =
+              int.tryParse(await _db.getConfig('gmail_last_epoch') ?? '');
+          final seenIds = _safeStringList(await _db.getConfig('gmail_seen_ids'));
+          final freshCourses = await _db.loadCourses();
+          final freshSlots = await _db.loadSlots();
+          final res = await _gmail.syncAcademic(
+            accessToken: gmailToken,
+            schedule: ScheduleData(courses: freshCourses, slots: freshSlots),
+            nowUtc: nowUtc,
+            studentEmail: startState.gmailEmail,
+            lastCheckedEpoch: lastEpoch,
+            previousSeenIds: seenIds,
+            isBaseline: isBaseline,
+          );
+          errors.addAll(res.payload.errors);
+          await _db.upsertAssessments(res.payload.assessments);
+          newChanges.addAll(res.newChangeEvents);
+          // Only advance cursor/baseline when list/fetch succeeded without errors.
+          if (res.payload.errors.isEmpty) {
+            await _db.setConfig('gmail_last_epoch', res.checkedEpoch.toString());
+            await _db.setConfig('gmail_seen_ids', jsonEncode(res.seenIds));
+            await _db.setConfig('gmail_baseline_done', '1');
+          }
+        } catch (e) {
+          errors.add('Gmail sync failed: $e');
+        }
+      }
+
+      // 3. ICS feeds
+      final latestFeeds = (state.value ?? startState).icsFeedUrls;
+      if (latestFeeds.isNotEmpty) {
+        final freshCourses = await _db.loadCourses();
+        final freshSlots = await _db.loadSlots();
+        final icsPayload = await _ics.syncFeeds(
+          feedUrls: latestFeeds,
+          schedule: ScheduleData(courses: freshCourses, slots: freshSlots),
+        );
+        errors.addAll(icsPayload.errors);
+        await _db.upsertAssessments(icsPayload.assessments);
+      }
+
+      if (newChanges.isNotEmpty) {
+        await _db.addChangeEvents(newChanges);
+      }
+
+      final nextCourses = await _db.loadCourses();
+      final nextAssessments = await _db.loadAssessments();
+      final nextGrades = await _db.loadGradeItems();
+      final nextPosts = await _db.loadForumPosts();
+      final nextChanges = await _db.loadChangeEvents();
+
+      // Merge onto FRESH state.value so concurrent UI mutations (theme/topics/disconnect) survive!
+      final latest = state.value ?? startState;
+      state = AsyncData(
+        latest.copyWith(
+          courses: nextCourses,
+          assessments: nextAssessments,
+          grades: nextGrades,
+          forumPosts: nextPosts,
+          changes: nextChanges,
+          isSyncing: false,
+          syncErrors: errors,
+          lastSyncSummary: errors.isEmpty
+              ? 'Synced ${nextAssessments.length} items${newChanges.isNotEmpty ? ' · ${newChanges.length} new updates' : ''}'
+              : 'Synced with ${errors.length} warning(s)',
+        ),
+      );
+    } catch (e) {
+      final latest = state.value ?? startState;
+      state = AsyncData(
+        latest.copyWith(
+          isSyncing: false,
+          syncErrors: [...errors, 'Sync error: $e'],
+        ),
+      );
+    } finally {
+      final latest = state.value;
+      if (latest != null && latest.isSyncing) {
+        state = AsyncData(latest.copyWith(isSyncing: false));
+      }
+    }
+  }
+
+  Future<void> toggleTopic(String assessmentId, String topicText) async {
+    final cur = state.value ?? const AppState();
+    final key = topicKeyFor(assessmentId, topicText);
+    final next = Set<String>.from(cur.completedTopics);
+    final done = !next.contains(key);
+    if (done) {
+      next.add(key);
+    } else {
+      next.remove(key);
+    }
+    await _db.setTopicDone(key, done);
+    state = AsyncData(cur.copyWith(completedTopics: next));
+  }
+
+  Future<void> markAllChangesSeen() async {
+    final cur = state.value ?? const AppState();
+    await _db.markAllChangesSeen();
+    state = AsyncData(
+      cur.copyWith(
+        changes: cur.changes.map((c) => c.copyWith(seen: true)).toList(),
+      ),
+    );
+  }
+
+  Future<void> upsertManualAssessment(Assessment assessment) async {
+    final cur = state.value ?? const AppState();
+    await _db.upsertAssessments([assessment]);
+    state = AsyncData(cur.copyWith(assessments: await _db.loadAssessments()));
+  }
+
+  Future<void> deleteAssessment(String id) async {
+    final cur = state.value ?? const AppState();
+    await _db.deleteAssessment(id);
+    state = AsyncData(cur.copyWith(assessments: await _db.loadAssessments()));
+  }
+
+  Future<void> saveCourse(Course course) async {
+    final cur = state.value ?? const AppState();
+    await _db.saveCourse(course);
+    state = AsyncData(cur.copyWith(courses: await _db.loadCourses()));
+  }
+
+  Future<void> saveSlot(ScheduleSlot slot) async {
+    final cur = state.value ?? const AppState();
+    await _db.saveSlot(slot);
+    state = AsyncData(cur.copyWith(slots: await _db.loadSlots()));
+  }
+
+  Future<void> deleteSlot(String id) async {
+    final cur = state.value ?? const AppState();
+    await _db.deleteSlot(id);
+    state = AsyncData(cur.copyWith(slots: await _db.loadSlots()));
+  }
+
+  Future<void> applyExtractedSchedule(ScheduleData extracted) async {
+    final cur = state.value ?? const AppState();
+    await _db.saveCourses(extracted.courses);
+    await _db.replaceAllSlots(extracted.slots);
+    await _db.setConfig('onboarding_done', '1');
+    state = AsyncData(
+      cur.copyWith(
+        courses: await _db.loadCourses(),
+        slots: await _db.loadSlots(),
+        onboardingDone: true,
+      ),
+    );
+  }
+
+  Future<void> pushDriveBackup(String googleAccessToken) async {
+    final cur = state.value ?? const AppState();
+    await _drive.push(
+      accessToken: googleAccessToken,
+      payload: PersonalBackupPayload(
+        schemaVersion: PersonalBackupPayload.currentSchema,
+        updatedAtIso: DateTime.now().toUtc().toIso8601String(),
+        schedule: cur.schedule,
+        completedTopicKeys: cur.completedTopics.toList(),
+        customEvents: cur.customEvents,
+        themeMode: cur.themeMode,
+      ),
+    );
+  }
+
+  Future<bool> pullDriveBackup(String googleAccessToken) async {
+    final payload = await _drive.pull(accessToken: googleAccessToken);
+    if (payload == null) return false;
+    await _db.saveCourses(payload.schedule.courses);
+    await _db.replaceAllSlots(payload.schedule.slots);
+    for (final k in payload.completedTopicKeys) {
+      await _db.setTopicDone(k, true);
+    }
+    for (final ev in payload.customEvents) {
+      await _db.saveCustomEvent(ev);
+    }
+    await _db.setConfig('theme_mode', payload.themeMode.name);
+    ref.invalidateSelf();
+    return true;
+  }
+
+  static List<String> _safeStringList(String? raw) {
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) return decoded.map((e) => e.toString()).toList();
+    } catch (_) {}
+    return const [];
+  }
+}

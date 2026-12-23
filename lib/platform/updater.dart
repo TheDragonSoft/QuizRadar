@@ -1,0 +1,140 @@
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+class ReleaseInfo {
+  const ReleaseInfo({
+    required this.version,
+    required this.notes,
+    required this.downloadUrl,
+    required this.sha256Hex,
+  });
+
+  final String version;
+  final String notes;
+  final String downloadUrl;
+  final String sha256Hex;
+}
+
+/// Lightweight SHA-256 verified OTA updater backed by GitHub Releases
+/// `latest.json`. Strictly enforces HTTPS URLs, mandatory 64-char hex SHA-256
+/// digests, and sanitized filenames.
+class AppUpdater {
+  AppUpdater({
+    Dio? dio,
+    this.manifestUrl =
+        'https://github.com/TheDragonSoft/QuizRadar/releases/latest/download/latest.json',
+  }) : _dio = dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 15),
+                receiveTimeout: const Duration(minutes: 3),
+              ),
+            );
+
+  static final _sha256Re = RegExp(r'^[0-9a-f]{64}$');
+  static final _safeVersionRe = RegExp(r'[^0-9A-Za-z._-]');
+
+  final Dio _dio;
+  final String manifestUrl;
+
+  Future<ReleaseInfo?> checkForUpdate(String currentVersion) async {
+    _requireHttps(manifestUrl);
+    final res = await _dio.get<Map<String, dynamic>>(manifestUrl);
+    final data = res.data;
+    if (data == null) return null;
+
+    final latestVersion = (data['version'] as String? ?? '').trim();
+    if (!_isNewer(latestVersion, currentVersion)) return null;
+
+    final platforms = data['platforms'] as Map<String, dynamic>? ?? const {};
+    final key = Platform.isWindows
+        ? 'windows-x86_64'
+        : Platform.isAndroid
+            ? 'android-arm64'
+            : Platform.isLinux
+                ? 'linux-x86_64'
+                : 'macos-arm64';
+
+    final entry = platforms[key] as Map<String, dynamic>?;
+    if (entry == null) return null;
+
+    final downloadUrl = (entry['url'] as String? ?? '').trim();
+    final sha256Hex = (entry['sha256'] as String? ?? '').trim().toLowerCase();
+    _requireHttps(downloadUrl);
+    if (!_sha256Re.hasMatch(sha256Hex)) {
+      throw const FormatException(
+        'Release manifest is missing a valid 64-character SHA-256 checksum.',
+      );
+    }
+
+    return ReleaseInfo(
+      version: latestVersion,
+      notes: (data['notes'] as String? ?? '').trim(),
+      downloadUrl: downloadUrl,
+      sha256Hex: sha256Hex,
+    );
+  }
+
+  /// Downloads installer to temp dir and verifies streaming SHA-256 before returning path.
+  Future<File> downloadVerified(
+    ReleaseInfo release, {
+    void Function(double progress)? onProgress,
+  }) async {
+    _requireHttps(release.downloadUrl);
+    if (!_sha256Re.hasMatch(release.sha256Hex)) {
+      throw const FormatException('Refusing download without valid SHA-256.');
+    }
+
+    final dir = await getTemporaryDirectory();
+    final safeVer = release.version.replaceAll(_safeVersionRe, '_');
+    final ext = Platform.isWindows ? 'exe' : (Platform.isAndroid ? 'apk' : 'bin');
+    final file = File(p.join(dir.path, 'quizradar_$safeVer.$ext'));
+
+    await _dio.download(
+      release.downloadUrl,
+      file.path,
+      onReceiveProgress: (received, total) {
+        if (total > 0 && onProgress != null) onProgress(received / total);
+      },
+    );
+
+    final digest = await sha256.bind(file.openRead()).first;
+    final actualHash = digest.toString().toLowerCase();
+    if (actualHash != release.sha256Hex) {
+      await file.delete();
+      throw StateError(
+        'Update integrity check failed (expected ${release.sha256Hex}, got $actualHash).',
+      );
+    }
+    return file;
+  }
+
+  static void _requireHttps(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null || uri.scheme.toLowerCase() != 'https' || uri.host.isEmpty) {
+      throw ArgumentError('Update URL must use HTTPS: $rawUrl');
+    }
+  }
+
+  static bool _isNewer(String latest, String current) {
+    final a = _parseSemver(latest);
+    final b = _parseSemver(current);
+    for (var i = 0; i < 3; i++) {
+      if (a[i] != b[i]) return a[i] > b[i];
+    }
+    return false;
+  }
+
+  static List<int> _parseSemver(String v) {
+    final clean = v.replaceFirst(RegExp(r'^v'), '').split('+').first.split('-').first;
+    final parts = clean.split('.');
+    return List.generate(
+      3,
+      (i) => i < parts.length ? (int.tryParse(parts[i]) ?? 0) : 0,
+    );
+  }
+}

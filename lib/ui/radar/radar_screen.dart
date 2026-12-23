@@ -1,0 +1,865 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/models/models.dart';
+import '../../state/app_controller.dart';
+import '../../theme/celestial_sky.dart';
+import '../../theme/tokens.dart';
+
+class RadarScreen extends ConsumerStatefulWidget {
+  const RadarScreen({
+    super.key,
+    required this.onSelectAssessment,
+    required this.onSelectChange,
+    required this.onOpenSettings,
+    this.selectedId,
+  });
+
+  final String? selectedId;
+  final ValueChanged<Assessment> onSelectAssessment;
+  final ValueChanged<ChangeEvent> onSelectChange;
+  final VoidCallback onOpenSettings;
+
+  @override
+  ConsumerState<RadarScreen> createState() => _RadarScreenState();
+}
+
+class _RadarScreenState extends ConsumerState<RadarScreen> {
+  String? _courseFilter;
+  String _search = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final c = context.obs;
+    final now = DateTime.now();
+
+    final ordered = appState.radarAssessments(now).where((a) {
+      if (_courseFilter != null && a.courseId != _courseFilter) return false;
+      if (_search.trim().isNotEmpty) {
+        final q = _search.toLowerCase();
+        return a.title.toLowerCase().contains(q) ||
+            (a.courseId?.toLowerCase().contains(q) ?? false) ||
+            (a.courseName?.toLowerCase().contains(q) ?? false);
+      }
+      return true;
+    }).toList();
+
+    final upcoming = ordered.where((a) => a.isUpcomingAt(now)).toList();
+    final nextUp = upcoming.isNotEmpty ? upcoming.first : null;
+    final conflicts = appState.conflicts(now);
+    final unseenChanges = appState.changes.where((e) => !e.seen).toList();
+
+    final todayOrSoon = upcoming
+        .where((a) {
+          final d = a.daysUntil(now);
+          return d != null && d <= 2;
+        })
+        .toList();
+    final thisWeek = upcoming
+        .where((a) {
+          final d = a.daysUntil(now);
+          return d != null && d > 2 && d <= 7;
+        })
+        .toList();
+    final later = upcoming
+        .where((a) {
+          final d = a.daysUntil(now);
+          return d == null || d > 7;
+        })
+        .toList();
+    final past = ordered.where((a) => !a.isUpcomingAt(now)).take(12).toList();
+
+    return RefreshIndicator(
+      onRefresh: () => ref.read(appControllerProvider.notifier).syncAllSources(),
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
+          20,
+          MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
+          40,
+        ),
+        children: [
+          // Responsive top action bar (zero overflow on 360px phones)
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Radar', style: Theme.of(context).textTheme.headlineSmall),
+                  if (MediaQuery.sizeOf(context).width < 960 &&
+                      (appState.moodleConnected || appState.icsFeedUrls.isNotEmpty))
+                    IconButton(
+                      tooltip: 'Sync sources',
+                      onPressed: appState.isSyncing
+                          ? null
+                          : () => ref
+                              .read(appControllerProvider.notifier)
+                              .syncAllSources(),
+                      icon: appState.isSyncing
+                          ? SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: c.accent,
+                              ),
+                            )
+                          : const Icon(Icons.sync_rounded, size: 20),
+                    ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: MediaQuery.sizeOf(context).width < 500 ? 180 : 220,
+                    height: 38,
+                    child: TextField(
+                      onChanged: (v) => setState(() => _search = v),
+                      style: const TextStyle(fontSize: 13.5),
+                      decoration: InputDecoration(
+                        hintText: 'Filter assessments…',
+                        prefixIcon:
+                            Icon(Icons.search_rounded, size: 18, color: c.inkMuted),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: () => _showQuickAddDialog(context, appState),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        const SizedBox(height: 18),
+
+        // Focal Celestial Hero — the ONE expressive surface on this screen
+        CelestialSky(
+          mode: appState.themeMode,
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: nextUp == null
+                ? _EmptyNextUp(
+                    connected: appState.moodleConnected || appState.gmailConnected,
+                    onConnect: widget.onOpenSettings,
+                  )
+                : _NextUpBanner(
+                    assessment: nextUp,
+                    refDate: now,
+                    course: appState.schedule.findCourse(nextUp.courseId),
+                    onInspect: () => widget.onSelectAssessment(nextUp),
+                  ),
+          ),
+        ),
+
+        // Honest sync error bar (only if something actually failed)
+        if (appState.syncErrors.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: c.critical.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: c.critical.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, size: 18, color: c.critical),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    appState.syncErrors.first,
+                    style: TextStyle(fontSize: 13, color: c.ink),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+
+        // Live "What Changed" feed (Moodle grade diffs, attendance shifts, prof emails)
+        if (unseenChanges.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          _ChangesStrip(
+            events: unseenChanges,
+            onSelect: widget.onSelectChange,
+            onMarkAllSeen: () =>
+                ref.read(appControllerProvider.notifier).markAllChangesSeen(),
+          ),
+        ],
+
+        // Conflict callout (only when 2 exams land within 48h)
+        if (conflicts.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: c.high.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: c.high.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.bolt_rounded, size: 18, color: c.high),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${conflicts.first.first.title} and ${conflicts.first.second.title} are within ${conflicts.first.gapHours}h of each other.',
+                    style: TextStyle(fontSize: 13, color: c.ink),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+
+        // Course filter chips
+        if (appState.courses.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilterChip(
+                label: const Text('All courses'),
+                selected: _courseFilter == null,
+                onSelected: (_) => setState(() => _courseFilter = null),
+              ),
+              for (final course in appState.courses)
+                FilterChip(
+                  label: Text(course.id),
+                  selected: _courseFilter == course.id,
+                  avatar: CircleAvatar(
+                    radius: 5,
+                    backgroundColor: parseHexColor(course.colorHex),
+                  ),
+                  onSelected: (_) => setState(
+                    () => _courseFilter =
+                        _courseFilter == course.id ? null : course.id,
+                  ),
+                ),
+            ],
+          ),
+        ],
+
+        // Urgency-grouped assessment lists
+        if (todayOrSoon.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          _SectionGroup(
+            title: 'Today & next 48 hours',
+            items: todayOrSoon,
+            refDate: now,
+            schedule: appState.schedule,
+            selectedId: widget.selectedId,
+            onTap: widget.onSelectAssessment,
+          ),
+        ],
+        if (thisWeek.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          _SectionGroup(
+            title: 'This week',
+            items: thisWeek,
+            refDate: now,
+            schedule: appState.schedule,
+            selectedId: widget.selectedId,
+            onTap: widget.onSelectAssessment,
+          ),
+        ],
+        if (later.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          _SectionGroup(
+            title: 'Upcoming',
+            items: later,
+            refDate: now,
+            schedule: appState.schedule,
+            selectedId: widget.selectedId,
+            onTap: widget.onSelectAssessment,
+          ),
+        ],
+        if (past.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          _SectionGroup(
+            title: 'Recent past',
+            items: past,
+            refDate: now,
+            schedule: appState.schedule,
+            selectedId: widget.selectedId,
+            onTap: widget.onSelectAssessment,
+          ),
+        ],
+      ],
+      ),
+    );
+  }
+
+  Future<void> _showQuickAddDialog(BuildContext context, AppState state) async {
+    final titleCtrl = TextEditingController();
+    final dateCtrl = TextEditingController();
+    final roomCtrl = TextEditingController();
+    String? selectedCourse = state.courses.isNotEmpty ? state.courses.first.id : null;
+    var selectedType = AssessmentType.classQuiz;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Text('Add assessment'),
+            content: SingleChildScrollView(
+              child: SizedBox(
+                width: 360,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: titleCtrl,
+                      autofocus: true,
+                      decoration: const InputDecoration(labelText: 'Title (e.g. Quiz 2)'),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<AssessmentType>(
+                      initialValue: selectedType,
+                      decoration: const InputDecoration(labelText: 'Type'),
+                      items: AssessmentType.values
+                          .map((t) => DropdownMenuItem(value: t, child: Text(t.label)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() => selectedType = v);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: dateCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Date (YYYY-MM-DD, optional)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (state.courses.isNotEmpty)
+                      DropdownButtonFormField<String?>(
+                        initialValue: selectedCourse,
+                        decoration: const InputDecoration(labelText: 'Course'),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('No course'),
+                          ),
+                          ...state.courses.map(
+                            (c) => DropdownMenuItem<String?>(
+                              value: c.id,
+                              child: Text(
+                                '${c.id} — ${c.name}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: (v) => setDialogState(() => selectedCourse = v),
+                      ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: roomCtrl,
+                      decoration: const InputDecoration(labelText: 'Room (optional)'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  final title = titleCtrl.text.trim();
+                  if (title.isEmpty) return;
+                  final course = state.schedule.findCourse(selectedCourse);
+                  final a = Assessment(
+                    id: 'manual:${DateTime.now().millisecondsSinceEpoch}',
+                    courseId: course?.id,
+                    courseName: course?.name,
+                    title: title,
+                    type: selectedType,
+                    source: AssessmentSource.manual,
+                    dateIso: dateCtrl.text.trim().isEmpty ? null : dateCtrl.text.trim(),
+                    room: roomCtrl.text.trim().isEmpty ? null : roomCtrl.text.trim(),
+                    provenanceNote: 'Added manually.',
+                    updatedAtIso: DateTime.now().toUtc().toIso8601String(),
+                  );
+                  await ref
+                      .read(appControllerProvider.notifier)
+                      .upsertManualAssessment(a);
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      titleCtrl.dispose();
+      dateCtrl.dispose();
+      roomCtrl.dispose();
+    }
+  }
+}
+
+class _NextUpBanner extends StatelessWidget {
+  const _NextUpBanner({
+    required this.assessment,
+    required this.refDate,
+    required this.course,
+    required this.onInspect,
+  });
+
+  final Assessment assessment;
+  final DateTime refDate;
+  final Course? course;
+  final VoidCallback onInspect;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    final days = assessment.daysUntil(refDate);
+    final countdown = switch (days) {
+      null => 'Date TBD',
+      0 => 'Today',
+      1 => 'Tomorrow',
+      _ => 'In $days days',
+    };
+    final courseColor = parseHexColor(course?.colorHex ?? '#2563EB');
+
+    return InkWell(
+      onTap: onInspect,
+      borderRadius: BorderRadius.circular(12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 4,
+            height: 64,
+            decoration: BoxDecoration(
+              color: courseColor,
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Next up',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: c.inkMuted,
+                      ),
+                    ),
+                    if (assessment.courseId != null)
+                      Text(
+                        '· ${assessment.courseId!}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: courseColor,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  assessment.title,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.3,
+                    color: c.ink,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      assessment.dateIso ?? 'Date not set',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: c.inkMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      assessment.startTime ?? '—',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: c.inkMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      'Room ${assessment.room ?? '—'}',
+                      style: TextStyle(fontSize: 13, color: c.inkMuted),
+                    ),
+                    if (assessment.submissionStatus != SubmissionStatus.unknown)
+                      Text(
+                        assessment.submissionStatus.label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: assessment.submissionStatus ==
+                                  SubmissionStatus.notSubmitted
+                              ? c.high
+                              : c.calm,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: c.surface.withValues(alpha: 0.78),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: c.hairlineStrong),
+            ),
+            child: Text(
+              countdown,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: c.urgencyColor(assessment.urgencyAt(refDate)),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyNextUp extends StatelessWidget {
+  const _EmptyNextUp({required this.connected, required this.onConnect});
+
+  final bool connected;
+  final VoidCallback onConnect;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                connected ? 'Clear skies ahead' : 'Your academic radar is ready',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.25,
+                  color: c.ink,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                connected
+                    ? 'No upcoming exams or unsubmitted deadlines right now.'
+                    : 'Connect Moodle or an .ics calendar feed in Settings, or add an assessment to get started.',
+                style: TextStyle(fontSize: 13.5, color: c.inkMuted),
+              ),
+            ],
+          ),
+        ),
+        if (!connected) ...[
+          const SizedBox(width: 14),
+          FilledButton(
+            onPressed: onConnect,
+            child: const Text('Connect Moodle'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ChangesStrip extends StatelessWidget {
+  const _ChangesStrip({
+    required this.events,
+    required this.onSelect,
+    required this.onMarkAllSeen,
+  });
+
+  final List<ChangeEvent> events;
+  final ValueChanged<ChangeEvent> onSelect;
+  final VoidCallback onMarkAllSeen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'What changed (${events.length})',
+                    style: Theme.of(context).textTheme.titleMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: onMarkAllSeen,
+                  child: const Text('Mark seen'),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: c.hairline),
+          for (final ev in events.take(5))
+            InkWell(
+              onTap: () => onSelect(ev),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                child: Row(
+                  children: [
+                    Icon(_iconFor(ev.kind), size: 17, color: c.accent),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            ev.courseId != null
+                                ? '${ev.courseId} · ${ev.title}'
+                                : ev.title,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.ink,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            ev.summary,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: c.inkMuted,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  IconData _iconFor(ChangeKind kind) => switch (kind) {
+    ChangeKind.gradeAdded || ChangeKind.gradeChanged => Icons.grade_outlined,
+    ChangeKind.attendanceChanged => Icons.how_to_reg_outlined,
+    ChangeKind.deadlineExtended => Icons.update_rounded,
+    ChangeKind.submissionChanged => Icons.upload_file_outlined,
+    ChangeKind.assignmentAdded => Icons.assignment_outlined,
+    ChangeKind.forumPost => Icons.campaign_outlined,
+    ChangeKind.professorEmail => Icons.mail_outline_rounded,
+  };
+}
+
+class _SectionGroup extends StatelessWidget {
+  const _SectionGroup({
+    required this.title,
+    required this.items,
+    required this.refDate,
+    required this.schedule,
+    required this.selectedId,
+    required this.onTap,
+  });
+
+  final String title;
+  final List<Assessment> items;
+  final DateTime refDate;
+  final ScheduleData schedule;
+  final String? selectedId;
+  final ValueChanged<Assessment> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: c.hairline),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: c.hairline),
+                _AssessmentRow(
+                  assessment: items[i],
+                  refDate: refDate,
+                  course: schedule.findCourse(items[i].courseId),
+                  selected: items[i].id == selectedId,
+                  onTap: () => onTap(items[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AssessmentRow extends StatelessWidget {
+  const _AssessmentRow({
+    required this.assessment,
+    required this.refDate,
+    required this.course,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Assessment assessment;
+  final DateTime refDate;
+  final Course? course;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    final color = parseHexColor(course?.colorHex ?? '#2563EB');
+    final days = assessment.daysUntil(refDate);
+    final urgency = assessment.urgencyAt(refDate);
+
+    return Material(
+      color: selected ? c.accentSoft : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 3.5,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      assessment.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      [
+                        if (assessment.courseId != null) assessment.courseId!,
+                        assessment.type.label,
+                        assessment.room != null ? 'Room ${assessment.room}' : 'Room —',
+                        if (assessment.submissionStatus != SubmissionStatus.unknown)
+                          assessment.submissionStatus.label,
+                      ].join('  ·  '),
+                      style: TextStyle(fontSize: 12.5, color: c.inkMuted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    days == null
+                        ? 'TBD'
+                        : days < 0
+                            ? '${days.abs()}d ago'
+                            : days == 0
+                                ? 'Today'
+                                : '${days}d',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: c.urgencyColor(urgency),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${assessment.dateIso ?? '—'}${assessment.startTime != null ? ' · ${assessment.startTime}' : ''}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: c.inkMuted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -76,300 +76,363 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
       builder: (context, constraints) {
         final paneWidth = constraints.maxWidth;
         final isCompact = paneWidth < 600;
-        final showInlineSync = MediaQuery.sizeOf(context).width < 960 &&
+        final hasSidebarIntel = unseenChanges.isNotEmpty || conflicts.isNotEmpty;
+        final isTwoColIntel = paneWidth >= 980 && hasSidebarIntel;
+        // Phone (<600) has no side rail sync button; Tablet/Desktop rails have one.
+        final showInlineSync = MediaQuery.sizeOf(context).width < 600 &&
             (appState.moodleConnected ||
                 appState.gmailConnected ||
                 appState.icsFeedUrls.isNotEmpty);
 
-        return RefreshIndicator(
-          onRefresh: () =>
-              ref.read(appControllerProvider.notifier).syncAllSources(),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              isCompact ? 16 : 24,
-              20,
-              isCompact ? 16 : 24,
-              40,
-            ),
-            children: [
-              // Responsive top action bar (zero overflow at 340px desktop-inspector & 360px mobile)
-              if (isCompact) ...[
-                Row(
+        final changesCard = unseenChanges.isEmpty
+            ? null
+            : _ChangesStrip(
+                events: unseenChanges,
+                onSelect: widget.onSelectChange,
+                onMarkAllSeen: () => ref
+                    .read(appControllerProvider.notifier)
+                    .markAllChangesSeen(),
+              );
+
+        final conflictBanner = conflicts.isEmpty
+            ? null
+            : Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: c.high.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: c.high.withValues(alpha: 0.35)),
+                ),
+                child: Row(
                   children: [
+                    Icon(Icons.bolt_rounded, size: 18, color: c.high),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Radar',
-                        style: Theme.of(context).textTheme.headlineSmall,
+                        '${conflicts.first.first.title} and ${conflicts.first.second.title} are within ${conflicts.first.gapHours}h of each other.',
+                        style: TextStyle(fontSize: 13, color: c.ink),
                       ),
-                    ),
-                    _ThemeCycleButton(
-                      mode: appState.themeMode,
-                      onCycle: () => _cycleTheme(appState.themeMode),
-                    ),
-                    if (showInlineSync)
-                      IconButton(
-                        tooltip: 'Sync sources',
-                        onPressed: appState.isSyncing
-                            ? null
-                            : () => ref
-                                .read(appControllerProvider.notifier)
-                                .syncAllSources(),
-                        icon: appState.isSyncing
-                            ? SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: c.accent,
-                                ),
-                              )
-                            : const Icon(Icons.sync_rounded, size: 20),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 38,
-                        child: TextField(
-                          onChanged: (v) => setState(() => _search = v),
-                          style: const TextStyle(fontSize: 13.5),
-                          decoration: InputDecoration(
-                            hintText: 'Search assessments…',
-                            prefixIcon: Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                              color: c.inkMuted,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.icon(
-                      onPressed: () => _showQuickAddDialog(context, appState),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add'),
                     ),
                   ],
                 ),
-              ] else
-                Row(
-                  children: [
-                    Text('Radar', style: Theme.of(context).textTheme.headlineSmall),
-                    if (showInlineSync)
-                      IconButton(
-                        tooltip: 'Sync sources',
-                        onPressed: appState.isSyncing
-                            ? null
-                            : () => ref
-                                .read(appControllerProvider.notifier)
-                                .syncAllSources(),
-                        icon: appState.isSyncing
-                            ? SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: c.accent,
-                                ),
-                              )
-                            : const Icon(Icons.sync_rounded, size: 20),
+              );
+
+        final timelineColumn = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (appState.courses.isNotEmpty) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilterChip(
+                    label: const Text('All courses'),
+                    selected: _courseFilter == null,
+                    onSelected: (_) => setState(() => _courseFilter = null),
+                  ),
+                  for (final course in appState.courses)
+                    FilterChip(
+                      label: Text(course.id),
+                      selected: _courseFilter == course.id,
+                      avatar: CircleAvatar(
+                        radius: 5,
+                        backgroundColor: parseHexColor(course.colorHex),
                       ),
-                    const Spacer(),
-                    SizedBox(
-                      width: 230,
-                      height: 38,
-                      child: TextField(
-                        onChanged: (v) => setState(() => _search = v),
-                        style: const TextStyle(fontSize: 13.5),
-                        decoration: InputDecoration(
-                          hintText: 'Filter assessments…',
-                          prefixIcon: Icon(
-                            Icons.search_rounded,
-                            size: 18,
-                            color: c.inkMuted,
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                        ),
+                      onSelected: (_) => setState(
+                        () => _courseFilter =
+                            _courseFilter == course.id ? null : course.id,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    _ThemeCycleButton(
-                      mode: appState.themeMode,
-                      onCycle: () => _cycleTheme(appState.themeMode),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.icon(
-                      onPressed: () => _showQuickAddDialog(context, appState),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add'),
-                    ),
-                  ],
-                ),
+                ],
+              ),
+            ],
+            if (todayOrSoon.isNotEmpty) ...[
               const SizedBox(height: 18),
+              _SectionGroup(
+                title: 'Today & next 48 hours',
+                items: todayOrSoon,
+                refDate: now,
+                schedule: appState.schedule,
+                selectedId: widget.selectedId,
+                onTap: widget.onSelectAssessment,
+                onOpenSchedule: widget.onOpenSchedule,
+                onDeleteManual: (a) => ref
+                    .read(appControllerProvider.notifier)
+                    .deleteAssessment(a.id),
+              ),
+            ],
+            if (thisWeek.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              _SectionGroup(
+                title: 'This week',
+                items: thisWeek,
+                refDate: now,
+                schedule: appState.schedule,
+                selectedId: widget.selectedId,
+                onTap: widget.onSelectAssessment,
+                onOpenSchedule: widget.onOpenSchedule,
+                onDeleteManual: (a) => ref
+                    .read(appControllerProvider.notifier)
+                    .deleteAssessment(a.id),
+              ),
+            ],
+            if (later.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              _SectionGroup(
+                title: 'Upcoming',
+                items: later,
+                refDate: now,
+                schedule: appState.schedule,
+                selectedId: widget.selectedId,
+                onTap: widget.onSelectAssessment,
+                onOpenSchedule: widget.onOpenSchedule,
+                onDeleteManual: (a) => ref
+                    .read(appControllerProvider.notifier)
+                    .deleteAssessment(a.id),
+              ),
+            ],
+            if (past.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              _SectionGroup(
+                title: 'Recent past',
+                items: past,
+                refDate: now,
+                schedule: appState.schedule,
+                selectedId: widget.selectedId,
+                onTap: widget.onSelectAssessment,
+                onOpenSchedule: widget.onOpenSchedule,
+                onDeleteManual: (a) => ref
+                    .read(appControllerProvider.notifier)
+                    .deleteAssessment(a.id),
+              ),
+            ],
+          ],
+        );
 
-              // Focal Celestial Hero — v5's luminous glimmer/shine + v6 constellations
-              CelestialSky(
-                mode: appState.themeMode,
-                child: Padding(
-                  padding: EdgeInsets.all(isCompact ? 18 : 22),
-                  child: nextUp == null
-                      ? _EmptyNextUp(
-                          connected:
-                              appState.moodleConnected || appState.gmailConnected,
-                          onConnect: widget.onOpenSettings,
-                        )
-                      : _NextUpBanner(
-                          assessment: nextUp,
-                          refDate: now,
-                          course: appState.schedule.findCourse(nextUp.courseId),
-                          isNarrow: paneWidth < 540,
-                          onInspect: () => widget.onSelectAssessment(nextUp),
-                          onOpenSchedule: widget.onOpenSchedule,
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: isTwoColIntel ? 1200 : 1020,
+            ),
+            child: RefreshIndicator(
+              onRefresh: () =>
+                  ref.read(appControllerProvider.notifier).syncAllSources(),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  isCompact ? 16 : 24,
+                  20,
+                  isCompact ? 16 : 24,
+                  40,
+                ),
+                children: [
+                  // Responsive top action bar (zero overflow at 340px desktop-inspector & 360px mobile)
+                  if (isCompact) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Radar',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
                         ),
-                ),
+                        _ThemeCycleButton(
+                          mode: appState.themeMode,
+                          onCycle: () => _cycleTheme(appState.themeMode),
+                        ),
+                        if (showInlineSync)
+                          IconButton(
+                            tooltip: 'Sync sources',
+                            onPressed: appState.isSyncing
+                                ? null
+                                : () => ref
+                                    .read(appControllerProvider.notifier)
+                                    .syncAllSources(),
+                            icon: appState.isSyncing
+                                ? SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: c.accent,
+                                    ),
+                                  )
+                                : const Icon(Icons.sync_rounded, size: 20),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 38,
+                            child: TextField(
+                              onChanged: (v) => setState(() => _search = v),
+                              style: const TextStyle(fontSize: 13.5),
+                              decoration: InputDecoration(
+                                hintText: 'Search assessments…',
+                                prefixIcon: Icon(
+                                  Icons.search_rounded,
+                                  size: 18,
+                                  color: c.inkMuted,
+                                ),
+                                contentPadding:
+                                    const EdgeInsets.symmetric(vertical: 0),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          onPressed: () =>
+                              _showQuickAddDialog(context, appState),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Add'),
+                        ),
+                      ],
+                    ),
+                  ] else
+                    Row(
+                      children: [
+                        Text(
+                          'Radar',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const Spacer(),
+                        SizedBox(
+                          width: 230,
+                          height: 38,
+                          child: TextField(
+                            onChanged: (v) => setState(() => _search = v),
+                            style: const TextStyle(fontSize: 13.5),
+                            decoration: InputDecoration(
+                              hintText: 'Filter assessments…',
+                              prefixIcon: Icon(
+                                Icons.search_rounded,
+                                size: 18,
+                                color: c.inkMuted,
+                              ),
+                              contentPadding:
+                                  const EdgeInsets.symmetric(vertical: 0),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _ThemeCycleButton(
+                          mode: appState.themeMode,
+                          onCycle: () => _cycleTheme(appState.themeMode),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          onPressed: () =>
+                              _showQuickAddDialog(context, appState),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Add'),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 18),
+
+                  // Focal Celestial Hero — v5's luminous glimmer/shine + v6 constellations
+                  CelestialSky(
+                    mode: appState.themeMode,
+                    child: Padding(
+                      padding: EdgeInsets.all(isCompact ? 18 : 22),
+                      child: nextUp == null
+                          ? _EmptyNextUp(
+                              connected: appState.moodleConnected ||
+                                  appState.gmailConnected,
+                              onConnect: widget.onOpenSettings,
+                            )
+                          : _NextUpBanner(
+                              assessment: nextUp,
+                              refDate: now,
+                              course:
+                                  appState.schedule.findCourse(nextUp.courseId),
+                              isNarrow: paneWidth < 540,
+                              onInspect: () =>
+                                  widget.onSelectAssessment(nextUp),
+                              onOpenSchedule: widget.onOpenSchedule,
+                            ),
+                    ),
+                  ),
+
+                  // Honest sync error bar (only if something actually failed)
+                  if (appState.syncErrors.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.critical.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: c.critical.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            size: 18,
+                            color: c.critical,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              appState.syncErrors.first,
+                              style: TextStyle(fontSize: 13, color: c.ink),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 18),
+
+                  // Desktop 2-column workspace: deadlines left, live intelligence right
+                  if (isTwoColIntel)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: timelineColumn),
+                        const SizedBox(width: 20),
+                        SizedBox(
+                          width: 332,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (conflictBanner != null) ...[
+                                conflictBanner,
+                                const SizedBox(height: 14),
+                              ],
+                              if (changesCard != null) changesCard,
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    if (changesCard != null) ...[
+                      changesCard,
+                      const SizedBox(height: 16),
+                    ],
+                    if (conflictBanner != null) ...[
+                      conflictBanner,
+                      const SizedBox(height: 16),
+                    ],
+                    timelineColumn,
+                  ],
+                ],
               ),
-
-        // Honest sync error bar (only if something actually failed)
-        if (appState.syncErrors.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: c.critical.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: c.critical.withValues(alpha: 0.35)),
             ),
-            child: Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, size: 18, color: c.critical),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    appState.syncErrors.first,
-                    style: TextStyle(fontSize: 13, color: c.ink),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-
-        // Live "What Changed" feed (Moodle grade diffs, attendance shifts, prof emails)
-        if (unseenChanges.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          _ChangesStrip(
-            events: unseenChanges,
-            onSelect: widget.onSelectChange,
-            onMarkAllSeen: () =>
-                ref.read(appControllerProvider.notifier).markAllChangesSeen(),
-          ),
-        ],
-
-        // Conflict callout (only when 2 exams land within 48h)
-        if (conflicts.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: c.high.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: c.high.withValues(alpha: 0.35)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.bolt_rounded, size: 18, color: c.high),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '${conflicts.first.first.title} and ${conflicts.first.second.title} are within ${conflicts.first.gapHours}h of each other.',
-                    style: TextStyle(fontSize: 13, color: c.ink),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-
-        // Course filter chips
-        if (appState.courses.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilterChip(
-                label: const Text('All courses'),
-                selected: _courseFilter == null,
-                onSelected: (_) => setState(() => _courseFilter = null),
-              ),
-              for (final course in appState.courses)
-                FilterChip(
-                  label: Text(course.id),
-                  selected: _courseFilter == course.id,
-                  avatar: CircleAvatar(
-                    radius: 5,
-                    backgroundColor: parseHexColor(course.colorHex),
-                  ),
-                  onSelected: (_) => setState(
-                    () => _courseFilter =
-                        _courseFilter == course.id ? null : course.id,
-                  ),
-                ),
-            ],
-          ),
-        ],
-
-        // Urgency-grouped assessment lists
-        if (todayOrSoon.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          _SectionGroup(
-            title: 'Today & next 48 hours',
-            items: todayOrSoon,
-            refDate: now,
-            schedule: appState.schedule,
-            selectedId: widget.selectedId,
-            onTap: widget.onSelectAssessment,
-          ),
-        ],
-        if (thisWeek.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          _SectionGroup(
-            title: 'This week',
-            items: thisWeek,
-            refDate: now,
-            schedule: appState.schedule,
-            selectedId: widget.selectedId,
-            onTap: widget.onSelectAssessment,
-          ),
-        ],
-        if (later.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          _SectionGroup(
-            title: 'Upcoming',
-            items: later,
-            refDate: now,
-            schedule: appState.schedule,
-            selectedId: widget.selectedId,
-            onTap: widget.onSelectAssessment,
-          ),
-        ],
-        if (past.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          _SectionGroup(
-            title: 'Recent past',
-            items: past,
-            refDate: now,
-            schedule: appState.schedule,
-            selectedId: widget.selectedId,
-            onTap: widget.onSelectAssessment,
-          ),
-        ],
-            ],
           ),
         );
       },
@@ -1018,6 +1081,8 @@ class _SectionGroup extends StatelessWidget {
     required this.schedule,
     required this.selectedId,
     required this.onTap,
+    required this.onOpenSchedule,
+    required this.onDeleteManual,
   });
 
   final String title;
@@ -1026,6 +1091,8 @@ class _SectionGroup extends StatelessWidget {
   final ScheduleData schedule;
   final String? selectedId;
   final ValueChanged<Assessment> onTap;
+  final VoidCallback onOpenSchedule;
+  final ValueChanged<Assessment> onDeleteManual;
 
   @override
   Widget build(BuildContext context) {
@@ -1043,6 +1110,7 @@ class _SectionGroup extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: c.hairline),
           ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               for (var i = 0; i < items.length; i++) ...[
@@ -1053,6 +1121,10 @@ class _SectionGroup extends StatelessWidget {
                   course: schedule.findCourse(items[i].courseId),
                   selected: items[i].id == selectedId,
                   onTap: () => onTap(items[i]),
+                  onOpenSchedule: onOpenSchedule,
+                  onDeleteManual: items[i].source == AssessmentSource.manual
+                      ? () => onDeleteManual(items[i])
+                      : null,
                 ),
               ],
             ],
@@ -1070,6 +1142,8 @@ class _AssessmentRow extends StatelessWidget {
     required this.course,
     required this.selected,
     required this.onTap,
+    required this.onOpenSchedule,
+    this.onDeleteManual,
   });
 
   final Assessment assessment;
@@ -1077,6 +1151,58 @@ class _AssessmentRow extends StatelessWidget {
   final Course? course;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback onOpenSchedule;
+  final VoidCallback? onDeleteManual;
+
+  Future<void> _showContextMenu(BuildContext context, Offset globalPos) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(globalPos.dx, globalPos.dy, 1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(
+          value: 'inspect',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.menu_book_outlined, size: 18),
+            title: Text('Inspect details'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'schedule',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.calendar_view_week_outlined, size: 18),
+            title: Text('Open in Schedule'),
+          ),
+        ),
+        if (onDeleteManual != null)
+          const PopupMenuItem(
+            value: 'delete',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.delete_outline_rounded, size: 18),
+              title: Text('Delete manual item'),
+            ),
+          ),
+      ],
+    );
+    if (choice == 'inspect') {
+      onTap();
+    } else if (choice == 'schedule') {
+      onOpenSchedule();
+    } else if (choice == 'delete') {
+      onDeleteManual?.call();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1085,92 +1211,144 @@ class _AssessmentRow extends StatelessWidget {
     final days = assessment.daysUntil(refDate);
     final urgency = assessment.urgencyAt(refDate);
 
-    return Material(
-      color: selected ? c.accentSoft : Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          child: Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      assessment.title,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: c.ink,
-                      ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapDown: (details) =>
+          _showContextMenu(context, details.globalPosition),
+      child: Material(
+        color: selected ? c.accentSoft : Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: LayoutBuilder(
+            builder: (ctx, rowConstraints) {
+              final scale = MediaQuery.textScalerOf(ctx).scale(1.0);
+              final stackMeta = rowConstraints.maxWidth < 360 * scale;
+              final countdownText = days == null
+                  ? 'TBD'
+                  : days < 0
+                      ? '${days.abs()}d ago'
+                      : days == 0
+                          ? 'Today'
+                          : '${days}d';
+              final dateText =
+                  '${assessment.dateIso ?? '—'}${assessment.startTime != null ? ' · ${assessment.startTime}' : ''}';
+
+              final titleAndMeta = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    assessment.title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: c.ink,
                     ),
-                    const SizedBox(height: 3),
+                  ),
+                  const SizedBox(height: 3),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (assessment.courseId != null)
+                        Text(
+                          assessment.courseId!,
+                          style: ObservatoryType.mono(
+                            ctx,
+                            size: 11.5,
+                            weight: FontWeight.w600,
+                            color: c.ink,
+                          ),
+                        ),
+                      Text(
+                        [
+                          assessment.type.label,
+                          assessment.room != null
+                              ? 'Room ${assessment.room}'
+                              : 'Room —',
+                          if (assessment.submissionStatus !=
+                              SubmissionStatus.unknown)
+                            assessment.submissionStatus.label,
+                        ].join(' · '),
+                        style: TextStyle(fontSize: 12.5, color: c.inkMuted),
+                      ),
+                    ],
+                  ),
+                  if (stackMeta) ...[
+                    const SizedBox(height: 5),
                     Wrap(
                       spacing: 8,
                       runSpacing: 2,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        if (assessment.courseId != null)
-                          Text(
-                            assessment.courseId!,
-                            style: ObservatoryType.mono(
-                              context,
-                              size: 11.5,
-                              weight: FontWeight.w600,
-                              color: c.ink,
-                            ),
-                          ),
                         Text(
-                          [
-                            assessment.type.label,
-                            assessment.room != null ? 'Room ${assessment.room}' : 'Room —',
-                            if (assessment.submissionStatus != SubmissionStatus.unknown)
-                              assessment.submissionStatus.label,
-                          ].join(' · '),
-                          style: TextStyle(fontSize: 12.5, color: c.inkMuted),
+                          countdownText,
+                          style: ObservatoryType.mono(
+                            ctx,
+                            size: 12.5,
+                            weight: FontWeight.w600,
+                            color: c.urgencyColor(urgency),
+                          ),
+                        ),
+                        Text(
+                          dateText,
+                          style: ObservatoryType.mono(ctx, size: 11),
                         ),
                       ],
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    days == null
-                        ? 'TBD'
-                        : days < 0
-                            ? '${days.abs()}d ago'
-                            : days == 0
-                                ? 'Today'
-                                : '${days}d',
-                    style: ObservatoryType.mono(
-                      context,
-                      size: 13,
-                      weight: FontWeight.w600,
-                      color: c.urgencyColor(urgency),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${assessment.dateIso ?? '—'}${assessment.startTime != null ? ' · ${assessment.startTime}' : ''}',
-                    style: ObservatoryType.mono(context, size: 11.5),
-                  ),
                 ],
-              ),
-            ],
+              );
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 13,
+                ),
+                child: Row(
+                  crossAxisAlignment: stackMeta
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: stackMeta ? 6 : 0),
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(child: titleAndMeta),
+                    if (!stackMeta) ...[
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            countdownText,
+                            style: ObservatoryType.mono(
+                              ctx,
+                              size: 13,
+                              weight: FontWeight.w600,
+                              color: c.urgencyColor(urgency),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            dateText,
+                            style: ObservatoryType.mono(ctx, size: 11.5),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models/models.dart';
 import 'vision_extractor.dart';
 
@@ -6,11 +8,15 @@ import 'vision_extractor.dart';
 ///
 /// Never invents missing times or courses; fuzzy-normalizes obvious 1-character
 /// OCR digit/letter confusions (`CSE2S2` -> `CSE252`, `08.00` -> `08:00`,
-/// `IS:30` -> `15:30`) strictly against the parsed course legend and valid
-/// 24-hour clock bounds.
+/// `1 S:OO` -> `15:00`, `01130` -> `D113 O`) strictly against the parsed course
+/// legend and valid 24-hour clock bounds.
 class TimetableOcrParser {
-  static final RegExp _courseCodeRe = RegExp(r'\b([A-Za-z]{2,5}\s?\d{2,4}[A-Za-z]?)\b');
-  static final RegExp _noisyCourseCodeRe = RegExp(r'\b([A-Za-z]{2,4}[0-9SOIl]{3,4})\b');
+  static final RegExp _courseCodeRe = RegExp(
+    r'\b([A-Za-z]{2,5}\s?\d{2,4}[A-Za-z]?)\b',
+  );
+  static final RegExp _noisyCourseCodeRe = RegExp(
+    r'\b([A-Za-z]{2,4}[0-9SOIl]{3,4})\b',
+  );
 
   static const Map<String, int> _dayMap = {
     'sun': 0,
@@ -32,11 +38,118 @@ class TimetableOcrParser {
     'saturday': 6,
   };
 
-  /// Parses row-grouped OCR lines into validated [Course]s and [ScheduleSlot]s.
+  /// Parses multiple complementary OCR passes (e.g., 3× standard + 4× contrast
+  /// stretched) and unions their validated slots without fabricating any data.
+  static ExtractedTimetableResult parseMultiPass(
+    List<List<String>> passes, {
+    String modelLabel = 'On-Device OCR + Table Parser',
+  }) {
+    final nonEmpty = passes.where((p) => p.isNotEmpty).toList();
+    if (nonEmpty.isEmpty) {
+      return ExtractedTimetableResult(
+        schedule: const ScheduleData(),
+        droppedRows: 0,
+        modelUsed: modelLabel,
+      );
+    }
+    if (nonEmpty.length == 1) {
+      return parseRows(nonEmpty.first, modelLabel: modelLabel);
+    }
+
+    final coursesById = <String, Course>{};
+    final mergedSlots = <String, ScheduleSlot>{};
+    var maxEffectiveRows = 0;
+
+    for (final passRows in nonEmpty) {
+      final parsed = _parsePassDetailed(passRows);
+      // Count only unique valid slots + genuinely dropped invalid rows so
+      // duplicate OCR lines never inflate droppedRows.
+      maxEffectiveRows = math.max(
+        maxEffectiveRows,
+        parsed.slots.length + parsed.dropped,
+      );
+
+      for (final course in parsed.courses) {
+        final prev = coursesById[course.id];
+        if (prev == null || (prev.name == prev.id && course.name != course.id)) {
+          coursesById[course.id] = course;
+        }
+      }
+
+      for (final slot in parsed.slots) {
+        final key =
+            '${slot.courseId}|${slot.dayIndex}|${slot.startTime}|${slot.endTime}';
+        final prev = mergedSlots[key];
+        if (prev == null) {
+          mergedSlots[key] = slot;
+        } else {
+          mergedSlots[key] = ScheduleSlot(
+            id: prev.id,
+            courseId: prev.courseId,
+            dayIndex: prev.dayIndex,
+            startTime: prev.startTime,
+            endTime: prev.endTime,
+            room: _pickBetterRoom(prev.room, slot.room),
+            slotType: prev.slotType ?? slot.slotType,
+            group: prev.group ?? slot.group,
+          );
+        }
+      }
+    }
+
+    final sortedSlots = mergedSlots.values.toList()
+      ..sort((a, b) {
+        final d = a.dayIndex.compareTo(b.dayIndex);
+        if (d != 0) return d;
+        final s = _toMinutes(a.startTime).compareTo(_toMinutes(b.startTime));
+        if (s != 0) return s;
+        return a.courseId.compareTo(b.courseId);
+      });
+
+    final indexedSlots = [
+      for (var i = 0; i < sortedSlots.length; i++)
+        ScheduleSlot(
+          id: 'ocr-${i + 1}',
+          courseId: sortedSlots[i].courseId,
+          dayIndex: sortedSlots[i].dayIndex,
+          startTime: sortedSlots[i].startTime,
+          endTime: sortedSlots[i].endTime,
+          room: sortedSlots[i].room,
+          slotType: sortedSlots[i].slotType,
+          group: sortedSlots[i].group,
+        ),
+    ];
+
+    final unrecovered = math.max(0, maxEffectiveRows - indexedSlots.length);
+
+    return ExtractedTimetableResult(
+      schedule: ScheduleData(
+        courses: coursesById.values.toList(),
+        slots: indexedSlots,
+      ),
+      droppedRows: unrecovered,
+      modelUsed: modelLabel,
+    );
+  }
+
+  /// Parses row-grouped OCR lines from a single pass into validated [Course]s
+  /// and [ScheduleSlot]s.
   static ExtractedTimetableResult parseRows(
     List<String> rows, {
     String modelLabel = 'On-Device OCR + Table Parser',
   }) {
+    final detailed = _parsePassDetailed(rows);
+    return ExtractedTimetableResult(
+      schedule: ScheduleData(
+        courses: detailed.courses,
+        slots: detailed.slots,
+      ),
+      droppedRows: detailed.dropped,
+      modelUsed: modelLabel,
+    );
+  }
+
+  static _PassParseResult _parsePassDetailed(List<String> rows) {
     final cleanedRows = rows
         .map((r) => r.replaceAll(RegExp(r'\s+'), ' ').trim())
         .where((r) => r.isNotEmpty)
@@ -69,8 +182,10 @@ class TimetableOcrParser {
       final day = _detectDay(row);
       final times = _extractTimeRange(row);
       final courseId = _extractCourseId(row, coursesById.keys);
-      final looksLikeSlot =
-          day != null || times != null || courseId != null || _detectType(row) != null;
+      final looksLikeSlot = day != null ||
+          times != null ||
+          courseId != null ||
+          _detectType(row) != null;
       if (!looksLikeSlot) continue;
 
       parsedCandidates.add(
@@ -129,14 +244,20 @@ class TimetableOcrParser {
       );
     }
 
-    return ExtractedTimetableResult(
-      schedule: ScheduleData(
-        courses: coursesById.values.toList(),
-        slots: slots,
-      ),
-      droppedRows: dropped,
-      modelUsed: modelLabel,
+    return _PassParseResult(
+      courses: coursesById.values.toList(),
+      slots: slots,
+      candidateCount: parsedCandidates.length,
+      dropped: dropped,
     );
+  }
+
+  static String? _pickBetterRoom(String? a, String? b) {
+    if (a == null || a.isEmpty) return b;
+    if (b == null || b.isEmpty) return a;
+    // Prefer a room with an explicit building/wing suffix (`G202 B`) over bare code.
+    if (!a.contains(' ') && b.contains(' ')) return b;
+    return a;
   }
 
   static bool _isHeaderRow(String row) {
@@ -144,10 +265,13 @@ class TimetableOcrParser {
     if (lower.contains('course id') && lower.contains('course name')) {
       return true;
     }
-    if ((lower.contains('room') || lower.contains('time slot')) &&
+    if ((lower.contains('room') ||
+            lower.contains('time slot') ||
+            lower.contains('care')) &&
         (lower.contains('group') ||
             lower.contains('type') ||
-            lower.contains('cane'))) {
+            lower.contains('cane') ||
+            lower.contains(' no'))) {
       return true;
     }
     return false;
@@ -199,11 +323,28 @@ class TimetableOcrParser {
       RegExp(r'(\d{1,2}[:.]\d{2})\s*[tT][0oO]\s*(\d{2,4})'),
       (m) => '${m.group(1)} to ${m.group(2)}',
     );
-    // `IS:30` -> `15:30`, `I4:00` -> `14:00`, `09m` -> `09:00`
+    // Space-split hour digits in 4× OCR: `1 S:30` -> `15:30`, `1 S:OO` -> `15:00`
     s = s.replaceAllMapped(
-      RegExp(r'\b([012Il])([0-9SO])([:.])([0-5][0-9])\b'),
+      RegExp(r'\b([012Il])\s+([0-9SO])([:.])([0-5O][0-9O])\b'),
       (m) =>
-          '${_fixTimeDigit(m.group(1)!)}${_fixTimeDigit(m.group(2)!)}:${m.group(4)}',
+          '${_fixTimeDigit(m.group(1)!)}${_fixTimeDigit(m.group(2)!)}:'
+          '${_fixTimeDigit(m.group(4)![0])}${_fixTimeDigit(m.group(4)![1])}',
+    );
+    // `IS:30` -> `15:30`, `O9:00` -> `09:00`, `15:OO` -> `15:00`, `I4:00` -> `14:00`
+    s = s.replaceAllMapped(
+      RegExp(r'\b([012IlO])([0-9SO])([:.])([0-5O][0-9O])\b'),
+      (m) =>
+          '${_fixTimeDigit(m.group(1)!)}${_fixTimeDigit(m.group(2)!)}:'
+          '${_fixTimeDigit(m.group(4)![0])}${_fixTimeDigit(m.group(4)![1])}',
+    );
+    // Space instead of colon immediately adjacent to `to`/`-`: `09 00 to 10 30`
+    s = s.replaceAllMapped(
+      RegExp(r'\b([012]\d)\s([0-5]\d)(?=\s*(?:to|[-–—]))', caseSensitive: false),
+      (m) => '${m.group(1)}:${m.group(2)}',
+    );
+    s = s.replaceAllMapped(
+      RegExp(r'(?:to|[-–—])\s*([012]\d)\s([0-5]\d)\b', caseSensitive: false),
+      (m) => 'to ${m.group(1)}:${m.group(2)}',
     );
     s = s.replaceAllMapped(
       RegExp(r'\b(0[7-9]|1[0-9]|2[0-3])m\b'),
@@ -224,8 +365,10 @@ class TimetableOcrParser {
       }
     }
 
-    // Fallback: two adjacent HH:MM tokens on the same row (e.g. `11:00 12:00`).
-    final pairRe = RegExp(r'\b(\d{1,2}[:.]\d{2})\s+(\d{1,2}[:.]\d{2})\b');
+    // Fallback: two adjacent time tokens on the same row (e.g. `11:00 12:00` or `16:00 1700`).
+    final pairRe = RegExp(
+      r'\b(\d{1,2}[:.]\d{2})\s+(\d{1,2}[:.]\d{2}|\d{4})\b',
+    );
     final pair = pairRe.firstMatch(s);
     if (pair != null) {
       final a = _parseClockToken(pair.group(1)!);
@@ -322,10 +465,10 @@ class TimetableOcrParser {
         ' ',
       );
     }
-    // Also strip times so `1230` isn't mistaken for a room.
+    // Strip time expressions so 4-digit times aren't mistaken for rooms.
     withoutCourse = withoutCourse.replaceAll(
       RegExp(
-        r'\b(\d{1,2}[:.]\d{2}|\d{4})\s*(?:to|[-–—])\s*(\d{1,2}[:.]\d{2}|\d{4})\b',
+        r'\b(\d{1,2}[:.]\d{2}|\d{4}|\d{2}\s\d{2})\s*(?:to|[-–—])\s*(\d{1,2}[:.]\d{2}|\d{4}|\d\s+[0-9SO][:.][0-5O][0-9O]|[012Il][0-9SO][:.][0-5O][0-9O])\b',
         caseSensitive: false,
       ),
       ' ',
@@ -334,8 +477,12 @@ class TimetableOcrParser {
       RegExp(r'\b\d{1,2}[:.]\d{2}[tT][0oO]\d{4}\b'),
       ' ',
     );
+    withoutCourse = withoutCourse.replaceAll(
+      RegExp(r'\b\d{1,2}[:.]\d{2}\s+\d{4}\b'),
+      ' ',
+    );
 
-    // Match room like `C212 O`, `G202 B`, `D1130` (`D113 O`), `C2120` (`C212 O`), `0203 0` (`D203 O`).
+    // Match room like `C212 O`, `G202 B`, `0203 0` (`D203 O`), `0222 0` (`D222 O`).
     final spaced = RegExp(r'\b([A-Z0]\d{3})\s+([OB0])\b').firstMatch(withoutCourse);
     if (spaced != null) {
       var code = spaced.group(1)!;
@@ -343,10 +490,20 @@ class TimetableOcrParser {
       final suffix = spaced.group(2) == '0' ? 'O' : spaced.group(2)!;
       return '$code $suffix';
     }
-    final merged = RegExp(r'\b([A-Z]\d{3})([OB0])\b').firstMatch(withoutCourse);
+    // Merged wing suffix: `C2120` -> `C212 O`, `01130` -> `D113 O`, `0322B` -> `D322 B`.
+    final merged = RegExp(r'\b([A-Z0]\d{3})([OB0])\b').firstMatch(withoutCourse);
     if (merged != null) {
+      var code = merged.group(1)!;
+      if (code.startsWith('0')) code = 'D${code.substring(1)}';
       final suffix = merged.group(2) == '0' ? 'O' : merged.group(2)!;
-      return '${merged.group(1)!} $suffix';
+      return '$code $suffix';
+    }
+    // Split `1` digit in room: `DI 140` -> `D114 O`.
+    final splitOne = RegExp(r'\b([A-Z])[Il1]\s+(\d{2})([OB0])\b')
+        .firstMatch(withoutCourse);
+    if (splitOne != null) {
+      final suffix = splitOne.group(3) == '0' ? 'O' : splitOne.group(3)!;
+      return '${splitOne.group(1)!}1${splitOne.group(2)!} $suffix';
     }
     final plain = RegExp(r'\b([A-Z]\d{3}[A-Z]?)\b').firstMatch(withoutCourse);
     if (plain != null) return plain.group(1)!;
@@ -356,7 +513,7 @@ class TimetableOcrParser {
   static String? _detectType(String row) {
     final lower = row.toLowerCase();
     if (lower.contains('tutorial') || lower.contains('tut')) return 'Tutorial';
-    if (lower.contains('lab')) return 'Lab';
+    if (RegExp(r'\blab\b').hasMatch(lower)) return 'Lab';
     if (lower.contains('lect') || lower.contains('lec')) return 'Lecture';
     if (lower.contains('section') || lower.contains('sec')) return 'Section';
     return null;
@@ -369,9 +526,6 @@ class TimetableOcrParser {
   }
 
   static void _propagateDays(List<_RowCandidate> rows) {
-    // Forward-fill when time stays monotonic on the same day, or look ahead
-    // when the very first row of a new day (earlier time than previous row)
-    // dropped its weekday label (e.g. R13 `08:00` right before R14 `Monday 09:00`).
     for (var i = 0; i < rows.length; i++) {
       if (rows[i].dayIndex != null) continue;
       final prevDay = i > 0 ? rows[i - 1].dayIndex : null;
@@ -379,8 +533,7 @@ class TimetableOcrParser {
       final curStart = rows[i].startTime;
 
       final nextDay = _nextExplicitDay(rows, i + 1);
-      final isClockReset =
-          prevStart != null &&
+      final isClockReset = prevStart != null &&
           curStart != null &&
           _toMinutes(curStart) < _toMinutes(prevStart);
 
@@ -405,6 +558,20 @@ class TimetableOcrParser {
     final parts = hhmm.split(':');
     return int.parse(parts[0]) * 60 + int.parse(parts[1]);
   }
+}
+
+class _PassParseResult {
+  const _PassParseResult({
+    required this.courses,
+    required this.slots,
+    required this.candidateCount,
+    required this.dropped,
+  });
+
+  final List<Course> courses;
+  final List<ScheduleSlot> slots;
+  final int candidateCount;
+  final int dropped;
 }
 
 class _RowCandidate {

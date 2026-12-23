@@ -11,9 +11,16 @@ import 'course_detail_screen.dart';
 /// - Mobile pushes [CourseDetailScreen] with Overview / Grades / Items tabs
 /// - Desktop shows side-by-side course list + [CourseDetailBody]
 class CoursesScreen extends ConsumerStatefulWidget {
-  const CoursesScreen({super.key, required this.onSelectAssessment});
+  const CoursesScreen({
+    super.key,
+    required this.onSelectAssessment,
+    this.focusedCourseId,
+    this.focusNonce = 0,
+  });
 
   final ValueChanged<Assessment> onSelectAssessment;
+  final String? focusedCourseId;
+  final int focusNonce;
 
   @override
   ConsumerState<CoursesScreen> createState() => _CoursesScreenState();
@@ -23,14 +30,31 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
   String? _selectedCourseId;
 
   @override
+  void initState() {
+    super.initState();
+    _selectedCourseId = widget.focusedCourseId;
+  }
+
+  @override
+  void didUpdateWidget(covariant CoursesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusedCourseId != null &&
+        widget.focusNonce != oldWidget.focusNonce) {
+      _selectedCourseId = widget.focusedCourseId;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final c = context.obs;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isSplit = constraints.maxWidth >= 820 && appState.courses.isNotEmpty;
+        final isSplit = constraints.maxWidth >= 600 && appState.courses.isNotEmpty;
         final isCompact = constraints.maxWidth < 600;
+        final masterWidth = constraints.maxWidth >= 960 ? 330.0 : 268.0;
+        final isNarrowMaster = isSplit && masterWidth < 290;
 
         Course? activeCourse;
         if (isSplit) {
@@ -54,13 +78,30 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                   child: Text(
                     'Courses',
                     style: Theme.of(context).textTheme.headlineSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                FilledButton.icon(
-                  onPressed: () => _showCourseDialog(context, ref),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Add course'),
-                ),
+                const SizedBox(width: 8),
+                if (isNarrowMaster)
+                  FilledButton.icon(
+                    onPressed: () => _showCourseDialog(context, ref),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 17),
+                    label: const Text('Add'),
+                  )
+                else
+                  FilledButton.icon(
+                    onPressed: () => _showCourseDialog(context, ref),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add course'),
+                  ),
               ],
             ),
             const SizedBox(height: 16),
@@ -115,7 +156,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
 
         return Row(
           children: [
-            SizedBox(width: 340, child: listView),
+            SizedBox(width: masterWidth, child: listView),
             VerticalDivider(width: 1, thickness: 1, color: c.hairline),
             Expanded(
               child: CourseDetailBody(
@@ -299,7 +340,10 @@ class _CourseSummaryCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -337,13 +381,11 @@ class _CourseSummaryCard extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (assessmentCount > 0) ...[
-                          const SizedBox(width: 8),
+                        if (assessmentCount > 0)
                           Text(
-                            '$assessmentCount items',
+                            '$assessmentCount ${assessmentCount == 1 ? 'item' : 'items'}',
                             style: TextStyle(fontSize: 11.5, color: c.inkMuted),
                           ),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -377,13 +419,17 @@ class _CourseSummaryCard extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 5),
-                                Text(
-                                  'Attendance ${minAttendance.toStringAsFixed(0)}%',
-                                  style: ObservatoryType.mono(
-                                    context,
-                                    size: 11.5,
-                                    weight: FontWeight.w600,
-                                    color: attColor,
+                                Flexible(
+                                  child: Text(
+                                    'Att. ${minAttendance.toStringAsFixed(0)}%',
+                                    style: ObservatoryType.mono(
+                                      context,
+                                      size: 11.5,
+                                      weight: FontWeight.w600,
+                                      color: attColor,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                               ],

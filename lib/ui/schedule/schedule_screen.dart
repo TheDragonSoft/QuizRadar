@@ -89,7 +89,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
     return LayoutBuilder(
       builder: (context, outerConstraints) {
-        final isCompact = outerConstraints.maxWidth < 640;
+        final isCompact = outerConstraints.maxWidth < 580;
         // On narrow phones, start in 3-Day view (centered on Today) unless the user picks Week/Day.
         final mode = (isCompact && !_userPickedMode && appState.calendarViewMode == CalendarViewMode.week)
             ? CalendarViewMode.threeDay

@@ -102,13 +102,16 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
         );
       }
 
-      // Stage 1: Instant native offline OCR + deterministic table parser (~0.6s,
-      // zero hallucination on structured university portal screenshots).
+      // Stage 1: Instant native multi-pass offline OCR + deterministic table
+      // parser (~1.1s, zero hallucination on university portal screenshots).
       if (_offlineOcr.isSupported) {
         final ext = mimeType.split('/').last;
-        final rows = await _offlineOcr.extractRowLines(bytes, extension: ext);
-        if (rows.isNotEmpty) {
-          final parsed = TimetableOcrParser.parseRows(rows);
+        final passes = await _offlineOcr.extractMultiPassRowLines(
+          bytes,
+          extension: ext,
+        );
+        if (passes.isNotEmpty) {
+          final parsed = TimetableOcrParser.parseMultiPass(passes);
           if (parsed.schedule.slots.isNotEmpty) {
             return parsed;
           }

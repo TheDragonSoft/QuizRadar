@@ -80,19 +80,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isCompact = constraints.maxWidth < 600;
-        return ListView(
-          padding: EdgeInsets.fromLTRB(
-            isCompact ? 16 : 24,
-            20,
-            isCompact ? 16 : 24,
-            48,
-          ),
-          children: [
-            Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 18),
+        final isTwoCol = constraints.maxWidth >= 900;
 
-            if (_statusMessage != null) ...[
-              Container(
+        final statusBanner = _statusMessage == null
+            ? null
+            : Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 margin: const EdgeInsets.only(bottom: 16),
                 decoration: BoxDecoration(
@@ -115,426 +107,485 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ],
                 ),
-              ),
-            ],
+              );
 
-            // 1. Clean 3-Card Visual Appearance Picker (readable in every theme)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        // 1. Clean 3-Card Visual Appearance Picker (readable in every theme)
+        final appearanceCard = Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  'Choose your Celestial Observatory theme.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 14),
+                Row(
                   children: [
-                    Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Choose your Celestial Observatory theme.',
-                      style: Theme.of(context).textTheme.bodySmall,
+                    for (var i = 0; i < AppThemeMode.values.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(
+                        child: _ThemePreviewTile(
+                          mode: AppThemeMode.values[i],
+                          selected:
+                              appState.themeMode == AppThemeMode.values[i],
+                          onTap: () => ref
+                              .read(appControllerProvider.notifier)
+                              .setTheme(AppThemeMode.values[i]),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+
+        // 2. Moodle Connector
+        final moodleCard = Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Moodle',
+                        style: Theme.of(context).textTheme.titleMedium,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        for (var i = 0; i < AppThemeMode.values.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 10),
-                          Expanded(
-                            child: _ThemePreviewTile(
-                              mode: AppThemeMode.values[i],
-                              selected:
-                                  appState.themeMode == AppThemeMode.values[i],
-                              onTap: () => ref
-                                  .read(appControllerProvider.notifier)
-                                  .setTheme(AppThemeMode.values[i]),
-                            ),
-                          ),
-                        ],
-                      ],
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (appState.moodleConnected ? c.calm : c.inkMuted)
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        appState.moodleConnected
+                            ? (appState.moodleSiteName ?? 'Connected')
+                            : 'Not connected',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: appState.moodleConnected
+                              ? c.calm
+                              : c.inkMuted,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // 2. Moodle Connector
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Moodle',
-                            style: Theme.of(context).textTheme.titleMedium,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (appState.moodleConnected ? c.calm : c.inkMuted)
-                                .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            appState.moodleConnected
-                                ? (appState.moodleSiteName ?? 'Connected')
-                                : 'Not connected',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: appState.moodleConnected
-                                  ? c.calm
-                                  : c.inkMuted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (appState.moodleConnected)
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: appState.isSyncing
-                                ? null
-                                : () => ref
-                                    .read(appControllerProvider.notifier)
-                                    .syncAllSources(),
-                            icon: const Icon(Icons.sync_rounded, size: 16),
-                            label: Text(
-                              appState.isSyncing ? 'Syncing…' : 'Sync now',
-                            ),
-                          ),
-                          OutlinedButton(
-                            onPressed: () => ref
+                const SizedBox(height: 12),
+                if (appState.moodleConnected)
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: appState.isSyncing
+                            ? null
+                            : () => ref
                                 .read(appControllerProvider.notifier)
-                                .disconnectMoodle(),
-                            child: const Text('Disconnect'),
-                          ),
-                        ],
-                      )
-                    else ...[
-                      TextField(
-                        controller: _moodleUrlCtrl,
+                                .syncAllSources(),
+                        icon: const Icon(Icons.sync_rounded, size: 16),
+                        label: Text(
+                          appState.isSyncing ? 'Syncing…' : 'Sync now',
+                        ),
+                      ),
+                      OutlinedButton(
+                        onPressed: () => ref
+                            .read(appControllerProvider.notifier)
+                            .disconnectMoodle(),
+                        child: const Text('Disconnect'),
+                      ),
+                    ],
+                  )
+                else ...[
+                  TextField(
+                    controller: _moodleUrlCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Moodle URL',
+                      hintText: 'https://e-learning.youruni.edu',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: isCompact ? double.infinity : 220,
+                        child: TextField(
+                          controller: _moodleUserCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Username'),
+                        ),
+                      ),
+                      SizedBox(
+                        width: isCompact ? double.infinity : 220,
+                        child: TextField(
+                          controller: _moodlePassCtrl,
+                          obscureText: true,
+                          decoration:
+                              const InputDecoration(labelText: 'Password'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: _busy ? null : _connectMoodle,
+                    child: Text(_busy ? 'Connecting…' : 'Connect Moodle'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+
+        // 3. Google Sign-In (Gmail & Drive) & JSON Backup
+        final googleCard = SettingsGoogleAndBackupCard(onStatus: _setStatus);
+
+        // 4. Local Alerts & Reminders
+        final alertsCard = SettingsNotificationsCard(onStatus: _setStatus);
+
+        // 5. Calendar Feeds (.ics)
+        final icsCard = Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Calendar feeds (.ics)',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Add up to 10 HTTPS calendar links. Feed URLs stay private on this device.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _icsFeedCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Moodle URL',
-                          hintText: 'https://e-learning.youruni.edu',
+                          hintText: 'https://…/export.ics',
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          SizedBox(
-                            width: isCompact ? double.infinity : 240,
-                            child: TextField(
-                              controller: _moodleUserCtrl,
-                              decoration:
-                                  const InputDecoration(labelText: 'Username'),
-                            ),
-                          ),
-                          SizedBox(
-                            width: isCompact ? double.infinity : 240,
-                            child: TextField(
-                              controller: _moodlePassCtrl,
-                              obscureText: true,
-                              decoration:
-                                  const InputDecoration(labelText: 'Password'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: _busy ? null : _connectMoodle,
-                        child: Text(_busy ? 'Connecting…' : 'Connect Moodle'),
-                      ),
-                    ],
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton(
+                      onPressed: () async {
+                        try {
+                          await ref
+                              .read(appControllerProvider.notifier)
+                              .addIcsFeed(_icsFeedCtrl.text);
+                          _icsFeedCtrl.clear();
+                          _setStatus('Calendar feed added.');
+                        } catch (e) {
+                          _setStatus('$e');
+                        }
+                      },
+                      child: const Text('Add'),
+                    ),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // 3. Google Sign-In (Gmail & Drive) & JSON Backup
-            SettingsGoogleAndBackupCard(onStatus: _setStatus),
-            const SizedBox(height: 16),
-
-            // 4. Local Alerts & Reminders
-            SettingsNotificationsCard(onStatus: _setStatus),
-            const SizedBox(height: 16),
-
-            // 5. Calendar Feeds (.ics)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Calendar feeds (.ics)',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Add up to 10 HTTPS calendar links. Feed URLs stay private on this device.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _icsFeedCtrl,
-                            decoration: const InputDecoration(
-                              hintText: 'https://…/export.ics',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        FilledButton(
-                          onPressed: () async {
-                            try {
-                              await ref
-                                  .read(appControllerProvider.notifier)
-                                  .addIcsFeed(_icsFeedCtrl.text);
-                              _icsFeedCtrl.clear();
-                              _setStatus('Calendar feed added.');
-                            } catch (e) {
-                              _setStatus('$e');
-                            }
-                          },
-                          child: const Text('Add'),
-                        ),
-                      ],
-                    ),
-                    for (final feed in appState.icsFeedUrls)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                feed,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12.5, color: c.inkMuted),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Remove feed',
-                              onPressed: () => ref
-                                  .read(appControllerProvider.notifier)
-                                  .removeIcsFeed(feed),
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 17,
-                                color: c.inkMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // 5. Timetable & Syllabus AI Import
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                for (final feed in appState.icsFeedUrls)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
                       children: [
                         Expanded(
                           child: Text(
-                            'Timetable AI import',
-                            style: Theme.of(context).textTheme.titleMedium,
+                            feed,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, color: c.inkMuted),
                           ),
                         ),
-                        if (appState.aiBackendMode != AiBackendMode.off)
-                          OutlinedButton.icon(
-                            onPressed: () => showDialog<void>(
-                              context: context,
-                              builder: (_) => const TimetableImportDialog(),
-                            ),
-                            icon: const Icon(Icons.upload_file_outlined, size: 16),
-                            label: const Text('Import'),
+                        IconButton(
+                          tooltip: 'Remove feed',
+                          onPressed: () => ref
+                              .read(appControllerProvider.notifier)
+                              .removeIcsFeed(feed),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 17,
+                            color: c.inkMuted,
                           ),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      appState.aiBackendMode == AiBackendMode.geminiByok
-                          ? VisionExtractor.verbatimDisclosure
-                          : 'Import your weekly schedule from a timetable screenshot using an on-device LiteRT-LM model, a Gemini API key, or a local Ollama server.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final entry in const [
-                          (AiBackendMode.off, 'Off', Icons.block_rounded),
-                          (
-                            AiBackendMode.onDeviceEdge,
-                            'On-Device',
-                            Icons.memory_rounded,
-                          ),
-                          (
-                            AiBackendMode.geminiByok,
-                            'Gemini Key',
-                            Icons.auto_awesome_outlined,
-                          ),
-                          (
-                            AiBackendMode.localOpenAi,
-                            'Local Server',
-                            Icons.dns_outlined,
-                          ),
-                        ])
-                          ChoiceChip(
-                            showCheckmark: true,
-                            checkmarkColor: c.accent,
-                            selectedColor: c.accentSoft,
-                            side: BorderSide(
-                              color: appState.aiBackendMode == entry.$1
-                                  ? c.accent
-                                  : c.hairlineStrong,
-                              width: appState.aiBackendMode == entry.$1 ? 1.5 : 1,
-                            ),
-                            avatar: appState.aiBackendMode == entry.$1
-                                ? null
-                                : Icon(entry.$3, size: 15, color: c.inkMuted),
-                            label: Text(
-                              entry.$2,
-                              style: TextStyle(
-                                fontWeight: appState.aiBackendMode == entry.$1
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                color: appState.aiBackendMode == entry.$1
-                                    ? c.accent
-                                    : c.ink,
-                              ),
-                            ),
-                            selected: appState.aiBackendMode == entry.$1,
-                            onSelected: (_) => ref
-                                .read(appControllerProvider.notifier)
-                                .setAiMode(entry.$1),
-                          ),
-                      ],
-                    ),
-                    if (appState.aiBackendMode == AiBackendMode.onDeviceEdge)
-                      SettingsEdgeAiPanel(onStatus: _setStatus),
-                    if (appState.aiBackendMode == AiBackendMode.geminiByok) ...[
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _geminiKeyCtrl,
-                              obscureText: true,
-                              decoration: InputDecoration(
-                                labelText: appState.hasGeminiKey
-                                    ? 'API key saved (paste to replace)'
-                                    : 'Gemini API key',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: () async {
-                              final key = _geminiKeyCtrl.text.trim();
-                              if (key.isEmpty) return;
-                              await ref
-                                  .read(appControllerProvider.notifier)
-                                  .saveGeminiApiKey(key);
-                              _geminiKeyCtrl.clear();
-                              _setStatus('Gemini key saved securely.');
-                            },
-                            child: const Text('Save'),
-                          ),
-                          if (appState.hasGeminiKey) ...[
-                            const SizedBox(width: 6),
-                            OutlinedButton(
-                              onPressed: () async {
-                                await ref
-                                    .read(appControllerProvider.notifier)
-                                    .clearGeminiApiKey();
-                                _setStatus('Gemini key cleared.');
-                              },
-                              child: const Text('Clear'),
-                            ),
-                          ],
-                        ],
+                  ),
+              ],
+            ),
+          ),
+        );
+
+        // 6. Timetable & Syllabus AI Import
+        final aiCard = Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Timetable AI import',
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                    ],
-                    if (appState.aiBackendMode == AiBackendMode.localOpenAi) ...[
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          SizedBox(
-                            width: isCompact ? double.infinity : 260,
-                            child: TextField(
-                              controller: _localUrlCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Local endpoint (Ollama / OpenAI)',
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            width: isCompact ? double.infinity : 200,
-                            child: TextField(
-                              controller: _localModelCtrl,
-                              decoration:
-                                  const InputDecoration(labelText: 'Vision model'),
-                            ),
-                          ),
-                        ],
+                    ),
+                    if (appState.aiBackendMode != AiBackendMode.off)
+                      OutlinedButton.icon(
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => const TimetableImportDialog(),
+                        ),
+                        icon: const Icon(Icons.upload_file_outlined, size: 16),
+                        label: const Text('Import'),
                       ),
-                      const SizedBox(height: 10),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  appState.aiBackendMode == AiBackendMode.geminiByok
+                      ? VisionExtractor.verbatimDisclosure
+                      : 'Import your weekly schedule from a timetable screenshot using an on-device LiteRT-LM model, a Gemini API key, or a local Ollama server.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final entry in const [
+                      (AiBackendMode.off, 'Off', Icons.block_rounded),
+                      (
+                        AiBackendMode.onDeviceEdge,
+                        'On-Device',
+                        Icons.memory_rounded,
+                      ),
+                      (
+                        AiBackendMode.geminiByok,
+                        'Gemini Key',
+                        Icons.auto_awesome_outlined,
+                      ),
+                      (
+                        AiBackendMode.localOpenAi,
+                        'Local Server',
+                        Icons.dns_outlined,
+                      ),
+                    ])
+                      ChoiceChip(
+                        showCheckmark: true,
+                        checkmarkColor: c.accent,
+                        selectedColor: c.accentSoft,
+                        side: BorderSide(
+                          color: appState.aiBackendMode == entry.$1
+                              ? c.accent
+                              : c.hairlineStrong,
+                          width: appState.aiBackendMode == entry.$1 ? 1.5 : 1,
+                        ),
+                        avatar: appState.aiBackendMode == entry.$1
+                            ? null
+                            : Icon(entry.$3, size: 15, color: c.inkMuted),
+                        label: Text(
+                          entry.$2,
+                          style: TextStyle(
+                            fontWeight: appState.aiBackendMode == entry.$1
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: appState.aiBackendMode == entry.$1
+                                ? c.accent
+                                : c.ink,
+                          ),
+                        ),
+                        selected: appState.aiBackendMode == entry.$1,
+                        onSelected: (_) => ref
+                            .read(appControllerProvider.notifier)
+                            .setAiMode(entry.$1),
+                      ),
+                  ],
+                ),
+                if (appState.aiBackendMode == AiBackendMode.onDeviceEdge)
+                  SettingsEdgeAiPanel(onStatus: _setStatus),
+                if (appState.aiBackendMode == AiBackendMode.geminiByok) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _geminiKeyCtrl,
+                          obscureText: true,
+                          decoration: InputDecoration(
+                            labelText: appState.hasGeminiKey
+                                ? 'API key saved (paste to replace)'
+                                : 'Gemini API key',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       FilledButton(
                         onPressed: () async {
-                          try {
+                          final key = _geminiKeyCtrl.text.trim();
+                          if (key.isEmpty) return;
+                          await ref
+                              .read(appControllerProvider.notifier)
+                              .saveGeminiApiKey(key);
+                          _geminiKeyCtrl.clear();
+                          _setStatus('Gemini key saved securely.');
+                        },
+                        child: const Text('Save'),
+                      ),
+                      if (appState.hasGeminiKey) ...[
+                        const SizedBox(width: 6),
+                        OutlinedButton(
+                          onPressed: () async {
                             await ref
                                 .read(appControllerProvider.notifier)
-                                .saveLocalAiConfig(
-                                  url: _localUrlCtrl.text,
-                                  model: _localModelCtrl.text,
-                                );
-                            _setStatus('Local AI endpoint saved.');
-                          } catch (e) {
-                            _setStatus('$e');
-                          }
-                        },
-                        child: const Text('Save local AI'),
+                                .clearGeminiApiKey();
+                            _setStatus('Gemini key cleared.');
+                          },
+                          child: const Text('Clear'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+                if (appState.aiBackendMode == AiBackendMode.localOpenAi) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: isCompact ? double.infinity : 260,
+                        child: TextField(
+                          controller: _localUrlCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Local endpoint (Ollama / OpenAI)',
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: isCompact ? double.infinity : 200,
+                        child: TextField(
+                          controller: _localModelCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Vision model'),
+                        ),
                       ),
                     ],
-                  ],
-                ),
-              ),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton(
+                    onPressed: () async {
+                      try {
+                        await ref
+                            .read(appControllerProvider.notifier)
+                            .saveLocalAiConfig(
+                              url: _localUrlCtrl.text,
+                              model: _localModelCtrl.text,
+                            );
+                        _setStatus('Local AI endpoint saved.');
+                      } catch (e) {
+                        _setStatus('$e');
+                      }
+                    },
+                    child: const Text('Save local AI'),
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: 16),
+          ),
+        );
 
-            // 6. Updates
-            SettingsUpdatesCard(onStatus: _setStatus),
-          ],
+        // 7. Updates
+        final updatesCard = SettingsUpdatesCard(onStatus: _setStatus);
+
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: isTwoCol ? 1120 : (isCompact ? double.infinity : 740),
+            ),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                isCompact ? 16 : 24,
+                20,
+                isCompact ? 16 : 24,
+                48,
+              ),
+              children: [
+                Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: 18),
+                if (statusBanner != null) statusBanner,
+                if (isTwoCol)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          children: [
+                            appearanceCard,
+                            const SizedBox(height: 16),
+                            moodleCard,
+                            const SizedBox(height: 16),
+                            googleCard,
+                            const SizedBox(height: 16),
+                            updatesCard,
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            alertsCard,
+                            const SizedBox(height: 16),
+                            icsCard,
+                            const SizedBox(height: 16),
+                            aiCard,
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  appearanceCard,
+                  const SizedBox(height: 16),
+                  moodleCard,
+                  const SizedBox(height: 16),
+                  googleCard,
+                  const SizedBox(height: 16),
+                  alertsCard,
+                  const SizedBox(height: 16),
+                  icsCard,
+                  const SizedBox(height: 16),
+                  aiCard,
+                  const SizedBox(height: 16),
+                  updatesCard,
+                ],
+              ],
+            ),
+          ),
         );
       },
     );

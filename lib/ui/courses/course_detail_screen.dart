@@ -344,23 +344,29 @@ class _CourseDetailBodyState extends State<CourseDetailBody> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Text(
-                              'Target ${_targetFinal.toInt()}%',
-                              style: ObservatoryType.mono(context, size: 12.5),
-                            ),
-                            const Spacer(),
-                            Text(
-                              verdict,
-                              style: ObservatoryType.mono(
-                                context,
-                                size: 13,
-                                weight: FontWeight.w700,
-                                color: whatIf.achievable ? c.calm : c.critical,
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 4,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Target ${_targetFinal.toInt()}%',
+                                style: ObservatoryType.mono(context, size: 12.5),
                               ),
-                            ),
-                          ],
+                              Text(
+                                verdict,
+                                style: ObservatoryType.mono(
+                                  context,
+                                  size: 13,
+                                  weight: FontWeight.w700,
+                                  color: whatIf.achievable ? c.calm : c.critical,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         Slider(
                           min: 50,
@@ -389,7 +395,7 @@ class _CourseDetailBodyState extends State<CourseDetailBody> {
             ),
             child: Text(
               upcomingCount > 0
-                  ? 'No Moodle attendance or grades synced yet. Check the Items tab for $upcomingCount upcoming assessments.'
+                  ? 'No Moodle attendance or grades synced yet. Check the Items tab for $upcomingCount upcoming ${upcomingCount == 1 ? 'assessment' : 'assessments'}.'
                   : 'No attendance, grades, or assessments synced for this course yet.',
               style: TextStyle(fontSize: 13.5, color: c.inkMuted),
             ),

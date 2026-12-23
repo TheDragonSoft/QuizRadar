@@ -388,6 +388,93 @@ Here is the extracted schedule:
       expect(thuSlots.first.startTime, '11:00');
       expect(thuSlots.first.endTime, '12:00');
     });
+
+    test('TimetableOcrParser.parseMultiPass recovers 20/20 exact slots from 3x + 4x contrast passes', () {
+      const pass3x = [
+        'Course ID Course Name',
+        'CSE241 Electronic Design Automation',
+        'CSE252 Embedded Systems Design',
+        'CSE261 Algorithms and Data Structures',
+        'CSE262 Software Engineering',
+        'CSE263 Machine Learning and Pattern Recognition',
+        'GSE211 Mathematical Analysis and Numerical Methods',
+        'ROOM Cane iD Croto type Groao No',
+        'Sunday From 08:00 to 09:00 C212 0 GSE211 c',
+        'Sunday From 09.00 to 10.00 C2120 GSE211 c',
+        'Sunday From 11:00 to 1230 0203 0 CSE252',
+        'Sunday From 14:00 to 15:30 0202 0 CSE241',
+        'From 08:00 to 0900 D1130 CSE262',
+        'Monday From 09:00 to 10:30 D1130 CSE262 Lecti.re B',
+        "Mon&y 11:30 to 13:00 L1020 CSE241 Lect'.re B",
+        'From 13:00 to 14:00 C203 0 CSE263',
+        '14:00 to IS:30 CSE263',
+        '1600 to 17.00 0322 B CSE262 Tutorial',
+        'Tuesday from 13:00 to 14:00 G202 B GSE211 Tutorial c',
+        'Tuesday From 14:00 to 15:00 G202 B GSE211 Tutorial c',
+        'Wednesday to 09:30 CSE263',
+        'Wednesday from 09:30 to 11:00 0202 0 CSE261',
+        'Wednesday from 1100 to 12:30 0202 0 CSE261',
+        'Wednesday From 14:00 to 15:30 0114 0 CSE261',
+        'Wednesday from 16.00 to 17.00 L1020 CSE2S2 Tutorial',
+        'Thursday from 11:00t01200 L1020 CSE2S2 c',
+        'Thursday 12:00 to 13.00 L1020 CSE2S2 Lectl.re c',
+        'Thursday CSE261 Tutorial c',
+      ];
+      const pass4xContrast = [
+        'Course ID Course Name',
+        'CSE241 Electronic Design Automation',
+        'CSE252 Embedded Systems Design',
+        'CSE261 Algorithms and Data Structures',
+        'CSE262 Software Engineering',
+        'CSE263 Machine Learning and Pattern Recognition',
+        'GSE211 Mathematical Analysis and Numerical Methods',
+        'Care ID Tne No',
+        'Sunday grom 08:00 to 09.00 C2120 GSE211 c',
+        'Sunday from 09:00 to 10:00 C2120 GSE211 Lecture c',
+        'Sunday From 11:00 to 12:30 0203 0 CSE252',
+        'Sunday From 1400 to 1 S:30 0202 0 CSE241 Lab',
+        'Monday From 08:00 to 09:00 D1130 CSE262',
+        'Monday From 09 00 to 1030 01130 CSE262 Lecture',
+        "Monday Rom 11:30 to 13.00 CSE241 Lect're",
+        'Monday grom 13:00 to 14:00 C203 0 CSE263 Lecture',
+        'Monday from 14:00 to 15:30 C203 0 CSE263',
+        'Monday from 16:00 to 17.00 0322B CSE262 Tutorial',
+        'Tuesday Bom 13:00 to 14:00 G202 B GSE211 Tutorial c',
+        'Tuesday grom 14.00 to 1 S:OO C202 B GSE211 Tutorial c',
+        'Wednesday from 08:00 to 09:30 0203 0 CSE263 Lab',
+        'Wednesday From 0930 to 11:00 0202 0 CSE261',
+        'Wednesday 1230 0202 0 CSE261 Lab',
+        'Wednesday from 14:00 to IS:30 DI 140 CSE261 Lecture',
+        'Wednesday from 16:00 1700 L1020 CSE2S2 Tutorial',
+        'Thursday From 11:00 to 12:00 L1020 CSE252 Lecture c',
+        'Thursday grom 12:00 to 13:00 L1020 CSE2S2 Lect.re c',
+        'Thursday from 14:00 to 1 S:OO D222 0 CSE261 Tutorial c',
+      ];
+
+      final res = TimetableOcrParser.parseMultiPass([pass3x, pass4xContrast]);
+      expect(res.schedule.courses.length, 6);
+      expect(res.schedule.slots.length, 20);
+      expect(res.droppedRows, 0);
+      // Every single slot has a non-null room recovered across the two passes!
+      expect(res.schedule.slots.every((s) => s.room != null && s.room!.isNotEmpty), isTrue);
+
+      // Verify both previously dropped rows are now recovered cleanly!
+      final wedLab = res.schedule.slots.firstWhere(
+        (s) => s.dayIndex == 3 && s.courseId == 'CSE263',
+      );
+      expect(wedLab.startTime, '08:00');
+      expect(wedLab.endTime, '09:30');
+      expect(wedLab.room, 'D203 O');
+      expect(wedLab.slotType, 'Lab');
+
+      final thuTut = res.schedule.slots.firstWhere(
+        (s) => s.dayIndex == 4 && s.courseId == 'CSE261',
+      );
+      expect(thuTut.startTime, '14:00');
+      expect(thuTut.endTime, '15:00');
+      expect(thuTut.room, 'D222 O');
+      expect(thuTut.slotType, 'Tutorial');
+    });
   });
 
   group('Local Notifications planner', () {

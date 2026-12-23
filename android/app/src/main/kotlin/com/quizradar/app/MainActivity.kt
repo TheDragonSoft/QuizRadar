@@ -19,9 +19,15 @@ class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var cancelRunnable: Runnable? = null
 
+    private var ocrBridge: AndroidOcrBridge? = null
+    private var shareBridge: ShareIntentBridge? = null
+    private var widgetBridge: WidgetBridge? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, OAUTH_CHANNEL)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+        MethodChannel(messenger, OAUTH_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "launchAndAwaitRedirect" -> {
@@ -36,6 +42,13 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        ocrBridge = AndroidOcrBridge(messenger)
+        shareBridge = ShareIntentBridge(applicationContext, messenger)
+        widgetBridge = WidgetBridge(applicationContext, messenger)
+
+        // Capture cold-start Share Sheet intents (if any).
+        shareBridge?.handleIntent(intent)
     }
 
     private fun launchOAuthBrowser(
@@ -71,16 +84,22 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == Intent.ACTION_SEND) {
+            shareBridge?.handleIntent(intent)
+            return
+        }
         handleOAuthUri(intent.data)
     }
 
     override fun onResume() {
         super.onResume()
-        // First check if launch intent already carries the redirect URI.
+        if (intent?.action == Intent.ACTION_SEND) {
+            shareBridge?.handleIntent(intent)
+            return
+        }
         if (handleOAuthUri(intent?.data)) {
             return
         }
-        // If user returned from the browser without completing OAuth, unblock Dart cleanly.
         if (pendingOAuthResult != null && browserLaunched) {
             cancelPendingRunnable()
             val r = Runnable {
@@ -103,6 +122,12 @@ class MainActivity : FlutterActivity() {
         pendingOAuthResult = null
         pendingScheme = null
         browserLaunched = false
+        ocrBridge?.dispose()
+        ocrBridge = null
+        shareBridge?.dispose()
+        shareBridge = null
+        widgetBridge?.dispose()
+        widgetBridge = null
         super.onDestroy()
     }
 
@@ -120,7 +145,6 @@ class MainActivity : FlutterActivity() {
         pendingOAuthResult = null
         pendingScheme = null
         browserLaunched = false
-        // Clear the consumed intent data so onResume never replays it.
         intent?.data = null
         res.success(uri.toString())
         return true

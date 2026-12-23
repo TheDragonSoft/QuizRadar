@@ -1,8 +1,28 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+val keystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS")
+val keyPasswordEnv = System.getenv("ANDROID_KEY_PASSWORD")
+if (!keystorePath.isNullOrBlank()) {
+    require(File(keystorePath).exists()) {
+        "ANDROID_KEYSTORE_PATH is set but file does not exist: $keystorePath"
+    }
+    require(
+        !keystorePassword.isNullOrBlank() &&
+            !keyAliasEnv.isNullOrBlank() &&
+            !keyPasswordEnv.isNullOrBlank()
+    ) {
+        "ANDROID_KEYSTORE_PATH is set but ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, or ANDROID_KEY_PASSWORD is missing."
+    }
+}
+val hasReleaseKeystore = !keystorePath.isNullOrBlank()
 
 android {
     namespace = "com.quizradar.app"
@@ -24,10 +44,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = File(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasEnv
+                keyPassword = keyPasswordEnv
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Uses CI/local release keystore when configured; falls back cleanly to
+            // debug signing for local dev builds and forks without secrets.
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
@@ -40,6 +76,8 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Bundled Latin on-device OCR model (100% offline, zero runtime download).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }
 
 flutter {

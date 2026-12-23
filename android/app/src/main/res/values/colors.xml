@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Celestial Observatory: Solar Dawn (matches lib/theme/tokens.dart) -->
+    <color name="widget_bg">#F8F6F0</color>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_hairline">#E4DFD2</color>
+    <color name="widget_ink">#141923</color>
+    <color name="widget_ink_muted">#5A6475</color>
+    <color name="widget_accent">#1D4ED8</color>
+    <color name="widget_critical">#B91C1C</color>
+    <color name="widget_high">#B45309</color>
+    <color name="widget_calm">#047857</color>
+</resources>

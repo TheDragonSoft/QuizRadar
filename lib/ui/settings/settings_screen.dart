@@ -366,10 +366,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     if (appState.aiBackendMode != AiBackendMode.off)
                       OutlinedButton.icon(
-                        onPressed: () => showDialog<void>(
-                          context: context,
-                          builder: (_) => const TimetableImportDialog(),
-                        ),
+                        onPressed: () => showTimetableImport(context),
                         icon: const Icon(Icons.upload_file_outlined, size: 16),
                         label: const Text('Import'),
                       ),
@@ -379,7 +376,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Text(
                   appState.aiBackendMode == AiBackendMode.geminiByok
                       ? VisionExtractor.verbatimDisclosure
-                      : 'Import your weekly schedule from a timetable screenshot using an on-device LiteRT-LM model, a Gemini API key, or a local Ollama server.',
+                      : 'Import your weekly schedule from a timetable screenshot using built-in offline text reading (with an optional on-device vision model), a Gemini API key, or a local server.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),

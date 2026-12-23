@@ -236,12 +236,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                     IconButton(
                       tooltip: 'Import timetable',
                       visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                       padding: EdgeInsets.zero,
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => const TimetableImportDialog(),
-                      ),
+                      onPressed: () => showTimetableImport(context),
                       icon: const Icon(Icons.auto_awesome_outlined, size: 19),
                     ),
                     const SizedBox(width: 2),
@@ -457,10 +454,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                             },
                           ),
                           OutlinedButton.icon(
-                            onPressed: () => showDialog<void>(
-                              context: context,
-                              builder: (_) => const TimetableImportDialog(),
-                            ),
+                            onPressed: () => showTimetableImport(context),
                             icon: const Icon(Icons.auto_awesome_outlined, size: 16),
                             label: const Text('Import'),
                           ),

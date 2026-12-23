@@ -33,7 +33,26 @@
                     android:scheme="com.quizradar.app"
                     android:pathPrefix="/oauth" />
             </intent-filter>
+            <!-- Android Share Sheet: share a timetable screenshot directly into QuizRadar -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
         </activity>
+
+        <!-- Celestial Observatory home-screen widget -->
+        <receiver
+            android:name=".QuizRadarWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quizradar_widget_info" />
+        </receiver>
 
         <!-- Required by flutter_local_notifications for scheduled Android exam reminders -->
         <receiver

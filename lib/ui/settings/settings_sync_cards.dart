@@ -7,9 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../platform/google_oauth.dart';
-import '../../platform/updater.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+
+export 'settings_updates_card.dart';
 
 class SettingsGoogleAndBackupCard extends ConsumerStatefulWidget {
   const SettingsGoogleAndBackupCard({super.key, required this.onStatus});
@@ -423,127 +424,4 @@ class _GoogleGPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class SettingsUpdatesCard extends StatefulWidget {
-  const SettingsUpdatesCard({super.key, required this.onStatus});
-  final ValueChanged<String> onStatus;
-
-  @override
-  State<SettingsUpdatesCard> createState() => _SettingsUpdatesCardState();
-}
-
-class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
-  static const _currentVersion = '6.0.0';
-  final _updater = AppUpdater();
-
-  ReleaseInfo? _available;
-  double? _downloadProgress;
-  bool _checking = false;
-
-  Future<void> _check() async {
-    setState(() {
-      _checking = true;
-      _available = null;
-    });
-    try {
-      final rel = await _updater.checkForUpdate(_currentVersion);
-      if (!mounted) return;
-      setState(() => _available = rel);
-      widget.onStatus(
-        rel == null
-            ? 'You are on the latest version ($_currentVersion).'
-            : 'Update ${rel.version} is available.',
-      );
-    } catch (e) {
-      widget.onStatus('Update check failed: $e');
-    } finally {
-      if (mounted) setState(() => _checking = false);
-    }
-  }
-
-  Future<void> _download() async {
-    final rel = _available;
-    if (rel == null) return;
-    setState(() => _downloadProgress = 0.0);
-    try {
-      final file = await _updater.downloadVerified(
-        rel,
-        onProgress: (p) {
-          if (mounted) setState(() => _downloadProgress = p);
-        },
-      );
-      widget.onStatus('Verified SHA-256! Installer saved to: ${file.path}');
-    } catch (e) {
-      widget.onStatus('Download failed: $e');
-    } finally {
-      if (mounted) setState(() => _downloadProgress = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.obs;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'QuizRadar v$_currentVersion',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Local-first · SHA-256 verified updates',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton(
-                  onPressed: _checking ? null : _check,
-                  child: Text(_checking ? 'Checking…' : 'Check updates'),
-                ),
-              ],
-            ),
-            if (_available != null) ...[
-              const SizedBox(height: 12),
-              Divider(color: c.hairline),
-              const SizedBox(height: 10),
-              Text(
-                'Release ${_available!.version}',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: c.ink,
-                ),
-              ),
-              if (_available!.notes.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(_available!.notes, style: Theme.of(context).textTheme.bodySmall),
-              ],
-              const SizedBox(height: 10),
-              if (_downloadProgress != null)
-                LinearProgressIndicator(value: _downloadProgress)
-              else
-                FilledButton.icon(
-                  onPressed: _download,
-                  icon: const Icon(Icons.verified_outlined, size: 16),
-                  label: const Text('Download & verify SHA-256'),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 }

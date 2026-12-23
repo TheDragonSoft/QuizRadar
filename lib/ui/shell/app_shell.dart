@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
+import '../../platform/android_share.dart';
+import '../../platform/android_widget.dart';
 import '../../platform/background_sync.dart';
 import '../../platform/desktop_tray.dart';
 import '../../state/app_controller.dart';
@@ -31,7 +33,8 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with WidgetsBindingObserver {
   AppTab _tab = AppTab.radar;
   Assessment? _selectedAssessment;
   ChangeEvent? _selectedChange;
@@ -41,14 +44,20 @@ class _AppShellState extends ConsumerState<AppShell> {
   int _courseFocusSeq = 0;
   late final BackgroundSyncController _bgSync;
   late final DesktopTrayService _tray;
+  late final AndroidShareService _shareService;
+  late final AndroidWidgetService _widgetService;
   bool _servicesSyncedOnce = false;
   (bool, bool, int)? _lastTraySnapshot;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tray = ref.read(desktopTrayServiceProvider);
     _tray.attach(onSyncRequested: _triggerManualSync);
+    _widgetService = AndroidWidgetService();
+    _shareService = AndroidShareService();
+    _shareService.attach(onEvent: _handleSharedImageEvent);
     _bgSync = BackgroundSyncController(
       onTriggerSync: () =>
           ref.read(appControllerProvider.notifier).syncAllSources(),
@@ -66,6 +75,20 @@ class _AppShellState extends ConsumerState<AppShell> {
     final initial = ref.read(appControllerProvider).value;
     if (initial != null) {
       _syncPlatformServices(initial);
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _shareService.consumeInitialShare();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final current = ref.read(appControllerProvider).value;
+      if (current != null) {
+        _widgetService.sync(current);
+      }
     }
   }
 
@@ -86,12 +109,45 @@ class _AppShellState extends ConsumerState<AppShell> {
         unseenChangeCount: s.unseenChangeCount,
       );
     }
+    _widgetService.sync(s);
   }
+
+  Future<void> _handleSharedImageEvent(SharedImageEvent event) async {
+    if (!mounted) return;
+    if (!event.hasImage) {
+      final msg =
+          event.error?.userMessage ?? SharedImageError.readFailed.userMessage;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(msg)));
+      return;
+    }
+    if (isTimetableImportOpen) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Close the current timetable import before sharing another image.'),
+          ),
+        );
+      return;
+    }
+    await showTimetableImport(
+      context,
+      initialBytes: event.bytes,
+      initialMimeType: event.mimeType,
+      initialFileName: event.filename,
+    );
+  }
+
+  Future<void> _openTimetableImport() => showTimetableImport(context);
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _bgSync.dispose();
     _tray.detach();
+    _shareService.detach();
     super.dispose();
   }
 
@@ -112,10 +168,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         _tab = AppTab.courses;
       }),
       onSync: _triggerManualSync,
-      onImportTimetable: () => showDialog<void>(
-        context: context,
-        builder: (_) => const TimetableImportDialog(),
-      ),
+      onImportTimetable: _openTimetableImport,
       onSetTheme: (m) => ref.read(appControllerProvider.notifier).setTheme(m),
     );
   }

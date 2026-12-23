@@ -250,7 +250,13 @@ void main() {
           mimeType: 'image/png',
           mode: AiBackendMode.onDeviceEdge,
         ),
-        throwsA(isA<StateError>()),
+        throwsA(
+          isA<TimetableExtractionException>().having(
+            (e) => e.code,
+            'code',
+            'no_vision_model',
+          ),
+        ),
       );
     });
 
@@ -291,7 +297,7 @@ Here is the extracted schedule:
       );
 
       expect(driver.generateCalls, 1);
-      expect(res.modelUsed, contains('On-Device'));
+      expect(res.modelUsed.toLowerCase(), contains('on-device'));
       expect(res.schedule.courses.length, 1);
       expect(res.schedule.slots.length, 1);
       expect(res.droppedRows, 2);

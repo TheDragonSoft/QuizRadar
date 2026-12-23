@@ -32,10 +32,19 @@ jobs:
       - run: >-
           flutter build windows --release
           --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.QUIZRADAR_GOOGLE_CLIENT_SECRET }}
+      - name: Package portable Windows zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "dist/QuizRadar-windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: quizradar-windows-x64
           path: build/windows/x64/runner/Release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quizradar-windows-x64-zip
+          path: dist/QuizRadar-windows-x64.zip
 
   build-android:
     needs: test
@@ -50,9 +59,121 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Configure optional Android release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.QUIZRADAR_ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "${RUNNER_TEMP}/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
+          fi
       - run: flutter pub get
-      - run: flutter build apk --release --target-platform android-arm64
+      - name: Build Android arm64 APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.QUIZRADAR_ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.QUIZRADAR_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.QUIZRADAR_ANDROID_KEY_PASSWORD }}
+        run: flutter build apk --release --target-platform android-arm64
+      - name: Stage named Android APK
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/QuizRadar-android-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: quizradar-android-apks
-          path: build/app/outputs/flutter-apk/*.apk
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            dist/QuizRadar-android-arm64.apk
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: quizradar-windows-x64-zip
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: quizradar-android-apks
+          path: release-assets
+      - name: Prepare SHA-256 checksums and latest.json
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p publish
+          VERSION="${TAG#v}"
+          WIN_ASSET="QuizRadar-${TAG}-windows-x64.zip"
+          APK_ASSET="QuizRadar-${TAG}-android-arm64.apk"
+
+          cp release-assets/QuizRadar-windows-x64.zip "publish/${WIN_ASSET}"
+          if [ -f release-assets/QuizRadar-android-arm64.apk ]; then
+            cp release-assets/QuizRadar-android-arm64.apk "publish/${APK_ASSET}"
+          else
+            cp release-assets/dist/QuizRadar-android-arm64.apk "publish/${APK_ASSET}"
+          fi
+
+          WIN_SHA=$(sha256sum "publish/${WIN_ASSET}" | awk '{print $1}')
+          APK_SHA=$(sha256sum "publish/${APK_ASSET}" | awk '{print $1}')
+
+          (cd publish && sha256sum "${WIN_ASSET}" "${APK_ASSET}" > SHA256SUMS.txt)
+
+          TAG_BODY=$(git tag -l --format='%(contents)' "$TAG" | sed '/^[[:space:]]*$/d' || true)
+          if [ -n "$TAG_BODY" ]; then
+            printf '## QuizRadar %s\n\n%s\n' "$TAG" "$TAG_BODY" > release-notes.md
+            SHORT_NOTES=$(printf '%s' "$TAG_BODY" | head -n 3 | tr '\n' ' ' | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//')
+          else
+            cat > release-notes.md <<EOF
+          ## QuizRadar ${TAG}
+
+          - **Offline timetable import (Windows & Android):** Reads timetable screenshots locally using built-in offline text reading, with on-device vision model fallback.
+          - **Android Share Sheet:** Share a timetable screenshot from Gallery or WhatsApp directly into QuizRadar.
+          - **Android Home-Screen Widget:** Shows your next class and up to two upcoming assessments in Solar Dawn or Obsidian Night.
+          - **Verified updates:** SHA-256 checked release packages for Windows and Android.
+          EOF
+            SHORT_NOTES="Offline timetable import on Windows & Android, Android Share Sheet, Android Home-Screen Widget, and SHA-256 verified updates."
+          fi
+
+          python3 - "$VERSION" "$TAG" "$REPO" "$WIN_ASSET" "$WIN_SHA" "$APK_ASSET" "$APK_SHA" "$SHORT_NOTES" <<'PY'
+          import json, sys
+          version, tag, repo, win_asset, win_sha, apk_asset, apk_sha, short_notes = sys.argv[1:]
+          base = f"https://github.com/{repo}/releases/download/{tag}"
+          manifest = {
+              "version": version,
+              "notes": short_notes,
+              "platforms": {
+                  "windows-x86_64": {
+                      "url": f"{base}/{win_asset}",
+                      "sha256": win_sha.lower(),
+                  },
+                  "android-arm64": {
+                      "url": f"{base}/{apk_asset}",
+                      "sha256": apk_sha.lower(),
+                  },
+              },
+          }
+          with open("publish/latest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          PY
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" publish/* --clobber -R "$GH_REPO"
+            gh release edit "$TAG" --title "QuizRadar ${TAG}" --notes-file release-notes.md -R "$GH_REPO"
+          else
+            gh release create "$TAG" publish/* --title "QuizRadar ${TAG}" --notes-file release-notes.md -R "$GH_REPO"
+          fi

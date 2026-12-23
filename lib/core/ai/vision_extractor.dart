@@ -5,7 +5,16 @@ import 'package:dio/dio.dart';
 import '../../platform/offline_ocr.dart';
 import '../models/models.dart';
 import 'edge_ai_service.dart';
+import 'timetable_json_parser.dart';
 import 'timetable_ocr_parser.dart';
+
+class TimetableExtractionException implements Exception {
+  const TimetableExtractionException(this.code, this.message);
+  final String code;
+  final String message;
+  @override
+  String toString() => message;
+}
 
 class ExtractedTimetableResult {
   const ExtractedTimetableResult({
@@ -13,20 +22,14 @@ class ExtractedTimetableResult {
     required this.droppedRows,
     required this.modelUsed,
   });
-
   final ScheduleData schedule;
   final int droppedRows;
   final String modelUsed;
 }
 
 /// Optional, strictly opt-in timetable & syllabus structured extractor.
-///
-/// Supports three pluggable backends:
-/// 1. On-Device (fast native offline OCR + deterministic parser first on
-///    Windows, with downloaded LiteRT-LM `.litertlm` vision model fallback)
-/// 2. BYOK Google Gemini (`x-goog-api-key` header, Flash-Lite / Flash ladder)
-/// 3. Local OpenAI-compatible server (e.g. Ollama `http://localhost:11434/v1`
-///    running `qwen2.5vl:3b` or `gemma3:4b`)
+/// Backends: (1) On-Device native offline OCR (Windows & Android) + LiteRT-LM,
+/// (2) BYOK Google Gemini, (3) Local OpenAI-compatible server.
 class VisionExtractor {
   VisionExtractor({
     Dio? dio,
@@ -54,8 +57,6 @@ class VisionExtractor {
     'gemini-flash-latest',
   ];
 
-  /// Concise prompt tuned for on-device multimodal VLMs (accepts day names or
-  /// dayIndex 0..6, avoids colon-headed rules that small models echo).
   static const String edgeTimetablePrompt =
       'Read this university timetable image and return ONLY valid JSON with two keys: '
       '"courses" (array of {"id", "name"}) and '
@@ -102,8 +103,6 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
         );
       }
 
-      // Stage 1: Instant native multi-pass offline OCR + deterministic table
-      // parser (~1.1s, zero hallucination on university portal screenshots).
       if (_offlineOcr.isSupported) {
         final ext = mimeType.split('/').last;
         final passes = await _offlineOcr.extractMultiPassRowLines(
@@ -111,41 +110,57 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
           extension: ext,
         );
         if (passes.isNotEmpty) {
-          final parsed = TimetableOcrParser.parseMultiPass(passes);
-          if (parsed.schedule.slots.isNotEmpty) {
-            return parsed;
-          }
+          final parsed = TimetableOcrParser.parseMultiPass(
+            passes,
+            modelLabel: _offlineOcr.platformModelLabel,
+          );
+          if (parsed.schedule.slots.isNotEmpty) return parsed;
         }
       }
 
-      // Stage 2: Downloaded LiteRT-LM on-device vision model.
       final model = EdgeAiService.modelById(edgeModelId);
-      final rawJson = await _edgeAi.extractRawJson(
-        model: model,
-        bytes: bytes,
-        mimeType: mimeType,
-        prompt: edgeTimetablePrompt,
-      );
-      return parseTimetableJson(rawJson, '${model.name} (On-Device)');
+      final String rawJson;
+      try {
+        rawJson = await _edgeAi.extractRawJson(
+          model: model,
+          bytes: bytes,
+          mimeType: mimeType,
+          prompt: edgeTimetablePrompt,
+        );
+      } catch (_) {
+        throw const TimetableExtractionException(
+          'no_vision_model',
+          'Could not read this timetable automatically. Crop closer to the grid, or download an on-device vision model in Settings.',
+        );
+      }
+      final parsed = parseTimetableJson(rawJson, '${model.name} (on-device)');
+      if (parsed.schedule.slots.isEmpty) {
+        throw const TimetableExtractionException(
+          'no_slots_found',
+          'No timetable rows found in this image. Crop tightly around the weekly grid and try again.',
+        );
+      }
+      return parsed;
     }
 
     final b64 = base64Encode(bytes);
     if (mode == AiBackendMode.localOpenAi) {
-      final rawJson = await _callLocalOpenAi(
-        baseUrl: localBaseUrl,
-        model: localModel,
-        mimeType: mimeType,
-        base64Data: b64,
-      );
-      return parseTimetableJson(rawJson, localModel);
+      try {
+        final rawJson = await _callLocalOpenAi(
+          baseUrl: localBaseUrl,
+          model: localModel,
+          mimeType: mimeType,
+          base64Data: b64,
+        );
+        return parseTimetableJson(rawJson, localModel);
+      } on DioException {
+        throw const TimetableExtractionException('network_error', _networkErrMsg);
+      }
     }
 
     final key = (geminiApiKey ?? '').trim();
-    if (key.isEmpty) {
-      throw StateError('Add your Gemini API key in Settings first.');
-    }
+    if (key.isEmpty) throw StateError('Add your Gemini API key in Settings first.');
 
-    Object? lastError;
     for (final model in geminiModels) {
       try {
         final rawJson = await _callGemini(
@@ -157,51 +172,50 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
         return parseTimetableJson(rawJson, model);
       } on DioException catch (e) {
         final status = e.response?.statusCode ?? 0;
-        if (status == 404 || status == 503) {
-          lastError = e;
-          continue;
-        }
-        rethrow;
+        if (status == 404 || status == 503) continue;
+        throw const TimetableExtractionException('network_error', _networkErrMsg);
       }
     }
-    throw Exception('All Gemini models unavailable: $lastError');
+    throw const TimetableExtractionException('network_error', _networkErrMsg);
   }
 
-  Future<String> _callGemini({
-    required String apiKey,
-    required String model,
+  /// Strictly offline OCR-only path used for one-tap "Read on device" when
+  /// `aiBackendMode == AiBackendMode.off`. Never touches cloud or LiteRT-LM.
+  Future<ExtractedTimetableResult> extractOfflineOcrOnly({
+    required Uint8List bytes,
     required String mimeType,
-    required String base64Data,
   }) async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
-      options: Options(headers: {'x-goog-api-key': apiKey}),
-      data: {
-        'contents': [
-          {
-            'parts': [
-              {'text': timetablePrompt},
-              {
-                'inline_data': {'mime_type': mimeType, 'data': base64Data},
-              },
-            ],
-          },
-        ],
-        'generationConfig': {
-          'temperature': 0.1,
-          'responseMimeType': 'application/json',
-        },
-      },
+    if (!EdgeAiService.isSupportedImageMime(mimeType)) {
+      throw const TimetableExtractionException(
+        'unsupported_mime',
+        'Only PNG, JPG, and WebP images are supported.',
+      );
+    }
+    if (!_offlineOcr.isSupported) {
+      throw const TimetableExtractionException(
+        'no_vision_model',
+        'Offline text reading is not available on this platform. Choose a backend in Settings.',
+      );
+    }
+    final ext = mimeType.split('/').last;
+    final passes = await _offlineOcr.extractMultiPassRowLines(
+      bytes,
+      extension: ext,
     );
-    final candidates = res.data?['candidates'] as List<dynamic>? ?? const [];
-    if (candidates.isEmpty) throw StateError('Empty Gemini response.');
-    final parts = ((candidates.first as Map)['content'] as Map)['parts'] as List;
-    return (parts.first as Map)['text']?.toString() ?? '{}';
+    if (passes.isNotEmpty) {
+      final parsed = TimetableOcrParser.parseMultiPass(
+        passes,
+        modelLabel: _offlineOcr.platformModelLabel,
+      );
+      if (parsed.schedule.slots.isNotEmpty) return parsed;
+    }
+    throw const TimetableExtractionException(
+      'no_slots_found',
+      'No timetable rows found in this image. Crop tightly around the weekly grid and try again.',
+    );
   }
 
   /// Validates a Local AI / OpenAI-compatible base URL.
-  /// Allows `http://` ONLY on loopback (`localhost`, `127.0.0.1`, `::1`), or
-  /// `https://` with a non-empty host; rejects query/fragment/userinfo.
   static String validateLocalEndpoint(String rawUrl) {
     final clean = rawUrl.trim().replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.tryParse(clean);
@@ -221,6 +235,45 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     return clean;
   }
 
+  static ExtractedTimetableResult parseTimetableJson(
+    String rawText,
+    String model,
+  ) => parseTimetableJsonPayload(rawText, model);
+
+  static const String _networkErrMsg =
+      'Could not reach the AI server. Check your connection or switch to On-Device import in Settings.';
+  static const String _emptyAiMsg =
+      'The AI returned an empty response. Try again or switch to On-Device import in Settings.';
+
+  Future<String> _callGemini({
+    required String apiKey,
+    required String model,
+    required String mimeType,
+    required String base64Data,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
+      options: Options(headers: {'x-goog-api-key': apiKey}),
+      data: {
+        'contents': [
+          {
+            'parts': [
+              {'text': timetablePrompt},
+              {'inline_data': {'mime_type': mimeType, 'data': base64Data}},
+            ],
+          },
+        ],
+        'generationConfig': {'temperature': 0.1, 'responseMimeType': 'application/json'},
+      },
+    );
+    final candidates = res.data?['candidates'] as List<dynamic>? ?? const [];
+    if (candidates.isEmpty) {
+      throw const TimetableExtractionException('no_slots_found', _emptyAiMsg);
+    }
+    final parts = ((candidates.first as Map)['content'] as Map)['parts'] as List;
+    return (parts.first as Map)['text']?.toString() ?? '{}';
+  }
+
   Future<String> _callLocalOpenAi({
     required String baseUrl,
     required String model,
@@ -238,264 +291,16 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
             'role': 'user',
             'content': [
               {'type': 'text', 'text': timetablePrompt},
-              {
-                'type': 'image_url',
-                'image_url': {'url': 'data:$mimeType;base64,$base64Data'},
-              },
+              {'type': 'image_url', 'image_url': {'url': 'data:$mimeType;base64,$base64Data'}},
             ],
           },
         ],
       },
     );
     final choices = res.data?['choices'] as List<dynamic>? ?? const [];
-    if (choices.isEmpty) throw StateError('Empty local AI response.');
+    if (choices.isEmpty) {
+      throw const TimetableExtractionException('no_slots_found', _emptyAiMsg);
+    }
     return ((choices.first as Map)['message'] as Map)['content']?.toString() ?? '{}';
-  }
-
-  /// Parses & strictly validates structured JSON from any backend (cloud or on-device).
-  static ExtractedTimetableResult parseTimetableJson(
-    String rawText,
-    String model,
-  ) {
-    final map = _decodeResilientJsonObject(rawText);
-
-    final courses = <Course>[];
-    final seenCourseIds = <String>{};
-    final slots = <ScheduleSlot>[];
-    final seenSlotKeys = <String>{};
-    var dropped = 0;
-
-    for (final item in (map['courses'] as List<dynamic>? ?? const [])) {
-      if (item is Map<String, dynamic> &&
-          (item['id']?.toString().trim().isNotEmpty ?? false)) {
-        final cid = item['id'].toString().trim().toUpperCase();
-        if (!seenCourseIds.add(cid)) continue;
-        courses.add(
-          Course.fromJson({
-            ...item,
-            'id': cid,
-            'name': (item['name']?.toString().trim().isNotEmpty ?? false)
-                ? item['name'].toString().trim()
-                : cid,
-          }),
-        );
-      } else {
-        dropped++;
-      }
-    }
-
-    var idx = 0;
-    for (final item in (map['slots'] as List<dynamic>? ?? const [])) {
-      if (item is! Map<String, dynamic>) {
-        dropped++;
-        continue;
-      }
-      final st = _normalizeHm(item['startTime']?.toString());
-      final et = _normalizeHm(item['endTime']?.toString());
-      final cid = item['courseId']?.toString().trim().toUpperCase() ?? '';
-      final dayIndex = _parseDayIndex(item['dayIndex'] ?? item['day']);
-      if (cid.isEmpty ||
-          dayIndex == null ||
-          st == null ||
-          et == null ||
-          _toMinutes(et) <= _toMinutes(st)) {
-        dropped++;
-        continue;
-      }
-      final dedupeKey = '$cid|$dayIndex|$st|$et';
-      if (!seenSlotKeys.add(dedupeKey)) continue;
-
-      idx++;
-      slots.add(
-        ScheduleSlot.fromJson({
-          ...item,
-          'id': _nonEmptyOrNull(item['id']) ?? 'slot-$idx',
-          'courseId': cid,
-          'dayIndex': dayIndex,
-          'startTime': st,
-          'endTime': et,
-          'room': _nonEmptyOrNull(item['room']),
-          'slotType': _nonEmptyOrNull(item['slotType']),
-          'group': _nonEmptyOrNull(item['group']),
-        }),
-      );
-    }
-
-    return ExtractedTimetableResult(
-      schedule: ScheduleData(
-        semester: _nonEmptyOrNull(map['semester']),
-        courses: courses,
-        slots: slots,
-      ),
-      droppedRows: dropped,
-      modelUsed: model,
-    );
-  }
-
-  /// Repairs common small-VLM JSON quirks (markdown fences, preamble text,
-  /// stray keyless string tokens like `{"HONESTY RULES (strict):", ...}`,
-  /// trailing commas, and output truncated near the token limit) before strict
-  /// JSON decoding.
-  static Map<String, dynamic> _decodeResilientJsonObject(String rawText) {
-    var cleaned = rawText
-        .replaceAll(RegExp(r'^```(?:json)?\s*|\s*```$'), '')
-        .trim();
-    final firstBrace = cleaned.indexOf('{');
-    if (firstBrace == -1) {
-      throw const FormatException('Model output contained no JSON object.');
-    }
-    final lastBrace = cleaned.lastIndexOf('}');
-    cleaned = lastBrace > firstBrace
-        ? cleaned.substring(firstBrace, lastBrace + 1)
-        : cleaned.substring(firstBrace);
-
-    Map<String, dynamic>? tryDecode(String candidate) {
-      try {
-        final decoded = jsonDecode(candidate);
-        if (decoded is Map<String, dynamic>) return decoded;
-      } catch (_) {}
-      return null;
-    }
-
-    final direct = tryDecode(cleaned);
-    if (direct != null) return direct;
-
-    // 1. Drop stray keyless string entries inside objects (e.g. `{"HEADING:", "semester": ...}`).
-    var repaired = cleaned.replaceAllMapped(
-      RegExp(r'([\{,])\s*"(?:\\.|[^"\\])*"\s*,(?=\s*"(?:\\.|[^"\\])*"\s*:)'),
-      (m) => m.group(1)!,
-    );
-    // 2. Strip trailing commas before `}` or `]`.
-    repaired = repaired.replaceAllMapped(
-      RegExp(r',\s*([\]}])'),
-      (m) => m.group(1)!,
-    );
-    final repairedMap = tryDecode(repaired);
-    if (repairedMap != null) return repairedMap;
-
-    // 3. Recover complete courses/slots from JSON truncated at max_tokens.
-    final recovered = _recoverTruncatedJson(repaired);
-    if (recovered != null) {
-      final recoveredMap = tryDecode(recovered);
-      if (recoveredMap != null) return recoveredMap;
-    }
-
-    final decoded = jsonDecode(repaired);
-    if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Model output was not a JSON object.');
-    }
-    return decoded;
-  }
-
-  static String? _recoverTruncatedJson(String input) {
-    final stack = <String>[];
-    var inString = false;
-    var escaped = false;
-    var lastClosedObjectOrArray = -1;
-
-    for (var i = 0; i < input.length; i++) {
-      final ch = input[i];
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-        } else if (ch == r'\') {
-          escaped = true;
-        } else if (ch == '"') {
-          inString = false;
-        }
-        continue;
-      }
-      if (ch == '"') {
-        inString = true;
-      } else if (ch == '{' || ch == '[') {
-        stack.add(ch);
-      } else if (ch == '}' || ch == ']') {
-        if (stack.isNotEmpty) {
-          stack.removeLast();
-          lastClosedObjectOrArray = i;
-        }
-      }
-    }
-
-    if (lastClosedObjectOrArray <= 0) return null;
-    final prefix = input.substring(0, lastClosedObjectOrArray + 1);
-
-    final openStack = <String>[];
-    inString = false;
-    escaped = false;
-    for (var i = 0; i < prefix.length; i++) {
-      final ch = prefix[i];
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-        } else if (ch == r'\') {
-          escaped = true;
-        } else if (ch == '"') {
-          inString = false;
-        }
-        continue;
-      }
-      if (ch == '"') {
-        inString = true;
-      } else if (ch == '{' || ch == '[') {
-        openStack.add(ch);
-      } else if (ch == '}' || ch == ']') {
-        if (openStack.isNotEmpty) openStack.removeLast();
-      }
-    }
-
-    final suffix = StringBuffer();
-    for (var i = openStack.length - 1; i >= 0; i--) {
-      suffix.write(openStack[i] == '{' ? '}' : ']');
-    }
-    return '$prefix$suffix';
-  }
-
-  static String? _nonEmptyOrNull(Object? raw) {
-    final s = raw?.toString().trim();
-    if (s == null || s.isEmpty || s.toLowerCase() == 'null') return null;
-    return s;
-  }
-
-  static int? _parseDayIndex(Object? raw) {
-    if (raw is int) return (raw >= 0 && raw <= 6) ? raw : null;
-    final s = raw?.toString().trim().toLowerCase() ?? '';
-    final parsed = int.tryParse(s);
-    if (parsed != null) return (parsed >= 0 && parsed <= 6) ? parsed : null;
-    const names = {
-      'sun': 0,
-      'sunday': 0,
-      'mon': 1,
-      'monday': 1,
-      'tue': 2,
-      'tues': 2,
-      'tuesday': 2,
-      'wed': 3,
-      'wednesday': 3,
-      'thu': 4,
-      'thur': 4,
-      'thurs': 4,
-      'thursday': 4,
-      'fri': 5,
-      'friday': 5,
-      'sat': 6,
-      'saturday': 6,
-    };
-    return names[s];
-  }
-
-  static String? _normalizeHm(String? v) {
-    if (v == null) return null;
-    final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(v.trim());
-    if (m == null) return null;
-    final h = int.parse(m.group(1)!);
-    final min = int.parse(m.group(2)!);
-    if (h < 0 || h > 23 || min < 0 || min > 59) return null;
-    return '${h.toString().padLeft(2, '0')}:${min.toString().padLeft(2, '0')}';
-  }
-
-  static int _toMinutes(String hhmm) {
-    final p = hhmm.split(':');
-    return int.parse(p[0]) * 60 + int.parse(p[1]);
   }
 }

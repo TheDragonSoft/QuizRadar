@@ -23,6 +23,7 @@ class TimetableImportDialog extends ConsumerStatefulWidget {
 class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
   static const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+  bool _picking = false;
   bool _extracting = false;
   bool _applying = false;
   String? _fileName;
@@ -30,6 +31,7 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
   ExtractedTimetableResult? _result;
 
   Future<void> _pickAndExtract() async {
+    if (_picking || _extracting || _applying) return;
     final appState = ref.read(appControllerProvider).value ?? const AppState();
     if (appState.aiBackendMode == AiBackendMode.off) {
       setState(() {
@@ -39,14 +41,24 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
       return;
     }
 
+    setState(() {
+      _picking = true;
+      _error = null;
+    });
+
     final isOnDevice = appState.aiBackendMode == AiBackendMode.onDeviceEdge;
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: isOnDevice
-          ? const ['png', 'jpg', 'jpeg', 'webp']
-          : const ['png', 'jpg', 'jpeg', 'webp', 'pdf'],
-      withData: true,
-    );
+    FilePickerResult? picked;
+    try {
+      picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: isOnDevice
+            ? const ['png', 'jpg', 'jpeg', 'webp']
+            : const ['png', 'jpg', 'jpeg', 'webp', 'pdf'],
+        withData: true,
+      );
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
     if (!mounted || picked == null || picked.files.isEmpty) return;
 
     final file = picked.files.first;
@@ -125,14 +137,15 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
               const SizedBox(height: 6),
               Text(
                 appState.aiBackendMode == AiBackendMode.onDeviceEdge
-                    ? 'Your timetable image is analyzed 100% locally on this device — zero cloud uploads. Choose a PNG, JPG, or WebP screenshot.'
+                    ? 'Your timetable image is analyzed 100% locally on this device — zero cloud uploads. '
+                        '${Platform.isWindows ? 'Uses instant built-in Windows OCR first, with your downloaded LiteRT-LM model as fallback.' : 'Choose a PNG, JPG, or WebP screenshot.'}'
                     : VisionExtractor.verbatimDisclosure,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 14),
               FilledButton.icon(
-                onPressed: _extracting ? null : _pickAndExtract,
-                icon: _extracting
+                onPressed: (_picking || _extracting) ? null : _pickAndExtract,
+                icon: (_picking || _extracting)
                     ? const SizedBox(
                         width: 15,
                         height: 15,
@@ -140,11 +153,14 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
                       )
                     : const Icon(Icons.upload_file_rounded, size: 18),
                 label: Text(
-                  _extracting
-                      ? 'Analyzing ${_fileName ?? 'file'}…'
-                      : (appState.aiBackendMode == AiBackendMode.onDeviceEdge
-                            ? 'Choose timetable screenshot'
-                            : 'Choose image or PDF'),
+                  _picking
+                      ? 'Opening file picker…'
+                      : (_extracting
+                            ? 'Analyzing ${_fileName ?? 'file'}…'
+                            : (appState.aiBackendMode ==
+                                      AiBackendMode.onDeviceEdge
+                                  ? 'Choose timetable screenshot'
+                                  : 'Choose image or PDF')),
                 ),
               ),
               if (_error != null) ...[

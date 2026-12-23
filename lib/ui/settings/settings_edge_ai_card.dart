@@ -27,6 +27,7 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
         ),
       )
       .toList();
+  List<EdgeLegacyInstallation> _legacy = const [];
   bool _loading = true;
   String? _downloadingId;
   int _downloadPercent = 0;
@@ -46,10 +47,13 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
 
   Future<void> _refresh() async {
     try {
-      final states = await ref.read(edgeAiServiceProvider).listModelStates();
+      final svc = ref.read(edgeAiServiceProvider);
+      final states = await svc.listModelStates();
+      final legacy = await svc.listLegacyInstallations();
       if (mounted) {
         setState(() {
           _states = states;
+          _legacy = legacy;
           _loading = false;
         });
       }
@@ -185,6 +189,53 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
               onCancel: () => _cancelToken?.cancel(),
               onUse: () => _use(entry.model),
               onDelete: () => _delete(entry.model),
+            ),
+            const SizedBox(height: 8),
+          ],
+          for (final old in _legacy) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: c.surfaceElevated,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: c.hairline),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          old.displayName,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.ink,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          'Older downloaded model — safe to remove to free space.',
+                          style: TextStyle(fontSize: 11.5, color: c.inkMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () async {
+                      await ref
+                          .read(edgeAiServiceProvider)
+                          .deleteInstallationById(old.installationId);
+                      widget.onStatus('Removed ${old.displayName}.');
+                      await _refresh();
+                    },
+                    child: const Text('Remove'),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
           ],

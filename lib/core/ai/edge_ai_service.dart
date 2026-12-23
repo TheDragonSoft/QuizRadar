@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -42,6 +43,16 @@ class EdgeModelInstallState {
   final String? installationId;
 }
 
+class EdgeLegacyInstallation {
+  const EdgeLegacyInstallation({
+    required this.installationId,
+    required this.displayName,
+  });
+
+  final String installationId;
+  final String displayName;
+}
+
 /// Abstract runtime bridge so [EdgeAiService] can be unit-tested without
 /// loading native LiteRT-LM FFI libraries or hitting Hugging Face.
 abstract class EdgeAiDriver {
@@ -67,16 +78,19 @@ class EdgeDriverInstallation {
     required this.catalogVariant,
     required this.isActive,
     required this.isInstalled,
+    this.displayName = '',
   });
 
   final String installationId;
   final String? catalogVariant;
   final bool isActive;
   final bool isInstalled;
+  final String displayName;
 }
 
 class _LiveLiteRtDriver implements EdgeAiDriver {
   bool _initialized = false;
+  Future<void> _inferenceLock = Future<void>.value();
 
   @override
   Future<void> initialize() async {
@@ -100,6 +114,7 @@ class _LiveLiteRtDriver implements EdgeAiDriver {
             catalogVariant: i.catalogVariant,
             isActive: i.isActive,
             isInstalled: i.state == InstallationState.installed,
+            displayName: i.displayName,
           ),
         )
         .toList();
@@ -134,123 +149,58 @@ class _LiveLiteRtDriver implements EdgeAiDriver {
     await FlutterEdgeAi.uninstallModel(installationId);
   }
 
-  static final ResponseFormat timetableResponseFormat = ResponseFormat.jsonSchema(
-    const {
-      'type': 'object',
-      'properties': {
-        'semester': {'type': 'string'},
-        'courses': {
-          'type': 'array',
-          'items': {
-            'type': 'object',
-            'properties': {
-              'id': {'type': 'string'},
-              'name': {'type': 'string'},
-            },
-            'required': ['id', 'name'],
-            'additionalProperties': false,
-          },
-        },
-        'slots': {
-          'type': 'array',
-          'items': {
-            'type': 'object',
-            'properties': {
-              'courseId': {'type': 'string'},
-              'dayIndex': {'type': 'integer', 'minimum': 0, 'maximum': 6},
-              'startTime': {'type': 'string'},
-              'endTime': {'type': 'string'},
-              'room': {'type': 'string'},
-              'slotType': {'type': 'string'},
-            },
-            'required': ['courseId', 'dayIndex', 'startTime', 'endTime'],
-            'additionalProperties': false,
-          },
-        },
-      },
-      'required': ['courses', 'slots'],
-      'additionalProperties': false,
-    },
-    name: 'weekly_timetable',
-  );
-
   @override
   Future<String> generateFromImage({
     required LiteRtLmVariant variant,
     required Uint8List imageBytes,
     required String prompt,
-  }) async {
-    await initialize();
-    final maxContext = variant.runtimeDefaults.maxTokens ?? 2048;
-    final model = await FlutterEdgeAi.getActiveModel(
-      defaults: variant.runtimeDefaults,
-      maxTokens: maxContext,
-      supportImage: true,
-      maxNumImages: 1,
+  }) {
+    // Serialize all inference turns so concurrent taps never collide on the
+    // cached InferenceModel instance owned by FlutterEdgeAi.
+    final next = _inferenceLock.then(
+      (_) => _generateSerialized(
+        variant: variant,
+        imageBytes: imageBytes,
+        prompt: prompt,
+      ),
     );
-    try {
-      final useSchema = model.refusalFor(timetableResponseFormat) == null;
-      final responseFormat = useSchema ? timetableResponseFormat : null;
-      try {
-        return await _runSingleImageTurn(
-          model: model,
-          imageBytes: imageBytes,
-          prompt: prompt,
-          responseFormat: responseFormat,
-          maxOutputTokens: null,
-        );
-      } on NonConformingStructuredOutputException catch (e) {
-        if (e.text.contains('{') && e.text.contains('}')) {
-          return e.text;
-        }
-        return await _runSingleImageTurn(
-          model: model,
-          imageBytes: imageBytes,
-          prompt: prompt,
-          responseFormat: null,
-          maxOutputTokens: null,
-        );
-      } on IncompleteStructuredOutputException catch (e) {
-        if (e.partialText.contains('{') &&
-            e.partialText.contains('}') &&
-            (e.partialText.contains('"courses"') ||
-                e.partialText.contains('"slots"'))) {
-          return e.partialText;
-        }
-        return await _runSingleImageTurn(
-          model: model,
-          imageBytes: imageBytes,
-          prompt: prompt,
-          responseFormat: null,
-          maxOutputTokens: null,
-        );
-      } on ResponseFormatUnsupportedException {
-        return await _runSingleImageTurn(
-          model: model,
-          imageBytes: imageBytes,
-          prompt: prompt,
-          responseFormat: null,
-          maxOutputTokens: null,
-        );
-      }
-    } finally {
-      await model.close();
-    }
+    _inferenceLock = next.then<void>((_) {}, onError: (_) {});
+    return next;
   }
 
-  Future<String> _runSingleImageTurn({
-    required InferenceModel model,
+  Future<String> _generateSerialized({
+    required LiteRtLmVariant variant,
     required Uint8List imageBytes,
     required String prompt,
-    required ResponseFormat? responseFormat,
-    required int? maxOutputTokens,
   }) async {
-    final chat = await model.openChat(
-      supportImage: true,
-      temperature: 0.1,
-      maxOutputTokens: maxOutputTokens,
-      responseFormat: responseFormat,
-    );
+    await initialize();
+    final maxContext = variant.runtimeDefaults.maxTokens ?? 4096;
+
+    // FlutterEdgeAi caches and owns the active InferenceModel lifecycle (it
+    // closes it automatically on model switch/uninstall). Close ONLY the chat
+    // session per turn so we never retire the shared cached model mid-flight.
+    Future<InferenceChat> openFreshChat() async {
+      final model = await FlutterEdgeAi.getActiveModel(
+        defaults: variant.runtimeDefaults,
+        maxTokens: maxContext,
+        supportImage: true,
+        maxNumImages: 1,
+      );
+      return model.openChat(
+        supportImage: true,
+        temperature: 0.1,
+        maxOutputTokens: maxContext >= 4096 ? 1600 : 1024,
+      );
+    }
+
+    InferenceChat chat;
+    try {
+      chat = await openFreshChat();
+    } on StateError {
+      // If a cached model finished closing right as we opened a chat, fetch a
+      // fresh active model instance once.
+      chat = await openFreshChat();
+    }
     try {
       await chat.addQueryChunk(
         Message.withImage(
@@ -261,7 +211,7 @@ class _LiveLiteRtDriver implements EdgeAiDriver {
       );
       final buffer = StringBuffer();
       await for (final chunk in chat.generateChatResponseAsync().timeout(
-        const Duration(seconds: 90),
+        const Duration(seconds: 120),
       )) {
         if (chunk is TextResponse) {
           buffer.write(chunk.token);
@@ -274,38 +224,38 @@ class _LiveLiteRtDriver implements EdgeAiDriver {
   }
 }
 
-/// Manages curated small on-device vision models (LiteRT-LM) for 100% offline
+/// Manages curated on-device vision models (LiteRT-LM) for 100% offline
 /// timetable image parsing on Android (arm64) and Windows (x64).
 class EdgeAiService {
   EdgeAiService({EdgeAiDriver? driver})
     : _driver = driver ?? _LiveLiteRtDriver(),
       _isCustomDriver = driver != null;
 
-  static const String defaultModelId = 'lfm2.5-vl-450m-extract';
+  static const String defaultModelId = 'qwen2-vl-2b';
 
   static final List<EdgeVisionModel> curatedModels = [
     EdgeVisionModel(
-      id: 'lfm2.5-vl-450m-extract',
-      name: 'LFM2.5-VL 450M Extract',
-      sizeLabel: '480 MB',
-      ramHint: '~1.5 GB RAM',
-      tag: 'Compact · Recommended',
-      summary: 'Tiny vision extractor tuned for structured tables & schedules.',
-      variant: LiteRtLmModels.lfm2_5Vl450mExtract.int8Ekv2048,
+      id: 'qwen2-vl-2b',
+      name: 'Qwen2-VL 2B',
+      sizeLabel: '1.66 GB',
+      ramHint: '~3 GB RAM',
+      tag: '672px OCR · Recommended',
+      summary: 'High-res 672×672 vision encoder with 4K context for dense tables.',
+      variant: LiteRtLmModels.qwen2Vl2b.generic,
     ),
     EdgeVisionModel(
-      id: 'lfm2.5-vl-1.6b-extract',
-      name: 'LFM2.5-VL 1.6B Extract',
-      sizeLabel: '1.65 GB',
-      ramHint: '~3 GB RAM',
-      tag: 'Balanced',
-      summary: 'Higher OCR precision on dense university timetables.',
-      variant: LiteRtLmModels.lfm2_5Vl1_6bExtract.int8Ekv2048,
+      id: 'qwen3.5-0.8b-vl',
+      name: 'Qwen3.5 0.8B VL',
+      sizeLabel: '1.21 GB',
+      ramHint: '~2.5 GB RAM',
+      tag: 'Compact · Mobile-friendly',
+      summary: 'Lighter multimodal model with 4K context for phones.',
+      variant: LiteRtLmModels.qwen3_5_0_8b.vlInt8,
     ),
     EdgeVisionModel(
       id: 'gemma-4-e2b-it',
       name: 'Gemma 4 E2B',
-      sizeLabel: '2.59 GB',
+      sizeLabel: '2.41 GB',
       ramHint: '~4 GB RAM',
       tag: 'Google · Multimodal',
       summary: 'Google AI Edge multimodal flagship (Apache 2.0, ungated).',
@@ -369,6 +319,30 @@ class EdgeAiService {
     }).toList();
   }
 
+  /// Lists previously downloaded models that are no longer in [curatedModels]
+  /// (e.g. older 450M models) so users can cleanly reclaim storage in Settings.
+  Future<List<EdgeLegacyInstallation>> listLegacyInstallations() async {
+    if (_skipInWidgetTest) return const [];
+    final knownVariants = curatedModels.map((m) => m.catalogVariantId).toSet();
+    final installed = await _driver.listInstallations();
+    return installed
+        .where(
+          (i) =>
+              i.isInstalled &&
+              (i.catalogVariant == null ||
+                  !knownVariants.contains(i.catalogVariant)),
+        )
+        .map(
+          (i) => EdgeLegacyInstallation(
+            installationId: i.installationId,
+            displayName: i.displayName.isNotEmpty
+                ? i.displayName
+                : (i.catalogVariant ?? i.installationId),
+          ),
+        )
+        .toList();
+  }
+
   Future<void> downloadAndActivate(
     EdgeVisionModel model, {
     void Function(int percent)? onProgress,
@@ -398,6 +372,11 @@ class EdgeAiService {
     final target = states.firstWhere((s) => s.model.id == model.id);
     if (target.installationId == null) return;
     await _driver.uninstallInstallation(target.installationId!);
+  }
+
+  Future<void> deleteInstallationById(String installationId) async {
+    if (_skipInWidgetTest) return;
+    await _driver.uninstallInstallation(installationId);
   }
 
   Future<String> extractRawJson({

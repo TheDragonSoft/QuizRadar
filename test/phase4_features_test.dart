@@ -5,6 +5,7 @@ import 'package:flutter_edge_ai_litertlm/flutter_edge_ai_litertlm.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:quizradar/core/ai/edge_ai_service.dart';
+import 'package:quizradar/core/ai/timetable_ocr_parser.dart';
 import 'package:quizradar/core/ai/vision_extractor.dart';
 import 'package:quizradar/core/models/models.dart';
 import 'package:quizradar/platform/google_oauth.dart';
@@ -327,6 +328,65 @@ Here is the extracted schedule:
       expect(res.schedule.slots.length, 1);
       expect(res.schedule.slots.single.startTime, '09:00');
       expect(res.schedule.slots.single.room, 'B102');
+    });
+
+    test('TimetableOcrParser parses real 3x Windows OCR output from MSA timetable', () {
+      const realOcrRows = [
+        'Course ID Course Name',
+        'CSE241 Electronic Design Automation',
+        'CSE252 Embedded Systems Design',
+        'CSE261 Algorithms and Data Structures',
+        'CSE262 Software Engineering',
+        'CSE263 Machine Learning and Pattern Recognition',
+        'GSE211 Mathematical Analysis and Numerical Methods',
+        'ROOM Cane iD Croto type Groao No',
+        'Sunday From 08:00 to 09:00 C212 0 GSE211 c',
+        'Sunday From 09.00 to 10.00 C2120 GSE211 c',
+        'Sunday From 11:00 to 1230 0203 0 CSE252',
+        'Sunday From 14:00 to 15:30 0202 0 CSE241',
+        'From 08:00 to 0900 D1130 CSE262',
+        'Monday From 09:00 to 10:30 D1130 CSE262 Lecti.re B',
+        "Mon&y 11:30 to 13:00 L1020 CSE241 Lect'.re B",
+        'From 13:00 to 14:00 C203 0 CSE263',
+        '14:00 to IS:30 CSE263',
+        '1600 to 17.00 0322 B CSE262 Tutorial',
+        'Tuesday from 13:00 to 14:00 G202 B GSE211 Tutorial c',
+        'Tuesday From 14:00 to 15:00 G202 B GSE211 Tutorial c',
+        'Wednesday to 09:30 CSE263',
+        'Wednesday from 09:30 to 11:00 0202 0 CSE261',
+        'Wednesday from 1100 to 12:30 0202 0 CSE261',
+        'Wednesday From 14:00 to 15:30 0114 0 CSE261',
+        'Wednesday from 16.00 to 17.00 L1020 CSE2S2 Tutorial',
+        'Thursday from 11:00t01200 L1020 CSE2S2 c',
+        'Thursday 12:00 to 13.00 L1020 CSE2S2 Lectl.re c',
+        'Thursday CSE261 Tutorial c',
+      ];
+
+      final res = TimetableOcrParser.parseRows(realOcrRows);
+      expect(res.schedule.courses.length, 6);
+      expect(
+        res.schedule.courses.map((c) => c.id),
+        containsAll(['CSE241', 'CSE252', 'CSE261', 'CSE262', 'CSE263', 'GSE211']),
+      );
+      // 18 complete rows parsed cleanly; 2 rows missing start/end time dropped honestly!
+      expect(res.schedule.slots.length, 18);
+      expect(res.droppedRows, 2);
+
+      // Verify fuzzy OCR normalization against legend (CSE2S2 -> CSE252) & day carry-forward!
+      final mondaySlots =
+          res.schedule.slots.where((s) => s.dayIndex == 1).toList();
+      expect(mondaySlots.length, 6);
+      expect(mondaySlots.first.courseId, 'CSE262');
+      expect(mondaySlots.first.startTime, '08:00');
+      expect(mondaySlots.first.endTime, '09:00');
+      expect(mondaySlots.first.room, 'D113 O');
+
+      final thuSlots =
+          res.schedule.slots.where((s) => s.dayIndex == 4).toList();
+      expect(thuSlots.length, 2);
+      expect(thuSlots.every((s) => s.courseId == 'CSE252'), isTrue);
+      expect(thuSlots.first.startTime, '11:00');
+      expect(thuSlots.first.endTime, '12:00');
     });
   });
 

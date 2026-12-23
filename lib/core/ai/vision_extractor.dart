@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
+import '../../platform/offline_ocr.dart';
 import '../models/models.dart';
 import 'edge_ai_service.dart';
+import 'timetable_ocr_parser.dart';
 
 class ExtractedTimetableResult {
   const ExtractedTimetableResult({
@@ -20,20 +22,25 @@ class ExtractedTimetableResult {
 /// Optional, strictly opt-in timetable & syllabus structured extractor.
 ///
 /// Supports three pluggable backends:
-/// 1. On-Device Edge AI (LiteRT-LM `.litertlm` vision models — 100% offline on phone & desktop)
+/// 1. On-Device (fast native offline OCR + deterministic parser first on
+///    Windows, with downloaded LiteRT-LM `.litertlm` vision model fallback)
 /// 2. BYOK Google Gemini (`x-goog-api-key` header, Flash-Lite / Flash ladder)
 /// 3. Local OpenAI-compatible server (e.g. Ollama `http://localhost:11434/v1`
 ///    running `qwen2.5vl:3b` or `gemma3:4b`)
 class VisionExtractor {
-  VisionExtractor({Dio? dio, EdgeAiService? edgeAi})
-    : _dio = dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 20),
-              receiveTimeout: const Duration(seconds: 60),
+  VisionExtractor({
+    Dio? dio,
+    EdgeAiService? edgeAi,
+    OfflineOcrService? offlineOcr,
+  }) : _dio = dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 20),
+                receiveTimeout: const Duration(seconds: 60),
+              ),
             ),
-          ),
-      _edgeAi = edgeAi ?? EdgeAiService();
+       _edgeAi = edgeAi ?? EdgeAiService(),
+       _offlineOcr = offlineOcr ?? const OfflineOcrService();
 
   static const String verbatimDisclosure =
       "Your timetable images or syllabus files are sent to Google's Gemini API "
@@ -47,14 +54,14 @@ class VisionExtractor {
     'gemini-flash-latest',
   ];
 
-  /// Short, schema-first prompt for compact on-device VLMs (no colon-headed
-  /// bullet sections or fake example course IDs that tiny extractors echo).
+  /// Concise prompt tuned for on-device multimodal VLMs (accepts day names or
+  /// dayIndex 0..6, avoids colon-headed rules that small models echo).
   static const String edgeTimetablePrompt =
-      'Extract the weekly university timetable from this image as JSON. '
-      'Only include courses and class times visible in the image; use empty string for missing values. '
-      'Return JSON with keys semester, courses (array of id, name), and slots '
-      '(array of courseId, dayIndex, startTime, endTime, room, slotType). '
-      'Use dayIndex 0 for Sunday through 6 for Saturday, and 24-hour HH:MM times.';
+      'Read this university timetable image and return ONLY valid JSON with two keys: '
+      '"courses" (array of {"id", "name"}) and '
+      '"slots" (array of {"courseId", "day", "startTime", "endTime", "room", "slotType", "group"}). '
+      'Include only courses and class rows visible in the image. '
+      'Use 24-hour HH:MM times and empty string for any missing field.';
 
   static const String timetablePrompt = '''
 Extract the student's university weekly timetable from this image or document.
@@ -72,6 +79,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
 
   final Dio _dio;
   final EdgeAiService _edgeAi;
+  final OfflineOcrService _offlineOcr;
 
   Future<ExtractedTimetableResult> extractTimetable({
     required Uint8List bytes,
@@ -87,6 +95,27 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     }
 
     if (mode == AiBackendMode.onDeviceEdge) {
+      if (!EdgeAiService.isSupportedImageMime(mimeType)) {
+        throw ArgumentError(
+          'On-device import reads images (PNG, JPG, WebP). '
+          'Take a screenshot of your PDF timetable or switch to Gemini Key for PDFs.',
+        );
+      }
+
+      // Stage 1: Instant native offline OCR + deterministic table parser (~0.6s,
+      // zero hallucination on structured university portal screenshots).
+      if (_offlineOcr.isSupported) {
+        final ext = mimeType.split('/').last;
+        final rows = await _offlineOcr.extractRowLines(bytes, extension: ext);
+        if (rows.isNotEmpty) {
+          final parsed = TimetableOcrParser.parseRows(rows);
+          if (parsed.schedule.slots.isNotEmpty) {
+            return parsed;
+          }
+        }
+      }
+
+      // Stage 2: Downloaded LiteRT-LM on-device vision model.
       final model = EdgeAiService.modelById(edgeModelId);
       final rawJson = await _edgeAi.extractRawJson(
         model: model,
@@ -228,19 +257,23 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     final map = _decodeResilientJsonObject(rawText);
 
     final courses = <Course>[];
+    final seenCourseIds = <String>{};
     final slots = <ScheduleSlot>[];
+    final seenSlotKeys = <String>{};
     var dropped = 0;
 
     for (final item in (map['courses'] as List<dynamic>? ?? const [])) {
       if (item is Map<String, dynamic> &&
           (item['id']?.toString().trim().isNotEmpty ?? false)) {
+        final cid = item['id'].toString().trim().toUpperCase();
+        if (!seenCourseIds.add(cid)) continue;
         courses.add(
           Course.fromJson({
             ...item,
-            'id': item['id'].toString().trim(),
+            'id': cid,
             'name': (item['name']?.toString().trim().isNotEmpty ?? false)
                 ? item['name'].toString().trim()
-                : item['id'].toString().trim(),
+                : cid,
           }),
         );
       } else {
@@ -256,12 +289,19 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
       }
       final st = _normalizeHm(item['startTime']?.toString());
       final et = _normalizeHm(item['endTime']?.toString());
-      final cid = item['courseId']?.toString().trim() ?? '';
-      final dayIndex = _parseDayIndex(item['dayIndex']);
-      if (cid.isEmpty || dayIndex == null || st == null || et == null) {
+      final cid = item['courseId']?.toString().trim().toUpperCase() ?? '';
+      final dayIndex = _parseDayIndex(item['dayIndex'] ?? item['day']);
+      if (cid.isEmpty ||
+          dayIndex == null ||
+          st == null ||
+          et == null ||
+          _toMinutes(et) <= _toMinutes(st)) {
         dropped++;
         continue;
       }
+      final dedupeKey = '$cid|$dayIndex|$st|$et';
+      if (!seenSlotKeys.add(dedupeKey)) continue;
+
       idx++;
       slots.add(
         ScheduleSlot.fromJson({
@@ -337,7 +377,6 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
       if (recoveredMap != null) return recoveredMap;
     }
 
-    // Re-run jsonDecode on repaired text to surface a clean FormatException.
     final decoded = jsonDecode(repaired);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Model output was not a JSON object.');
@@ -345,8 +384,6 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     return decoded;
   }
 
-  /// Trims an incomplete trailing JSON fragment back to the last complete
-  /// closed object/array boundary and balances any remaining open delimiters.
   static String? _recoverTruncatedJson(String input) {
     final stack = <String>[];
     var inString = false;
@@ -380,7 +417,6 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     if (lastClosedObjectOrArray <= 0) return null;
     final prefix = input.substring(0, lastClosedObjectOrArray + 1);
 
-    // Recompute unclosed delimiters on the clean prefix.
     final openStack = <String>[];
     inString = false;
     escaped = false;
@@ -453,5 +489,10 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     final min = int.parse(m.group(2)!);
     if (h < 0 || h > 23 || min < 0 || min > 59) return null;
     return '${h.toString().padLeft(2, '0')}:${min.toString().padLeft(2, '0')}';
+  }
+
+  static int _toMinutes(String hhmm) {
+    final p = hhmm.split(':');
+    return int.parse(p[0]) * 60 + int.parse(p[1]);
   }
 }

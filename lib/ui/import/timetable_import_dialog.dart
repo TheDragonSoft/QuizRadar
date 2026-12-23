@@ -89,7 +89,10 @@ class _TimetableImportDialogState extends ConsumerState<TimetableImportDialog> {
       );
       if (mounted) setState(() => _result = res);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Extraction failed: $e');
+      final hint = appState.aiBackendMode == AiBackendMode.onDeviceEdge
+          ? '\n\nTip: Crop closely to the timetable table or try LFM2.5-VL 1.6B Extract / Gemma 4 E2B for denser schedules.'
+          : '';
+      if (mounted) setState(() => _error = 'Extraction failed: $e$hint');
     } finally {
       if (mounted) setState(() => _extracting = false);
     }

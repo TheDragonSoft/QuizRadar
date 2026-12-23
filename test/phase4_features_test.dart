@@ -294,6 +294,24 @@ Here is the extracted schedule:
       expect(res.schedule.slots.length, 1);
       expect(res.droppedRows, 2);
     });
+
+    test('repairs stray keyless strings, 1-digit times, day names, and empty optionals', () {
+      const messy =
+          '{"HONESTY RULES (strict):", "semester": "", '
+          '"courses": [{"id": "CS201", "name": "Algorithms"},], '
+          '"slots": [{"courseId": "CS201", "dayIndex": "Monday", '
+          '"startTime": "9:00", "endTime": "10:30", "room": "", "slotType": "Lecture",}]}';
+
+      final res = VisionExtractor.parseTimetableJson(messy, 'LFM2.5-VL 450M');
+      expect(res.schedule.semester, isNull);
+      expect(res.schedule.courses.single.id, 'CS201');
+      final slot = res.schedule.slots.single;
+      expect(slot.dayIndex, 1);
+      expect(slot.startTime, '09:00');
+      expect(slot.endTime, '10:30');
+      expect(slot.room, isNull);
+      expect(slot.slotType, 'Lecture');
+    });
   });
 
   group('Local Notifications planner', () {

@@ -47,6 +47,15 @@ class VisionExtractor {
     'gemini-flash-latest',
   ];
 
+  /// Short, schema-first prompt for compact on-device VLMs (no colon-headed
+  /// bullet sections or fake example course IDs that tiny extractors echo).
+  static const String edgeTimetablePrompt =
+      'Extract the weekly university timetable from this image as JSON. '
+      'Only include courses and class times visible in the image; use empty string for missing values. '
+      'Return JSON with keys semester, courses (array of id, name), and slots '
+      '(array of courseId, dayIndex, startTime, endTime, room, slotType). '
+      'Use dayIndex 0 for Sunday through 6 for Saturday, and 24-hour HH:MM times.';
+
   static const String timetablePrompt = '''
 Extract the student's university weekly timetable from this image or document.
 HONESTY RULES (strict):
@@ -83,7 +92,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
         model: model,
         bytes: bytes,
         mimeType: mimeType,
-        prompt: timetablePrompt,
+        prompt: edgeTimetablePrompt,
       );
       return parseTimetableJson(rawJson, '${model.name} (On-Device)');
     }
@@ -216,16 +225,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     String rawText,
     String model,
   ) {
-    var cleaned = rawText
-        .replaceAll(RegExp(r'^```(?:json)?\s*|\s*```$'), '')
-        .trim();
-    // Small on-device VLMs sometimes wrap JSON in a short preamble/postamble.
-    final firstBrace = cleaned.indexOf('{');
-    final lastBrace = cleaned.lastIndexOf('}');
-    if (firstBrace != -1 && lastBrace > firstBrace) {
-      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
-    }
-    final map = jsonDecode(cleaned) as Map<String, dynamic>;
+    final map = _decodeResilientJsonObject(rawText);
 
     final courses = <Course>[];
     final slots = <ScheduleSlot>[];
@@ -234,7 +234,15 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     for (final item in (map['courses'] as List<dynamic>? ?? const [])) {
       if (item is Map<String, dynamic> &&
           (item['id']?.toString().trim().isNotEmpty ?? false)) {
-        courses.add(Course.fromJson(item));
+        courses.add(
+          Course.fromJson({
+            ...item,
+            'id': item['id'].toString().trim(),
+            'name': (item['name']?.toString().trim().isNotEmpty ?? false)
+                ? item['name'].toString().trim()
+                : item['id'].toString().trim(),
+          }),
+        );
       } else {
         dropped++;
       }
@@ -246,17 +254,11 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
         dropped++;
         continue;
       }
-      final st = item['startTime']?.toString() ?? '';
-      final et = item['endTime']?.toString() ?? '';
-      final cid = item['courseId']?.toString() ?? '';
-      final rawDay = item['dayIndex'];
-      final dayIndex = rawDay is int ? rawDay : int.tryParse('$rawDay');
-      if (cid.isEmpty ||
-          dayIndex == null ||
-          dayIndex < 0 ||
-          dayIndex > 6 ||
-          !_isValidHm(st) ||
-          !_isValidHm(et)) {
+      final st = _normalizeHm(item['startTime']?.toString());
+      final et = _normalizeHm(item['endTime']?.toString());
+      final cid = item['courseId']?.toString().trim() ?? '';
+      final dayIndex = _parseDayIndex(item['dayIndex']);
+      if (cid.isEmpty || dayIndex == null || st == null || et == null) {
         dropped++;
         continue;
       }
@@ -264,15 +266,21 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
       slots.add(
         ScheduleSlot.fromJson({
           ...item,
-          'id': item['id']?.toString() ?? 'slot-$idx',
+          'id': _nonEmptyOrNull(item['id']) ?? 'slot-$idx',
+          'courseId': cid,
           'dayIndex': dayIndex,
+          'startTime': st,
+          'endTime': et,
+          'room': _nonEmptyOrNull(item['room']),
+          'slotType': _nonEmptyOrNull(item['slotType']),
+          'group': _nonEmptyOrNull(item['group']),
         }),
       );
     }
 
     return ExtractedTimetableResult(
       schedule: ScheduleData(
-        semester: map['semester'] as String?,
+        semester: _nonEmptyOrNull(map['semester']),
         courses: courses,
         slots: slots,
       ),
@@ -281,11 +289,83 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     );
   }
 
-  static bool _isValidHm(String v) {
-    final m = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(v);
-    if (m == null) return false;
+  /// Repairs common small-VLM JSON quirks (markdown fences, preamble text,
+  /// stray keyless string tokens like `{"HONESTY RULES (strict):", ...}`,
+  /// and trailing commas) before strict JSON decoding.
+  static Map<String, dynamic> _decodeResilientJsonObject(String rawText) {
+    var cleaned = rawText
+        .replaceAll(RegExp(r'^```(?:json)?\s*|\s*```$'), '')
+        .trim();
+    final firstBrace = cleaned.indexOf('{');
+    final lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace != -1 && lastBrace > firstBrace) {
+      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
+    }
+    try {
+      final decoded = jsonDecode(cleaned);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // Fall through to lightweight syntax repair for compact on-device VLMs.
+    }
+
+    // 1. Drop stray keyless string entries inside objects (e.g. `{"HEADING:", "semester": ...}`).
+    var repaired = cleaned.replaceAllMapped(
+      RegExp(r'([\{,])\s*"(?:\\.|[^"\\])*"\s*,(?=\s*"(?:\\.|[^"\\])*"\s*:)'),
+      (m) => m.group(1)!,
+    );
+    // 2. Strip trailing commas before `}` or `]`.
+    repaired = repaired.replaceAllMapped(
+      RegExp(r',\s*([\]}])'),
+      (m) => m.group(1)!,
+    );
+
+    final decoded = jsonDecode(repaired);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Model output was not a JSON object.');
+    }
+    return decoded;
+  }
+
+  static String? _nonEmptyOrNull(Object? raw) {
+    final s = raw?.toString().trim();
+    if (s == null || s.isEmpty || s.toLowerCase() == 'null') return null;
+    return s;
+  }
+
+  static int? _parseDayIndex(Object? raw) {
+    if (raw is int) return (raw >= 0 && raw <= 6) ? raw : null;
+    final s = raw?.toString().trim().toLowerCase() ?? '';
+    final parsed = int.tryParse(s);
+    if (parsed != null) return (parsed >= 0 && parsed <= 6) ? parsed : null;
+    const names = {
+      'sun': 0,
+      'sunday': 0,
+      'mon': 1,
+      'monday': 1,
+      'tue': 2,
+      'tues': 2,
+      'tuesday': 2,
+      'wed': 3,
+      'wednesday': 3,
+      'thu': 4,
+      'thur': 4,
+      'thurs': 4,
+      'thursday': 4,
+      'fri': 5,
+      'friday': 5,
+      'sat': 6,
+      'saturday': 6,
+    };
+    return names[s];
+  }
+
+  static String? _normalizeHm(String? v) {
+    if (v == null) return null;
+    final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(v.trim());
+    if (m == null) return null;
     final h = int.parse(m.group(1)!);
     final min = int.parse(m.group(2)!);
-    return h >= 0 && h <= 23 && min >= 0 && min <= 59;
+    if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+    return '${h.toString().padLeft(2, '0')}:${min.toString().padLeft(2, '0')}';
   }
 }

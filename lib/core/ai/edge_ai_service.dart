@@ -134,6 +134,46 @@ class _LiveLiteRtDriver implements EdgeAiDriver {
     await FlutterEdgeAi.uninstallModel(installationId);
   }
 
+  static final ResponseFormat timetableResponseFormat = ResponseFormat.jsonSchema(
+    const {
+      'type': 'object',
+      'properties': {
+        'semester': {'type': 'string'},
+        'courses': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'id': {'type': 'string'},
+              'name': {'type': 'string'},
+            },
+            'required': ['id', 'name'],
+            'additionalProperties': false,
+          },
+        },
+        'slots': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'courseId': {'type': 'string'},
+              'dayIndex': {'type': 'integer', 'minimum': 0, 'maximum': 6},
+              'startTime': {'type': 'string'},
+              'endTime': {'type': 'string'},
+              'room': {'type': 'string'},
+              'slotType': {'type': 'string'},
+            },
+            'required': ['courseId', 'dayIndex', 'startTime', 'endTime'],
+            'additionalProperties': false,
+          },
+        },
+      },
+      'required': ['courses', 'slots'],
+      'additionalProperties': false,
+    },
+    name: 'weekly_timetable',
+  );
+
   @override
   Future<String> generateFromImage({
     required LiteRtLmVariant variant,
@@ -141,40 +181,70 @@ class _LiveLiteRtDriver implements EdgeAiDriver {
     required String prompt,
   }) async {
     await initialize();
+    final maxContext = variant.runtimeDefaults.maxTokens ?? 2048;
     final model = await FlutterEdgeAi.getActiveModel(
       defaults: variant.runtimeDefaults,
-      maxTokens: 2048,
+      maxTokens: maxContext,
       supportImage: true,
       maxNumImages: 1,
     );
     try {
-      final chat = await model.openChat(
-        supportImage: true,
-        temperature: 0.1,
-        maxOutputTokens: 1536,
+      final useSchema = model.refusalFor(timetableResponseFormat) == null;
+      final responseFormat = useSchema ? timetableResponseFormat : null;
+      return await _runSingleImageTurn(
+        model: model,
+        imageBytes: imageBytes,
+        prompt: prompt,
+        responseFormat: responseFormat,
+        maxOutputTokens: maxContext >= 4096 ? 1536 : 1024,
       );
-      try {
-        await chat.addQueryChunk(
-          Message.withImage(
-            text: prompt,
-            imageBytes: imageBytes,
-            isUser: true,
-          ),
-        );
-        final buffer = StringBuffer();
-        await for (final chunk in chat.generateChatResponseAsync().timeout(
-          const Duration(seconds: 90),
-        )) {
-          if (chunk is TextResponse) {
-            buffer.write(chunk.token);
-          }
-        }
-        return buffer.toString();
-      } finally {
-        await chat.close();
-      }
+    } on StructuredOutputException {
+      // If grammar-constrained output hit a token limit or refusal mid-turn,
+      // retry once unconstrained and let VisionExtractor's strict parser recover.
+      return _runSingleImageTurn(
+        model: model,
+        imageBytes: imageBytes,
+        prompt: prompt,
+        responseFormat: null,
+        maxOutputTokens: maxContext >= 4096 ? 1536 : 1024,
+      );
     } finally {
       await model.close();
+    }
+  }
+
+  Future<String> _runSingleImageTurn({
+    required InferenceModel model,
+    required Uint8List imageBytes,
+    required String prompt,
+    required ResponseFormat? responseFormat,
+    required int maxOutputTokens,
+  }) async {
+    final chat = await model.openChat(
+      supportImage: true,
+      temperature: 0.1,
+      maxOutputTokens: maxOutputTokens,
+      responseFormat: responseFormat,
+    );
+    try {
+      await chat.addQueryChunk(
+        Message.withImage(
+          text: prompt,
+          imageBytes: imageBytes,
+          isUser: true,
+        ),
+      );
+      final buffer = StringBuffer();
+      await for (final chunk in chat.generateChatResponseAsync().timeout(
+        const Duration(seconds: 90),
+      )) {
+        if (chunk is TextResponse) {
+          buffer.write(chunk.token);
+        }
+      }
+      return buffer.toString();
+    } finally {
+      await chat.close();
     }
   }
 }

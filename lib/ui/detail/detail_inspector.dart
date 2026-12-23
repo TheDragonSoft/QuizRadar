@@ -60,12 +60,7 @@ class AssessmentInspector extends ConsumerWidget {
         const SizedBox(height: 6),
         Text(
           assessment.title,
-          style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.25,
-            color: c.ink,
-          ),
+          style: ObservatoryType.display(context, size: 26),
         ),
         const SizedBox(height: 16),
 
@@ -198,7 +193,7 @@ class AssessmentInspector extends ConsumerWidget {
                   await ref
                       .read(appControllerProvider.notifier)
                       .deleteAssessment(assessment.id);
-                  onClose();
+                  if (context.mounted) onClose();
                 },
                 icon: Icon(Icons.delete_outline_rounded, size: 16, color: c.critical),
                 label: Text('Delete', style: TextStyle(color: c.critical)),
@@ -320,11 +315,11 @@ class _FactRow extends StatelessWidget {
           Expanded(
             child: Text(
               value,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+              style: ObservatoryType.mono(
+                context,
+                size: 12.5,
+                weight: FontWeight.w500,
                 color: c.ink,
-                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
+import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
 import '../courses/courses_screen.dart';
 import '../detail/detail_inspector.dart';
@@ -158,10 +159,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                                   onClose: () =>
                                       setState(() => _selectedAssessment = null),
                                 )
-                              : ChangeInspector(
-                                  event: _selectedChange!,
-                                  onClose: () =>
-                                      setState(() => _selectedChange = null),
+                              : SingleChildScrollView(
+                                  child: ChangeInspector(
+                                    event: _selectedChange!,
+                                    onClose: () =>
+                                        setState(() => _selectedChange = null),
+                                  ),
                                 ),
                         ),
                       ),
@@ -173,8 +176,6 @@ class _AppShellState extends ConsumerState<AppShell> {
               ? null
               : NavigationBar(
                   selectedIndex: _tab.index,
-                  backgroundColor: c.surface,
-                  indicatorColor: c.accentSoft,
                   height: 64,
                   onDestinationSelected: (idx) =>
                       setState(() => _tab = AppTab.values[idx]),
@@ -229,7 +230,7 @@ class _DesktopRail extends StatelessWidget {
     final c = context.obs;
     return Container(
       width: 228,
-      color: c.surface,
+      color: c.rail,
       padding: const EdgeInsets.fromLTRB(14, 20, 14, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -238,23 +239,14 @@ class _DesktopRail extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             child: Row(
               children: [
-                Icon(
-                  appState.themeMode == AppThemeMode.solarDawn
-                      ? Icons.wb_sunny_rounded
-                      : Icons.auto_awesome_rounded,
-                  size: 20,
-                  color: appState.themeMode == AppThemeMode.solarDawn
-                      ? c.solarGold
-                      : c.accent,
-                ),
+                ObservatoryEmblem(mode: appState.themeMode, size: 22),
                 const SizedBox(width: 10),
-                Text(
-                  'QuizRadar',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    color: c.ink,
+                Expanded(
+                  child: Text(
+                    'QuizRadar',
+                    style: ObservatoryType.display(context, size: 23),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -283,7 +275,9 @@ class _DesktopRail extends StatelessWidget {
             onTap: () => onSelect(AppTab.courses),
           ),
           const Spacer(),
-          if (appState.moodleConnected || appState.gmailConnected)
+          if (appState.moodleConnected ||
+              appState.gmailConnected ||
+              appState.icsFeedUrls.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: SizedBox(

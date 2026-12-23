@@ -70,96 +70,157 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
         .toList();
     final past = ordered.where((a) => !a.isUpcomingAt(now)).take(12).toList();
 
-    return RefreshIndicator(
-      onRefresh: () => ref.read(appControllerProvider.notifier).syncAllSources(),
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
-          20,
-          MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
-          40,
-        ),
-        children: [
-          // Responsive top action bar (zero overflow on 360px phones)
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final paneWidth = constraints.maxWidth;
+        final isCompact = paneWidth < 600;
+        final showInlineSync = MediaQuery.sizeOf(context).width < 960 &&
+            (appState.moodleConnected ||
+                appState.gmailConnected ||
+                appState.icsFeedUrls.isNotEmpty);
+
+        return RefreshIndicator(
+          onRefresh: () =>
+              ref.read(appControllerProvider.notifier).syncAllSources(),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              isCompact ? 16 : 24,
+              20,
+              isCompact ? 16 : 24,
+              40,
+            ),
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Radar', style: Theme.of(context).textTheme.headlineSmall),
-                  if (MediaQuery.sizeOf(context).width < 960 &&
-                      (appState.moodleConnected || appState.icsFeedUrls.isNotEmpty))
-                    IconButton(
-                      tooltip: 'Sync sources',
-                      onPressed: appState.isSyncing
-                          ? null
-                          : () => ref
-                              .read(appControllerProvider.notifier)
-                              .syncAllSources(),
-                      icon: appState.isSyncing
-                          ? SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: c.accent,
-                              ),
-                            )
-                          : const Icon(Icons.sync_rounded, size: 20),
-                    ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width < 500 ? 180 : 220,
-                    height: 38,
-                    child: TextField(
-                      onChanged: (v) => setState(() => _search = v),
-                      style: const TextStyle(fontSize: 13.5),
-                      decoration: InputDecoration(
-                        hintText: 'Filter assessments…',
-                        prefixIcon:
-                            Icon(Icons.search_rounded, size: 18, color: c.inkMuted),
-                        contentPadding: const EdgeInsets.symmetric(vertical: 0),
+              // Responsive top action bar (zero overflow at 340px desktop-inspector & 360px mobile)
+              if (isCompact) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Radar',
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    onPressed: () => _showQuickAddDialog(context, appState),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        const SizedBox(height: 18),
+                    if (showInlineSync)
+                      IconButton(
+                        tooltip: 'Sync sources',
+                        onPressed: appState.isSyncing
+                            ? null
+                            : () => ref
+                                .read(appControllerProvider.notifier)
+                                .syncAllSources(),
+                        icon: appState.isSyncing
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: c.accent,
+                                ),
+                              )
+                            : const Icon(Icons.sync_rounded, size: 20),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 38,
+                        child: TextField(
+                          onChanged: (v) => setState(() => _search = v),
+                          style: const TextStyle(fontSize: 13.5),
+                          decoration: InputDecoration(
+                            hintText: 'Search assessments…',
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              size: 18,
+                              color: c.inkMuted,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: () => _showQuickAddDialog(context, appState),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add'),
+                    ),
+                  ],
+                ),
+              ] else
+                Row(
+                  children: [
+                    Text('Radar', style: Theme.of(context).textTheme.headlineSmall),
+                    if (showInlineSync)
+                      IconButton(
+                        tooltip: 'Sync sources',
+                        onPressed: appState.isSyncing
+                            ? null
+                            : () => ref
+                                .read(appControllerProvider.notifier)
+                                .syncAllSources(),
+                        icon: appState.isSyncing
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: c.accent,
+                                ),
+                              )
+                            : const Icon(Icons.sync_rounded, size: 20),
+                      ),
+                    const Spacer(),
+                    SizedBox(
+                      width: 230,
+                      height: 38,
+                      child: TextField(
+                        onChanged: (v) => setState(() => _search = v),
+                        style: const TextStyle(fontSize: 13.5),
+                        decoration: InputDecoration(
+                          hintText: 'Filter assessments…',
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            size: 18,
+                            color: c.inkMuted,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton.icon(
+                      onPressed: () => _showQuickAddDialog(context, appState),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add'),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 18),
 
-        // Focal Celestial Hero — the ONE expressive surface on this screen
-        CelestialSky(
-          mode: appState.themeMode,
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: nextUp == null
-                ? _EmptyNextUp(
-                    connected: appState.moodleConnected || appState.gmailConnected,
-                    onConnect: widget.onOpenSettings,
-                  )
-                : _NextUpBanner(
-                    assessment: nextUp,
-                    refDate: now,
-                    course: appState.schedule.findCourse(nextUp.courseId),
-                    onInspect: () => widget.onSelectAssessment(nextUp),
-                  ),
-          ),
-        ),
+              // Focal Celestial Hero — the ONE expressive surface on this screen
+              CelestialSky(
+                mode: appState.themeMode,
+                child: Padding(
+                  padding: EdgeInsets.all(isCompact ? 18 : 22),
+                  child: nextUp == null
+                      ? _EmptyNextUp(
+                          connected:
+                              appState.moodleConnected || appState.gmailConnected,
+                          onConnect: widget.onOpenSettings,
+                        )
+                      : _NextUpBanner(
+                          assessment: nextUp,
+                          refDate: now,
+                          course: appState.schedule.findCourse(nextUp.courseId),
+                          isNarrow: paneWidth < 480,
+                          onInspect: () => widget.onSelectAssessment(nextUp),
+                        ),
+                ),
+              ),
 
         // Honest sync error bar (only if something actually failed)
         if (appState.syncErrors.isNotEmpty) ...[
@@ -296,8 +357,10 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
             onTap: widget.onSelectAssessment,
           ),
         ],
-      ],
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -420,12 +483,14 @@ class _NextUpBanner extends StatelessWidget {
     required this.assessment,
     required this.refDate,
     required this.course,
+    required this.isNarrow,
     required this.onInspect,
   });
 
   final Assessment assessment;
   final DateTime refDate;
   final Course? course;
+  final bool isNarrow;
   final VoidCallback onInspect;
 
   @override
@@ -439,122 +504,193 @@ class _NextUpBanner extends StatelessWidget {
       _ => 'In $days days',
     };
     final courseColor = parseHexColor(course?.colorHex ?? '#2563EB');
+    final urgencyCol = c.urgencyColor(assessment.urgencyAt(refDate));
+
+    final badge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      decoration: BoxDecoration(
+        color: c.surface.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: urgencyCol.withValues(alpha: 0.45)),
+      ),
+      child: isNarrow
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  countdown,
+                  style: ObservatoryType.mono(
+                    context,
+                    size: 13.5,
+                    weight: FontWeight.w600,
+                    color: urgencyCol,
+                  ),
+                ),
+                if (assessment.startTime != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    assessment.startTime!,
+                    style: ObservatoryType.mono(context, size: 12),
+                  ),
+                ],
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  countdown,
+                  style: ObservatoryType.mono(
+                    context,
+                    size: 14.5,
+                    weight: FontWeight.w600,
+                    color: urgencyCol,
+                  ),
+                ),
+                if (assessment.startTime != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    assessment.startTime!,
+                    style: ObservatoryType.mono(context, size: 11),
+                  ),
+                ],
+              ],
+            ),
+    );
+
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (assessment.courseId != null)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: c.surface.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: courseColor.withValues(alpha: 0.55),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: courseColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      assessment.courseId!,
+                      style: ObservatoryType.mono(
+                        context,
+                        size: 11.5,
+                        weight: FontWeight.w600,
+                        color: c.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Text(
+              assessment.type.label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: c.inkMuted,
+              ),
+            ),
+            if (assessment.submissionStatus != SubmissionStatus.unknown)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2.5,
+                ),
+                decoration: BoxDecoration(
+                  color: c.surface.withValues(alpha: 0.80),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: (assessment.submissionStatus ==
+                                SubmissionStatus.notSubmitted
+                            ? c.high
+                            : c.calm)
+                        .withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Text(
+                  assessment.submissionStatus.label,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: assessment.submissionStatus ==
+                            SubmissionStatus.notSubmitted
+                        ? c.high
+                        : c.calm,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          assessment.title,
+          style: ObservatoryType.display(context, size: isNarrow ? 26 : 30),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 14,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              assessment.dateIso ?? 'Date not set',
+              style: ObservatoryType.mono(context, size: 12.5),
+            ),
+            if (assessment.startTime == null)
+              Text(
+                '—',
+                style: ObservatoryType.mono(context, size: 12.5),
+              ),
+            Text(
+              'Room ${assessment.room ?? '—'}',
+              style: TextStyle(fontSize: 13, color: c.inkMuted),
+            ),
+          ],
+        ),
+      ],
+    );
 
     return InkWell(
       onTap: onInspect,
       borderRadius: BorderRadius.circular(12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 4,
-            height: 64,
-            decoration: BoxDecoration(
-              color: courseColor,
-              borderRadius: BorderRadius.circular(99),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
+      child: isNarrow
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Next up',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: c.inkMuted,
-                      ),
-                    ),
-                    if (assessment.courseId != null)
-                      Text(
-                        '· ${assessment.courseId!}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: courseColor,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  assessment.title,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.3,
-                    color: c.ink,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 14,
-                  runSpacing: 4,
-                  children: [
-                    Text(
-                      assessment.dateIso ?? 'Date not set',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: c.inkMuted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    Text(
-                      assessment.startTime ?? '—',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: c.inkMuted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    Text(
-                      'Room ${assessment.room ?? '—'}',
-                      style: TextStyle(fontSize: 13, color: c.inkMuted),
-                    ),
-                    if (assessment.submissionStatus != SubmissionStatus.unknown)
-                      Text(
-                        assessment.submissionStatus.label,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: assessment.submissionStatus ==
-                                  SubmissionStatus.notSubmitted
-                              ? c.high
-                              : c.calm,
-                        ),
-                      ),
-                  ],
-                ),
+                details,
+                const SizedBox(height: 12),
+                badge,
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: details),
+                const SizedBox(width: 16),
+                badge,
               ],
             ),
-          ),
-          const SizedBox(width: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: c.surface.withValues(alpha: 0.78),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: c.hairlineStrong),
-            ),
-            child: Text(
-              countdown,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: c.urgencyColor(assessment.urgencyAt(refDate)),
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -576,12 +712,7 @@ class _EmptyNextUp extends StatelessWidget {
             children: [
               Text(
                 connected ? 'Clear skies ahead' : 'Your academic radar is ready',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.25,
-                  color: c.ink,
-                ),
+                style: ObservatoryType.display(context, size: 28),
               ),
               const SizedBox(height: 6),
               Text(
@@ -792,11 +923,11 @@ class _AssessmentRow extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 3.5,
-                height: 36,
+                width: 8,
+                height: 8,
                 decoration: BoxDecoration(
                   color: color,
-                  borderRadius: BorderRadius.circular(99),
+                  shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 14),
@@ -813,15 +944,31 @@ class _AssessmentRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      [
-                        if (assessment.courseId != null) assessment.courseId!,
-                        assessment.type.label,
-                        assessment.room != null ? 'Room ${assessment.room}' : 'Room —',
-                        if (assessment.submissionStatus != SubmissionStatus.unknown)
-                          assessment.submissionStatus.label,
-                      ].join('  ·  '),
-                      style: TextStyle(fontSize: 12.5, color: c.inkMuted),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (assessment.courseId != null)
+                          Text(
+                            assessment.courseId!,
+                            style: ObservatoryType.mono(
+                              context,
+                              size: 11.5,
+                              weight: FontWeight.w600,
+                              color: c.ink,
+                            ),
+                          ),
+                        Text(
+                          [
+                            assessment.type.label,
+                            assessment.room != null ? 'Room ${assessment.room}' : 'Room —',
+                            if (assessment.submissionStatus != SubmissionStatus.unknown)
+                              assessment.submissionStatus.label,
+                          ].join(' · '),
+                          style: TextStyle(fontSize: 12.5, color: c.inkMuted),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -838,21 +985,17 @@ class _AssessmentRow extends StatelessWidget {
                             : days == 0
                                 ? 'Today'
                                 : '${days}d',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+                    style: ObservatoryType.mono(
+                      context,
+                      size: 13,
+                      weight: FontWeight.w600,
                       color: c.urgencyColor(urgency),
-                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '${assessment.dateIso ?? '—'}${assessment.startTime != null ? ' · ${assessment.startTime}' : ''}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: c.inkMuted,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                    style: ObservatoryType.mono(context, size: 11.5),
                   ),
                 ],
               ),

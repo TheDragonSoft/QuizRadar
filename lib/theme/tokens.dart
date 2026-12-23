@@ -2,10 +2,45 @@ import 'package:flutter/material.dart';
 
 import '../core/models/models.dart';
 
+/// Celestial Observatory typography constants (self-hosted offline in assets/fonts).
+class ObservatoryType {
+  static const String displayFamily = 'InstrumentSerif';
+  static const String sansFamily = 'PlusJakartaSans';
+  static const String monoFamily = 'JetBrainsMono';
+
+  static TextStyle display(
+    BuildContext context, {
+    double size = 30,
+    Color? color,
+    bool italic = false,
+  }) => TextStyle(
+    fontFamily: displayFamily,
+    fontSize: size,
+    height: 1.12,
+    letterSpacing: -0.25,
+    fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+    color: color ?? context.obs.ink,
+  );
+
+  static TextStyle mono(
+    BuildContext context, {
+    double size = 12.5,
+    FontWeight weight = FontWeight.w500,
+    Color? color,
+  }) => TextStyle(
+    fontFamily: monoFamily,
+    fontSize: size,
+    fontWeight: weight,
+    color: color ?? context.obs.inkMuted,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+}
+
 /// Celestial Observatory design tokens — zero hardcoded hexes outside this file.
 class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   const ObservatoryColors({
     required this.canvas,
+    required this.rail,
     required this.surface,
     required this.surfaceElevated,
     required this.surfaceHover,
@@ -25,6 +60,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   });
 
   final Color canvas;
+  final Color rail;
   final Color surface;
   final Color surfaceElevated;
   final Color surfaceHover;
@@ -43,34 +79,36 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   final Color skyBottom;
 
   static const solarDawn = ObservatoryColors(
-    canvas: Color(0xFFF6F7FB),
+    canvas: Color(0xFFF8F6F0),
+    rail: Color(0xFFF2EFE7),
     surface: Color(0xFFFFFFFF),
-    surfaceElevated: Color(0xFFFFFFFF),
-    surfaceHover: Color(0xFFF0F3FA),
-    hairline: Color(0xFFE2E7F2),
-    hairlineStrong: Color(0xFFCBD4E6),
-    ink: Color(0xFF0E1525),
-    inkMuted: Color(0xFF52607A),
-    accent: Color(0xFF1E4ED8),
-    accentSoft: Color(0x141E4ED8),
-    solarGold: Color(0xFFF59E0B),
-    critical: Color(0xFFDC2626),
-    high: Color(0xFFD97706),
-    medium: Color(0xFF2563EB),
-    calm: Color(0xFF059669),
-    skyTop: Color(0xFFEDF4FF),
-    skyBottom: Color(0xFFFFF8EB),
+    surfaceElevated: Color(0xFFF6F3EB),
+    surfaceHover: Color(0xFFEDE8DC),
+    hairline: Color(0xFFE4DFD2),
+    hairlineStrong: Color(0xFFCEC7B6),
+    ink: Color(0xFF141923),
+    inkMuted: Color(0xFF5A6475),
+    accent: Color(0xFF1D4ED8),
+    accentSoft: Color(0x141D4ED8),
+    solarGold: Color(0xFFB45309),
+    critical: Color(0xFFB91C1C),
+    high: Color(0xFFB45309),
+    medium: Color(0xFF1D4ED8),
+    calm: Color(0xFF047857),
+    skyTop: Color(0xFFFDF8EC),
+    skyBottom: Color(0xFFF3EFE6),
   );
 
   static const obsidianNight = ObservatoryColors(
-    canvas: Color(0xFF070B14),
-    surface: Color(0xFF0F1626),
-    surfaceElevated: Color(0xFF151F35),
-    surfaceHover: Color(0xFF1B2742),
-    hairline: Color(0xFF1D2A44),
-    hairlineStrong: Color(0xFF2C3E61),
-    ink: Color(0xFFF1F5F9),
-    inkMuted: Color(0xFF8FA1BD),
+    canvas: Color(0xFF060A13),
+    rail: Color(0xFF0A101E),
+    surface: Color(0xFF0D1424),
+    surfaceElevated: Color(0xFF131D33),
+    surfaceHover: Color(0xFF192642),
+    hairline: Color(0xFF1C2942),
+    hairlineStrong: Color(0xFF2B3E63),
+    ink: Color(0xFFF1F5FB),
+    inkMuted: Color(0xFF8A9CB8),
     accent: Color(0xFF60A5FA),
     accentSoft: Color(0x1F60A5FA),
     solarGold: Color(0xFFFBBF24),
@@ -78,19 +116,20 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     high: Color(0xFFFBBF24),
     medium: Color(0xFF60A5FA),
     calm: Color(0xFF34D399),
-    skyTop: Color(0xFF060A15),
-    skyBottom: Color(0xFF101B36),
+    skyTop: Color(0xFF050914),
+    skyBottom: Color(0xFF0E1A35),
   );
 
   static const pitchBlack = ObservatoryColors(
     canvas: Color(0xFF000000),
-    surface: Color(0xFF090C12),
-    surfaceElevated: Color(0xFF111622),
-    surfaceHover: Color(0xFF171E2E),
-    hairline: Color(0xFF1B2333),
-    hairlineStrong: Color(0xFF2B364D),
+    rail: Color(0xFF05070C),
+    surface: Color(0xFF090C13),
+    surfaceElevated: Color(0xFF101623),
+    surfaceHover: Color(0xFF171F30),
+    hairline: Color(0xFF1A2233),
+    hairlineStrong: Color(0xFF2B3750),
     ink: Color(0xFFF8FAFC),
-    inkMuted: Color(0xFF8A99B3),
+    inkMuted: Color(0xFF8898B3),
     accent: Color(0xFF60A5FA),
     accentSoft: Color(0x1F60A5FA),
     solarGold: Color(0xFFFBBF24),
@@ -99,7 +138,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     medium: Color(0xFF60A5FA),
     calm: Color(0xFF34D399),
     skyTop: Color(0xFF000000),
-    skyBottom: Color(0xFF080D1A),
+    skyBottom: Color(0xFF070C1A),
   );
 
   static ObservatoryColors forMode(AppThemeMode mode) => switch (mode) {
@@ -119,6 +158,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   @override
   ObservatoryColors copyWith({
     Color? canvas,
+    Color? rail,
     Color? surface,
     Color? surfaceElevated,
     Color? surfaceHover,
@@ -137,6 +177,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     Color? skyBottom,
   }) => ObservatoryColors(
     canvas: canvas ?? this.canvas,
+    rail: rail ?? this.rail,
     surface: surface ?? this.surface,
     surfaceElevated: surfaceElevated ?? this.surfaceElevated,
     surfaceHover: surfaceHover ?? this.surfaceHover,
@@ -160,6 +201,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     if (other is! ObservatoryColors) return this;
     return ObservatoryColors(
       canvas: Color.lerp(canvas, other.canvas, t)!,
+      rail: Color.lerp(rail, other.rail, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
       surfaceElevated: Color.lerp(surfaceElevated, other.surfaceElevated, t)!,
       surfaceHover: Color.lerp(surfaceHover, other.surfaceHover, t)!,
@@ -186,13 +228,13 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
   final scheme = ColorScheme(
     brightness: brightness,
     primary: c.accent,
-    onPrimary: mode.isDark ? const Color(0xFF071021) : Colors.white,
+    onPrimary: mode.isDark ? const Color(0xFF061021) : Colors.white,
     secondary: c.accent,
-    onSecondary: mode.isDark ? const Color(0xFF071021) : Colors.white,
+    onSecondary: mode.isDark ? const Color(0xFF061021) : Colors.white,
     secondaryContainer: c.accentSoft,
     onSecondaryContainer: c.accent,
     error: c.critical,
-    onError: Colors.white,
+    onError: mode.isDark ? const Color(0xFF1F0709) : Colors.white,
     surface: c.surface,
     onSurface: c.ink,
     outline: c.hairline,
@@ -203,37 +245,48 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
+    fontFamily: ObservatoryType.sansFamily,
     colorScheme: scheme,
     scaffoldBackgroundColor: c.canvas,
     dividerColor: c.hairline,
     extensions: [c],
     textTheme: TextTheme(
       headlineSmall: TextStyle(
-        fontSize: 22,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.35,
+        fontFamily: ObservatoryType.displayFamily,
+        fontSize: 30,
+        height: 1.12,
+        letterSpacing: -0.25,
         color: c.ink,
       ),
       titleMedium: TextStyle(
+        fontFamily: ObservatoryType.sansFamily,
         fontSize: 15,
         fontWeight: FontWeight.w600,
         letterSpacing: -0.15,
         color: c.ink,
       ),
       bodyMedium: TextStyle(
+        fontFamily: ObservatoryType.sansFamily,
         fontSize: 14,
         height: 1.45,
         color: c.ink,
       ),
       bodySmall: TextStyle(
+        fontFamily: ObservatoryType.sansFamily,
         fontSize: 12.5,
         height: 1.4,
         color: c.inkMuted,
       ),
       labelMedium: TextStyle(
+        fontFamily: ObservatoryType.sansFamily,
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: c.inkMuted,
+      ),
+      labelLarge: const TextStyle(
+        fontFamily: ObservatoryType.sansFamily,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
       ),
     ),
     cardTheme: CardThemeData(
@@ -259,11 +312,13 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: c.accent, width: 1.6),
+        borderSide: BorderSide(color: c.accent, width: 1.5),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -295,7 +350,7 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: c.surface,
+      backgroundColor: c.rail,
       indicatorColor: c.accentSoft,
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
@@ -304,6 +359,7 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => TextStyle(
+          fontFamily: ObservatoryType.sansFamily,
           fontSize: 12,
           fontWeight:
               s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,

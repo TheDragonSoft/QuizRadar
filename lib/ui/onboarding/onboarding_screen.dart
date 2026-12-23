@@ -67,16 +67,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'QuizRadar',
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
-                            color: c.ink,
-                          ),
+                        Row(
+                          children: [
+                            ObservatoryEmblem(mode: appState.themeMode, size: 26),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'QuizRadar',
+                                style: ObservatoryType.display(context, size: 32),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         Text(
                           'Connect your university Moodle to pull courses, deadlines, grades, attendance, and live updates straight to your device.',
                           style: TextStyle(fontSize: 14, height: 1.45, color: c.inkMuted),

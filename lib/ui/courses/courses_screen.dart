@@ -16,49 +16,63 @@ class CoursesScreen extends ConsumerWidget {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final c = context.obs;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 40),
-      children: [
-        Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 600;
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            isCompact ? 16 : 24,
+            22,
+            isCompact ? 16 : 24,
+            40,
+          ),
           children: [
-            Expanded(
-              child: Text('Courses', style: Theme.of(context).textTheme.headlineSmall),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Courses',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: () => _showCourseDialog(context, ref),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add course'),
+                ),
+              ],
             ),
-            FilledButton.icon(
-              onPressed: () => _showCourseDialog(context, ref),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Add course'),
-            ),
+            const SizedBox(height: 18),
+            if (appState.courses.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'No courses yet. Connect Moodle to pull your enrolled courses, grades, and attendance automatically — or add a course manually.',
+                    style: TextStyle(fontSize: 14, color: c.inkMuted),
+                  ),
+                ),
+              )
+            else
+              for (final course in appState.courses)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: _CourseCard(
+                    course: course,
+                    isCompact: isCompact,
+                    grades: appState.grades
+                        .where((g) => g.courseId == course.id)
+                        .toList(),
+                    assessments: appState.assessments
+                        .where((a) => a.courseId == course.id)
+                        .toList(),
+                    onEdit: () => _showCourseDialog(context, ref, existing: course),
+                    onSelectAssessment: onSelectAssessment,
+                  ),
+                ),
           ],
-        ),
-        const SizedBox(height: 18),
-        if (appState.courses.isEmpty)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                'No courses yet. Connect Moodle to pull your enrolled courses, grades, and attendance automatically — or add a course manually.',
-                style: TextStyle(fontSize: 14, color: c.inkMuted),
-              ),
-            ),
-          )
-        else
-          for (final course in appState.courses)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _CourseCard(
-                course: course,
-                grades: appState.grades
-                    .where((g) => g.courseId == course.id)
-                    .toList(),
-                assessments: appState.assessments
-                    .where((a) => a.courseId == course.id)
-                    .toList(),
-                onEdit: () => _showCourseDialog(context, ref, existing: course),
-                onSelectAssessment: onSelectAssessment,
-              ),
-            ),
-      ],
+        );
+      },
     );
   }
 
@@ -158,6 +172,7 @@ class CoursesScreen extends ConsumerWidget {
 class _CourseCard extends StatefulWidget {
   const _CourseCard({
     required this.course,
+    required this.isCompact,
     required this.grades,
     required this.assessments,
     required this.onEdit,
@@ -165,6 +180,7 @@ class _CourseCard extends StatefulWidget {
   });
 
   final Course course;
+  final bool isCompact;
   final List<GradeItem> grades;
   final List<Assessment> assessments;
   final VoidCallback onEdit;
@@ -194,7 +210,8 @@ class _CourseCardState extends State<_CourseCard> {
     final avgPct = validPercents.isEmpty
         ? null
         : validPercents.fold<double>(0, (a, b) => a + b) / validPercents.length;
-    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final hasAvg = avgPct != null && avgPct.isFinite;
+    final isCompact = widget.isCompact;
 
     return Card(
       child: Padding(
@@ -204,44 +221,65 @@ class _CourseCardState extends State<_CourseCard> {
           children: [
             Row(
               children: [
-                Container(
-                  width: 4,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Wrap(
                         spacing: 8,
+                        runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            widget.course.id,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: color,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(
+                                color: color.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: color,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  widget.course.id,
+                                  style: ObservatoryType.mono(
+                                    context,
+                                    size: 11.5,
+                                    weight: FontWeight.w600,
+                                    color: c.ink,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           if (widget.course.aliases.isNotEmpty)
                             Text(
                               'aka ${widget.course.aliases.join(', ')}',
-                              style: TextStyle(fontSize: 12, color: c.inkMuted),
+                              style: ObservatoryType.mono(context, size: 11.5),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 6),
                       Text(
                         widget.course.name,
                         style: TextStyle(
-                          fontSize: 15.5,
+                          fontSize: 16,
                           fontWeight: FontWeight.w600,
+                          letterSpacing: -0.2,
                           color: c.ink,
                         ),
                       ),
@@ -258,7 +296,7 @@ class _CourseCardState extends State<_CourseCard> {
                           : '—',
                     ),
                   ),
-                if (!isCompact && avgPct != null && avgPct.isFinite)
+                if (!isCompact && hasAvg)
                   Padding(
                     padding: const EdgeInsets.only(right: 12),
                     child: _CompactMetric(
@@ -281,7 +319,7 @@ class _CourseCardState extends State<_CourseCard> {
                 ),
               ],
             ),
-            if (isCompact && (attendanceItems.isNotEmpty || avgPct != null)) ...[
+            if (isCompact && (attendanceItems.isNotEmpty || hasAvg)) ...[
               const SizedBox(height: 10),
               Wrap(
                 spacing: 16,
@@ -296,7 +334,7 @@ class _CourseCardState extends State<_CourseCard> {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                  if (avgPct != null && avgPct.isFinite)
+                  if (hasAvg)
                     Text(
                       'Unweighted avg: ${avgPct.toStringAsFixed(1)}%',
                       style: TextStyle(
@@ -313,30 +351,78 @@ class _CourseCardState extends State<_CourseCard> {
               Divider(height: 1, color: c.hairline),
               const SizedBox(height: 14),
 
-              // Attendance breakdown from Moodle
+              // Attendance breakdown from Moodle with clear status progress bar
               if (attendanceItems.isNotEmpty) ...[
                 Text('Attendance (Moodle)', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Wrap(
                   spacing: 12,
-                  runSpacing: 8,
+                  runSpacing: 10,
                   children: [
                     for (final a in attendanceItems)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: c.surfaceElevated,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: c.hairline),
-                        ),
-                        child: Text(
-                          '${a.name}: ${a.computedPercent != null ? '${a.computedPercent!.toStringAsFixed(1)}%' : (a.formattedGrade ?? '—')}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: c.ink,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
+                      Builder(
+                        builder: (_) {
+                          final pct = a.computedPercent;
+                          final barColor = pct == null
+                              ? c.inkMuted
+                              : pct >= 75
+                                  ? c.calm
+                                  : pct >= 60
+                                      ? c.high
+                                      : c.critical;
+                          return Container(
+                            width: 220,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: c.surfaceElevated,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: c.hairline),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        a.name,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: c.ink,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    Text(
+                                      pct != null
+                                          ? '${pct.toStringAsFixed(1)}%'
+                                          : (a.formattedGrade ?? '—'),
+                                      style: ObservatoryType.mono(
+                                        context,
+                                        size: 12.5,
+                                        weight: FontWeight.w600,
+                                        color: barColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (pct != null) ...[
+                                  const SizedBox(height: 8),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(99),
+                                    child: LinearProgressIndicator(
+                                      minHeight: 5,
+                                      value: (pct / 100.0).clamp(0.0, 1.0),
+                                      backgroundColor: c.hairline,
+                                      valueColor: AlwaysStoppedAnimation(barColor),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
                       ),
                   ],
                 ),
@@ -360,11 +446,11 @@ class _CourseCardState extends State<_CourseCard> {
                             ),
                             Text(
                               '${_fmtNum(g.rawScore!)} / ${g.maxScore != null ? _fmtNum(g.maxScore!) : '—'}',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
+                              style: ObservatoryType.mono(
+                                context,
+                                size: 13,
+                                weight: FontWeight.w600,
                                 color: c.ink,
-                                fontFeatures: const [FontFeature.tabularFigures()],
                               ),
                             ),
                           ],
@@ -387,7 +473,7 @@ class _CourseCardState extends State<_CourseCard> {
               if (widget.assessments.isNotEmpty) ...[
                 Text('Assessments', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 6),
-                for (final a in widget.assessments.take(6))
+                for (final a in widget.assessments)
                   InkWell(
                     onTap: () => widget.onSelectAssessment(a),
                     borderRadius: BorderRadius.circular(8),
@@ -505,11 +591,11 @@ class _CompactMetric extends StatelessWidget {
       children: [
         Text(
           value,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
+          style: ObservatoryType.mono(
+            context,
+            size: 14.5,
+            weight: FontWeight.w600,
             color: c.ink,
-            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
         Text(label, style: TextStyle(fontSize: 11.5, color: c.inkMuted)),

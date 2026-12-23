@@ -8,10 +8,13 @@ import '../../core/plan/planner.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
+import 'day_events_sheet.dart';
 
-/// Proportional hourly time-grid timetable with dynamic hour bounds,
-/// side-by-side overlap lanes, sticky time axis on mobile horizontal scroll,
-/// bounded pinned-exams header, and live "Now" horizon line.
+/// Clean Google/Apple-Calendar-style weekly timetable:
+/// - Always-visible pinned 1-row day header (NEVER scrolls out of sight)
+/// - Compact max-2-pill Deadlines strip + "+N more" sheet (no weird nested scroll)
+/// - Single unified horizontal scroll across header + deadlines + hourly grid
+/// - Proportional hourly grid with dynamic hour bounds & overlap lane splitting
 class ScheduleScreen extends ConsumerStatefulWidget {
   const ScheduleScreen({
     super.key,
@@ -35,9 +38,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   static const double _hourHeight = 56.0;
 
   late DateTime _anchor = widget.initialDate ?? DateTime.now();
-  final _hHeaderCtrl = ScrollController();
-  final _hBodyCtrl = ScrollController();
-  bool _syncingScroll = false;
+  bool _userPickedMode = false;
 
   @override
   void didUpdateWidget(covariant ScheduleScreen oldWidget) {
@@ -48,186 +49,374 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _hHeaderCtrl.addListener(() => _syncHorizontal(_hHeaderCtrl, _hBodyCtrl));
-    _hBodyCtrl.addListener(() => _syncHorizontal(_hBodyCtrl, _hHeaderCtrl));
-  }
-
-  void _syncHorizontal(ScrollController source, ScrollController target) {
-    if (_syncingScroll || !source.hasClients || !target.hasClients) return;
-    _syncingScroll = true;
-    final clamped = source.offset.clamp(
-      target.position.minScrollExtent,
-      target.position.maxScrollExtent,
-    );
-    if ((target.offset - clamped).abs() > 0.5) {
-      target.jumpTo(clamped);
-    }
-    _syncingScroll = false;
-  }
-
-  @override
-  void dispose() {
-    _hHeaderCtrl.dispose();
-    _hBodyCtrl.dispose();
-    super.dispose();
-  }
-
   DateTime get _weekStart {
     final sundayOffset = _anchor.weekday == DateTime.sunday ? 0 : _anchor.weekday;
     return DateTime(_anchor.year, _anchor.month, _anchor.day - sundayOffset);
+  }
+
+  void _openDaySheet(BuildContext context, DateTime date, AppState appState) {
+    final iso = _iso(date);
+    final dayIdx = date.weekday == DateTime.sunday ? 0 : date.weekday;
+    final parity = weekParityForDate(date);
+    final dayExams =
+        appState.assessments.where((a) => a.dateIso == iso).toList();
+    final daySlots = appState.slots
+        .where(
+          (s) =>
+              s.dayIndex == dayIdx &&
+              (s.weekParity == WeekParity.every || s.weekParity == parity),
+        )
+        .toList();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => DayEventsSheet(
+        date: date,
+        assessments: dayExams,
+        slots: daySlots,
+        schedule: appState.schedule,
+        onSelectAssessment: widget.onSelectAssessment,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final c = context.obs;
-    final mode = appState.calendarViewMode;
     final parity = weekParityForDate(_anchor);
-
-    final visibleDays = switch (mode) {
-      CalendarViewMode.day => [
-        DateTime(_anchor.year, _anchor.month, _anchor.day),
-      ],
-      CalendarViewMode.threeDay => List.generate(
-        3,
-        (i) => DateTime(_anchor.year, _anchor.month, _anchor.day + i),
-      ),
-      CalendarViewMode.week => List.generate(
-        7,
-        (i) => DateTime(_weekStart.year, _weekStart.month, _weekStart.day + i),
-      ),
-    };
-
-    // Expand grid bounds dynamically so early/evening classes are never clipped or moved.
-    var startHour = _defaultStartHour;
-    var endHour = _defaultEndHour;
-    for (final slot in appState.slots) {
-      final range = _validSlotMinutes(slot);
-      if (range == null) continue;
-      startHour = math.min(startHour, range.$1 ~/ 60);
-      endHour = math.max(endHour, (range.$2 + 59) ~/ 60);
-    }
-    startHour = startHour.clamp(0, 22);
-    endHour = endHour.clamp(startHour + 1, 24);
 
     return LayoutBuilder(
       builder: (context, outerConstraints) {
         final isCompact = outerConstraints.maxWidth < 640;
+        // On narrow phones, start in 3-Day view (centered on Today) unless the user picks Week/Day.
+        final mode = (isCompact && !_userPickedMode && appState.calendarViewMode == CalendarViewMode.week)
+            ? CalendarViewMode.threeDay
+            : appState.calendarViewMode;
+
+        final visibleDays = switch (mode) {
+          CalendarViewMode.day => [
+            DateTime(_anchor.year, _anchor.month, _anchor.day),
+          ],
+          CalendarViewMode.threeDay => List.generate(
+            3,
+            (i) => DateTime(_anchor.year, _anchor.month, _anchor.day + i),
+          ),
+          CalendarViewMode.week => List.generate(
+            7,
+            (i) => DateTime(_weekStart.year, _weekStart.month, _weekStart.day + i),
+          ),
+        };
+
+        var startHour = _defaultStartHour;
+        var endHour = _defaultEndHour;
+        for (final slot in appState.slots) {
+          final range = _validSlotMinutes(slot);
+          if (range == null) continue;
+          startHour = math.min(startHour, range.$1 ~/ 60);
+          endHour = math.max(endHour, (range.$2 + 59) ~/ 60);
+        }
+        startHour = startHour.clamp(0, 22);
+        endHour = endHour.clamp(startHour + 1, 24);
+
+        final anyVisibleAllDay = visibleDays.any((d) {
+          final iso = _iso(d);
+          final dayIdx = d.weekday == DateTime.sunday ? 0 : d.weekday;
+          final p = weekParityForDate(d);
+          return appState.assessments.any((a) => a.dateIso == iso) ||
+              appState.slots.any(
+                (s) =>
+                    s.dayIndex == dayIdx &&
+                    (s.weekParity == WeekParity.every || s.weekParity == p) &&
+                    _validSlotMinutes(s) == null,
+              );
+        });
+
         return Padding(
           padding: EdgeInsets.fromLTRB(
             isCompact ? 14 : 24,
-            18,
-            isCompact ? 14 : 24,
             14,
+            isCompact ? 14 : 24,
+            12,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  alignment: WrapAlignment.spaceBetween,
+              // Ultra-compact responsive toolbar (2 crisp rows on mobile, 1 row on desktop)
+              if (isCompact) ...[
+                Row(
                   children: [
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          'Schedule',
-                          style: ObservatoryType.display(context, size: 24),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.surfaceElevated,
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(color: c.hairlineStrong),
-                          ),
-                          child: Text(
-                            parity == WeekParity.weekA ? 'Week A' : 'Week B',
-                            style: ObservatoryType.mono(context, size: 11.5),
-                          ),
-                        ),
-                      ],
+                    Flexible(
+                      child: Text(
+                        'Schedule',
+                        style: ObservatoryType.display(context, size: 22),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        IconButton(
-                          tooltip: 'Previous',
-                          onPressed: () => setState(
-                            () => _anchor = DateTime(
-                              _anchor.year,
-                              _anchor.month,
-                              _anchor.day -
-                                  (mode == CalendarViewMode.week ? 7 : 1),
-                            ),
-                          ),
-                          icon: const Icon(Icons.chevron_left_rounded),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surfaceElevated,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: c.hairlineStrong),
+                      ),
+                      child: Text(
+                        parity == WeekParity.weekA ? 'Week A' : 'Week B',
+                        style: ObservatoryType.mono(context, size: 11),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Import timetable',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (_) => const TimetableImportDialog(),
+                      ),
+                      icon: const Icon(Icons.auto_awesome_outlined, size: 19),
+                    ),
+                    const SizedBox(width: 2),
+                    FilledButton.icon(
+                      onPressed: () => _showAddSlotDialog(context, appState),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
                         ),
-                        TextButton(
-                          onPressed: () =>
-                              setState(() => _anchor = DateTime.now()),
-                          child: const Text('Today'),
-                        ),
-                        IconButton(
-                          tooltip: 'Next',
-                          onPressed: () => setState(
-                            () => _anchor = DateTime(
-                              _anchor.year,
-                              _anchor.month,
-                              _anchor.day +
-                                  (mode == CalendarViewMode.week ? 7 : 1),
-                            ),
-                          ),
-                          icon: const Icon(Icons.chevron_right_rounded),
-                        ),
-                        SegmentedButton<CalendarViewMode>(
-                          showSelectedIcon: false,
-                          segments: CalendarViewMode.values
-                              .map(
-                                (m) =>
-                                    ButtonSegment(value: m, label: Text(m.label)),
-                              )
-                              .toList(),
-                          selected: {mode},
-                          onSelectionChanged: (s) => ref
-                              .read(appControllerProvider.notifier)
-                              .setCalendarMode(s.first),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () => showDialog<void>(
-                            context: context,
-                            builder: (_) => const TimetableImportDialog(),
-                          ),
-                          icon: const Icon(Icons.auto_awesome_outlined, size: 16),
-                          label: const Text('Import'),
-                        ),
-                        FilledButton.icon(
-                          onPressed: () => _showAddSlotDialog(context, appState),
-                          icon: const Icon(Icons.add_rounded, size: 17),
-                          label: const Text('Class'),
-                        ),
-                      ],
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('Class', style: TextStyle(fontSize: 12.5)),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Previous',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 30, minHeight: 32),
+                      onPressed: () => setState(
+                        () => _anchor = DateTime(
+                          _anchor.year,
+                          _anchor.month,
+                          _anchor.day -
+                              (mode == CalendarViewMode.week
+                                  ? 7
+                                  : mode == CalendarViewMode.threeDay
+                                      ? 3
+                                      : 1),
+                        ),
+                      ),
+                      icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _anchor = DateTime.now()),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 32),
+                      ),
+                      child: const Text('Today', style: TextStyle(fontSize: 12.5)),
+                    ),
+                    IconButton(
+                      tooltip: 'Next',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 30, minHeight: 32),
+                      onPressed: () => setState(
+                        () => _anchor = DateTime(
+                          _anchor.year,
+                          _anchor.month,
+                          _anchor.day +
+                              (mode == CalendarViewMode.week
+                                  ? 7
+                                  : mode == CalendarViewMode.threeDay
+                                      ? 3
+                                      : 1),
+                        ),
+                      ),
+                      icon: const Icon(Icons.chevron_right_rounded, size: 20),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: SegmentedButton<CalendarViewMode>(
+                          showSelectedIcon: false,
+                          style: const ButtonStyle(
+                            visualDensity: VisualDensity(horizontal: -3, vertical: -2),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: WidgetStatePropertyAll(
+                              EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            textStyle: WidgetStatePropertyAll(
+                              TextStyle(
+                                fontFamily: ObservatoryType.sansFamily,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          segments: CalendarViewMode.values
+                              .map(
+                                (m) => ButtonSegment(
+                                  value: m,
+                                  label: Text(
+                                    m == CalendarViewMode.threeDay
+                                        ? '3-Day'
+                                        : m.label,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          selected: {mode},
+                          onSelectionChanged: (s) {
+                            setState(() => _userPickedMode = true);
+                            ref
+                                .read(appControllerProvider.notifier)
+                                .setCalendarMode(s.first);
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    alignment: WrapAlignment.spaceBetween,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Schedule',
+                            style: ObservatoryType.display(context, size: 24),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.surfaceElevated,
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(color: c.hairlineStrong),
+                            ),
+                            child: Text(
+                              parity == WeekParity.weekA ? 'Week A' : 'Week B',
+                              style: ObservatoryType.mono(context, size: 11.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          IconButton(
+                            tooltip: 'Previous',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(
+                              () => _anchor = DateTime(
+                                _anchor.year,
+                                _anchor.month,
+                                _anchor.day -
+                                    (mode == CalendarViewMode.week
+                                        ? 7
+                                        : mode == CalendarViewMode.threeDay
+                                            ? 3
+                                            : 1),
+                              ),
+                            ),
+                            icon: const Icon(Icons.chevron_left_rounded),
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                setState(() => _anchor = DateTime.now()),
+                            child: const Text('Today'),
+                          ),
+                          IconButton(
+                            tooltip: 'Next',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(
+                              () => _anchor = DateTime(
+                                _anchor.year,
+                                _anchor.month,
+                                _anchor.day +
+                                    (mode == CalendarViewMode.week
+                                        ? 7
+                                        : mode == CalendarViewMode.threeDay
+                                            ? 3
+                                            : 1),
+                              ),
+                            ),
+                            icon: const Icon(Icons.chevron_right_rounded),
+                          ),
+                          SegmentedButton<CalendarViewMode>(
+                            showSelectedIcon: false,
+                            style: const ButtonStyle(
+                              visualDensity: VisualDensity.compact,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            segments: CalendarViewMode.values
+                                .map(
+                                  (m) => ButtonSegment(
+                                    value: m,
+                                    label: Text(m.label),
+                                  ),
+                                )
+                                .toList(),
+                            selected: {mode},
+                            onSelectionChanged: (s) {
+                              setState(() => _userPickedMode = true);
+                              ref
+                                  .read(appControllerProvider.notifier)
+                                  .setCalendarMode(s.first);
+                            },
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => showDialog<void>(
+                              context: context,
+                              builder: (_) => const TimetableImportDialog(),
+                            ),
+                            icon: const Icon(Icons.auto_awesome_outlined, size: 16),
+                            label: const Text('Import'),
+                          ),
+                          FilledButton.icon(
+                            onPressed: () =>
+                                _showAddSlotDialog(context, appState),
+                            icon: const Icon(Icons.add_rounded, size: 17),
+                            label: const Text('Class'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 10),
 
-              // Proportional hourly timetable surface with pinned time axis
+              // Unified calendar surface: pinned day header + compact max-2-row deadlines + hourly grid
               Expanded(
                 child: Container(
                   decoration: BoxDecoration(
@@ -238,129 +427,194 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                   clipBehavior: Clip.antiAlias,
                   child: LayoutBuilder(
                     builder: (ctx, constraints) {
-                      const axisWidth = 54.0;
+                      const axisWidth = 48.0;
                       final availForDays =
                           (constraints.maxWidth - axisWidth).clamp(120.0, 4000.0);
-                      const minColWidth = 132.0;
+                      final minColWidth =
+                          mode == CalendarViewMode.threeDay ? 88.0 : 120.0;
                       final colWidth =
                           visibleDays.length * minColWidth > availForDays
                               ? minColWidth
                               : availForDays / visibleDays.length;
-                      final daysWidth = colWidth * visibleDays.length;
-                      final needsHScroll = daysWidth > availForDays + 0.5;
+                      final totalWidth =
+                          axisWidth + colWidth * visibleDays.length;
                       final gridHeight =
                           (endHour - startHour) * _hourHeight + 20.0;
 
-                      final headerRow = IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                      final calendarWidget = SizedBox(
+                        width: totalWidth,
+                        child: Column(
                           children: [
-                            for (final date in visibleDays)
-                              SizedBox(
-                                width: colWidth,
-                                child: _DayHeaderWrapper(
-                                  date: date,
-                                  dayNames: _dayNames,
-                                  appState: appState,
-                                  onSelectAssessment: widget.onSelectAssessment,
+                            // 1. Pinned 1-row Day Names Header (never scrolls away)
+                            Container(
+                              color: c.rail,
+                              child: Row(
+                                children: [
+                                  const SizedBox(width: axisWidth),
+                                  for (final date in visibleDays)
+                                    SizedBox(
+                                      width: colWidth,
+                                      child: _DayTitleCell(
+                                        date: date,
+                                        dayNames: _dayNames,
+                                        onTap: () =>
+                                            _openDaySheet(context, date, appState),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+
+                            // 2. Compact Deadlines strip (max 2 pills + "+N more" tap)
+                            if (anyVisibleAllDay) ...[
+                              Divider(height: 1, color: c.hairline),
+                              Container(
+                                color: c.rail.withValues(alpha: 0.55),
+                                child: IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      SizedBox(
+                                        width: axisWidth,
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 7,
+                                            left: 6,
+                                          ),
+                                          child: Text(
+                                            'Due',
+                                            style: ObservatoryType.mono(
+                                              context,
+                                              size: 10,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      for (final date in visibleDays)
+                                        SizedBox(
+                                          width: colWidth,
+                                          child: _CompactDeadlinesCell(
+                                            date: date,
+                                            appState: appState,
+                                            onSelectAssessment:
+                                                widget.onSelectAssessment,
+                                            onOpenMore: () => _openDaySheet(
+                                              context,
+                                              date,
+                                              appState,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
+                            ],
+
+                            Divider(height: 1, color: c.hairline),
+
+                            // 3. Vertically scrollable hourly grid
+                            Expanded(
+                              child: SingleChildScrollView(
+                                child: SizedBox(
+                                  height: gridHeight,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      SizedBox(
+                                        width: axisWidth,
+                                        child: Stack(
+                                          children: [
+                                            for (var h = startHour;
+                                                h <= endHour;
+                                                h++)
+                                              Positioned(
+                                                top: (h - startHour) *
+                                                        _hourHeight +
+                                                    4,
+                                                left: 6,
+                                                child: Text(
+                                                  '${h.toString().padLeft(2, '0')}:00',
+                                                  style: ObservatoryType.mono(
+                                                    context,
+                                                    size: 10.5,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      for (final date in visibleDays)
+                                        SizedBox(
+                                          width: colWidth,
+                                          child: _HourlyDayColumn(
+                                            date: date,
+                                            appState: appState,
+                                            startHour: startHour,
+                                            endHour: endHour,
+                                            hourHeight: _hourHeight,
+                                            colWidth: colWidth,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       );
 
-                      final bodyColumns = Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final date in visibleDays)
-                            SizedBox(
-                              width: colWidth,
-                              child: _HourlyDayColumn(
-                                date: date,
-                                appState: appState,
-                                startHour: startHour,
-                                endHour: endHour,
-                                hourHeight: _hourHeight,
-                                colWidth: colWidth,
-                              ),
-                            ),
-                        ],
-                      );
+                      final scrollable = totalWidth <= constraints.maxWidth + 0.5
+                          ? calendarWidget
+                          : SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: calendarWidget,
+                            );
+
+                      if (appState.slots.isNotEmpty) return scrollable;
 
                       return Column(
                         children: [
-                          // Bounded pinned day headers + assessments strip
-                          Container(
-                            color: c.rail,
-                            constraints: BoxConstraints(
-                              maxHeight:
-                                  (constraints.maxHeight * 0.34).clamp(64.0, 156.0),
-                            ),
-                            child: SingleChildScrollView(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const SizedBox(width: axisWidth),
-                                  Expanded(
-                                    child: needsHScroll
-                                        ? SingleChildScrollView(
-                                            controller: _hHeaderCtrl,
-                                            scrollDirection: Axis.horizontal,
-                                            child: SizedBox(
-                                              width: daysWidth,
-                                              child: headerRow,
-                                            ),
-                                          )
-                                        : headerRow,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                          Expanded(child: scrollable),
                           Divider(height: 1, color: c.hairline),
-
-                          // Scrollable hourly body with sticky left time axis
-                          Expanded(
-                            child: SingleChildScrollView(
-                              child: SizedBox(
-                                height: gridHeight,
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    SizedBox(
-                                      width: axisWidth,
-                                      child: Stack(
-                                        children: [
-                                          for (var h = startHour; h <= endHour; h++)
-                                            Positioned(
-                                              top: (h - startHour) * _hourHeight + 4,
-                                              left: 8,
-                                              child: Text(
-                                                '${h.toString().padLeft(2, '0')}:00',
-                                                style: ObservatoryType.mono(
-                                                  context,
-                                                  size: 11,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: needsHScroll
-                                          ? SingleChildScrollView(
-                                              controller: _hBodyCtrl,
-                                              scrollDirection: Axis.horizontal,
-                                              child: SizedBox(
-                                                width: daysWidth,
-                                                child: bodyColumns,
-                                              ),
-                                            )
-                                          : bodyColumns,
-                                    ),
-                                  ],
+                          Container(
+                            width: double.infinity,
+                            color: c.rail,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'No weekly classes added yet',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: c.inkMuted,
+                                  ),
                                 ),
-                              ),
+                                TextButton(
+                                  onPressed: () =>
+                                      _showAddSlotDialog(context, appState),
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    '+ Add class',
+                                    style: TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -535,139 +789,152 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   }
 }
 
-class _DayHeaderWrapper extends StatelessWidget {
-  const _DayHeaderWrapper({
+class _DayTitleCell extends StatelessWidget {
+  const _DayTitleCell({
     required this.date,
     required this.dayNames,
-    required this.appState,
-    required this.onSelectAssessment,
+    required this.onTap,
   });
 
   final DateTime date;
   final List<String> dayNames;
-  final AppState appState;
-  final ValueChanged<Assessment> onSelectAssessment;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
     final now = DateTime.now();
     final dayIdx = date.weekday == DateTime.sunday ? 0 : date.weekday;
-    final parity = weekParityForDate(date);
     final isToday =
         date.year == now.year && date.month == now.month && date.day == now.day;
 
-    final iso =
-        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: c.hairline)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                dayNames[dayIdx],
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isToday ? c.accent : c.inkMuted,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: isToday ? c.accent : Colors.transparent,
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Text(
+                '${date.day}',
+                style: ObservatoryType.mono(
+                  context,
+                  size: 11.5,
+                  weight: FontWeight.w600,
+                  color: isToday
+                      ? Theme.of(context).colorScheme.onPrimary
+                      : c.ink,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactDeadlinesCell extends StatelessWidget {
+  const _CompactDeadlinesCell({
+    required this.date,
+    required this.appState,
+    required this.onSelectAssessment,
+    required this.onOpenMore,
+  });
+
+  final DateTime date;
+  final AppState appState;
+  final ValueChanged<Assessment> onSelectAssessment;
+  final VoidCallback onOpenMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    final iso = _iso(date);
     final dayExams =
         appState.assessments.where((a) => a.dateIso == iso).toList();
-    // Unparseable or malformed class slots render honestly here instead of fake 08:00 blocks.
-    final unplacedSlots = appState.slots
-        .where(
-          (s) =>
-              s.dayIndex == dayIdx &&
-              (s.weekParity == WeekParity.every || s.weekParity == parity) &&
-              _validSlotMinutes(s) == null,
-        )
-        .toList();
+    final visible = dayExams.take(2).toList();
+    final extra = dayExams.length - visible.length;
 
     return Container(
       decoration: BoxDecoration(
         border: Border(left: BorderSide(color: c.hairline)),
       ),
-      padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+      padding: const EdgeInsets.fromLTRB(5, 5, 5, 5),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Text(
-                dayNames[dayIdx],
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: isToday ? c.accent : c.inkMuted,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: isToday ? c.accent : Colors.transparent,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  '${date.day}',
-                  style: ObservatoryType.mono(
-                    context,
-                    size: 12,
-                    weight: FontWeight.w600,
-                    color: isToday
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : c.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (dayExams.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            for (final a in dayExams)
-              GestureDetector(
+          for (final a in visible)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: InkWell(
                 onTap: () => onSelectAssessment(a),
+                borderRadius: BorderRadius.circular(6),
                 child: Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: c.critical.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: c.critical.withValues(alpha: 0.42)),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: c.critical.withValues(alpha: 0.36),
+                    ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        a.title,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: c.ink,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '${a.startTime ?? '—'} · ${a.room ?? '—'}',
-                        style: ObservatoryType.mono(context, size: 10.5),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                  child: Text(
+                    a.title,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: c.ink,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
-          ],
-          if (unplacedSlots.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            for (final s in unplacedSlots)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 4),
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                decoration: BoxDecoration(
-                  color: c.surfaceElevated,
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: c.hairlineStrong),
-                ),
+            ),
+          if (extra > 0)
+            InkWell(
+              onTap: onOpenMore,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Text(
-                  '${s.courseId} · ${s.startTime.isEmpty ? '—' : s.startTime}',
-                  style: ObservatoryType.mono(context, size: 10.5),
+                  '+$extra more',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: c.accent,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-          ],
+            ),
         ],
       ),
     );
@@ -733,12 +1000,11 @@ class _HourlyDayColumn extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: isToday ? c.accentSoft.withValues(alpha: 0.25) : null,
+        color: isToday ? c.accentSoft.withValues(alpha: 0.22) : null,
         border: Border(left: BorderSide(color: c.hairline)),
       ),
       child: Stack(
         children: [
-          // Crisp hourly grid lines
           for (var h = startHour; h <= endHour; h++)
             Positioned(
               top: (h - startHour) * hourHeight,
@@ -750,11 +1016,7 @@ class _HourlyDayColumn extends StatelessWidget {
                 color: c.hairline.withValues(alpha: 0.65),
               ),
             ),
-
-          // Proportionally placed weekly class slots with overlap lanes
           for (final item in placed) _buildPositionedSlot(context, item),
-
-          // Luminous "Now" horizon line on Today
           if (showNowLine)
             Positioned(
               top: math.max(0.0, nowTop - 3.5),
@@ -770,9 +1032,7 @@ class _HourlyDayColumn extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                   ),
-                  Expanded(
-                    child: Container(height: 1.5, color: c.accent),
-                  ),
+                  Expanded(child: Container(height: 1.5, color: c.accent)),
                 ],
               ),
             ),
@@ -899,7 +1159,6 @@ class _HourlyDayColumn extends StatelessWidget {
     );
   }
 
-  /// Groups overlapping intervals into clusters and assigns non-overlapping side-by-side lanes.
   static List<_PlacedSlot> _assignOverlapLanes(
     List<(ScheduleSlot, int, int)> raw,
   ) {
@@ -987,3 +1246,6 @@ String _formatHm(int minutes) {
   final m = (minutes % 60).toString().padLeft(2, '0');
   return '$h:$m';
 }
+
+String _iso(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

@@ -52,6 +52,21 @@ class GoogleOAuthClient {
   static const String authEndpoint =
       'https://accounts.google.com/o/oauth2/v2/auth';
   static const String tokenEndpoint = 'https://oauth2.googleapis.com/token';
+
+  /// Public Installed/Desktop OAuth client ID registered for QuizRadar.
+  /// Can be overridden via `--dart-define=GOOGLE_CLIENT_ID=...` or in Settings.
+  static const String defaultClientId = String.fromEnvironment(
+    'GOOGLE_CLIENT_ID',
+    defaultValue:
+        '620389124802-240hg7bfb77n9p9ssdp33164q7q22siq.apps.googleusercontent.com',
+  );
+
+  /// Optional build-time secret injected only by CI (`--dart-define=GOOGLE_CLIENT_SECRET=...`)
+  /// for Google's Installed-app token exchange. Never committed to source.
+  static const String defaultClientSecret = String.fromEnvironment(
+    'GOOGLE_CLIENT_SECRET',
+  );
+
   static const List<String> scopes = [
     'https://www.googleapis.com/auth/gmail.readonly',
     'https://www.googleapis.com/auth/drive.appdata',

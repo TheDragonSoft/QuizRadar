@@ -29,7 +29,9 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build windows --release
+      - run: >-
+          flutter build windows --release
+          --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.QUIZRADAR_GOOGLE_CLIENT_SECRET }}
       - uses: actions/upload-artifact@v4
         with:
           name: quizradar-windows-x64

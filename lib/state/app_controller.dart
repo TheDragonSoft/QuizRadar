@@ -272,13 +272,21 @@ class AppController extends AsyncNotifier<AppState> {
   }
 
   Future<void> connectGoogle({
-    required String clientId,
+    String? clientId,
     String? clientSecret,
   }) async {
-    final cleanId = clientId.trim();
+    final trimmed = (clientId ?? '').trim();
+    final cleanId =
+        trimmed.isNotEmpty ? trimmed : GoogleOAuthClient.defaultClientId;
+    final useDefaultSecret =
+        clientSecret == null &&
+        cleanId == GoogleOAuthClient.defaultClientId &&
+        GoogleOAuthClient.defaultClientSecret.isNotEmpty;
+    final effectiveSecret =
+        useDefaultSecret ? GoogleOAuthClient.defaultClientSecret : clientSecret;
     final pair = await _googleAuth.signInLoopback(
       clientId: cleanId,
-      clientSecret: clientSecret,
+      clientSecret: effectiveSecret,
     );
     await _db.setConfig('google_client_id', cleanId);
     await _persistGoogleTokenPair(pair);
@@ -337,11 +345,19 @@ class AppController extends AsyncNotifier<AppState> {
       return existing;
     }
     final refresh = await _secrets.readGmailRefreshToken();
-    final clientId = (state.value?.googleClientId ?? '').trim();
+    final storedId = (state.value?.googleClientId ?? '').trim();
+    final clientId =
+        storedId.isNotEmpty ? storedId : GoogleOAuthClient.defaultClientId;
+    final effectiveSecret =
+        clientId == GoogleOAuthClient.defaultClientId &&
+            GoogleOAuthClient.defaultClientSecret.isNotEmpty
+        ? GoogleOAuthClient.defaultClientSecret
+        : null;
     if (refresh != null && refresh.isNotEmpty && clientId.isNotEmpty) {
       final pair = await _googleAuth.refreshAccessToken(
         clientId: clientId,
         refreshToken: refresh,
+        clientSecret: effectiveSecret,
       );
       await _persistGoogleTokenPair(pair);
       return pair.accessToken;

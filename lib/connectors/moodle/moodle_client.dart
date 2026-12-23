@@ -347,13 +347,17 @@ class MoodleClient {
               (userGrades.first['gradeitems'] as List<dynamic>? ?? const [])
                   .whereType<Map<String, dynamic>>();
           for (final item in items) {
-            if (item['itemtype']?.toString() == 'course') continue;
+            final itemType = item['itemtype']?.toString() ?? '';
+            // Skip course & category subtotals to avoid distorted totals and double-counting.
+            if (itemType == 'course' || itemType == 'category') continue;
             final itemId = (item['id'] as num?)?.toInt();
             if (itemId == null) continue;
             final module = item['itemmodule']?.toString();
-            final name = _stripHtml(
-              item['itemname']?.toString() ?? module ?? 'item_$itemId',
-            );
+            final rawName = _stripHtml(item['itemname']?.toString() ?? '');
+            final fallbackName = (module != null && module.isNotEmpty)
+                ? '${module[0].toUpperCase()}${module.substring(1)}'
+                : 'Grade item';
+            final name = rawName.isNotEmpty ? rawName : fallbackName;
             final feedback = _truncate(
               _stripHtml(item['feedback']?.toString() ?? ''),
               400,
@@ -370,7 +374,7 @@ class MoodleClient {
                 id: 'moodle:grade:$itemId',
                 courseId: course.id,
                 moodleItemId: itemId,
-                name: name.isNotEmpty ? name : 'item_$itemId',
+                name: name,
                 itemModule: module,
                 isAttendance: GradeItem.detectAttendance(name, module),
                 rawScore: rawScore,

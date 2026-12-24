@@ -247,6 +247,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
               sessionsByDate: sessionsByDate,
               assessmentsByDate: assessByDate,
               eventsByDate: eventsByDate,
+              courseNameLookup: (a) =>
+                  appState.schedule.findCourse(a.courseId)?.displayName ??
+                  a.courseName ??
+                  a.type.label,
               onTapDayHeader: (d) => _openDaySheet(d, appState),
               onTapSession: (session) {
                 if (isReadOnly) return;

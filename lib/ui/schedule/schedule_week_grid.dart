@@ -7,6 +7,7 @@ import '../../core/models/models.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../theme/tokens.dart';
 import 'schedule_day_column.dart';
+import 'schedule_lane_layout.dart';
 import 'schedule_tile.dart';
 
 /// Proportional hourly timetable grid with side-by-side lane splitting for
@@ -23,12 +24,14 @@ class ScheduleWeekGrid extends StatefulWidget {
     required this.onTapSession,
     required this.onTapAssessment,
     required this.onTapCustomEvent,
+    this.courseNameLookup,
   });
 
   final List<DateTime> days;
   final Map<String, List<ResolvedClassSession>> sessionsByDate;
   final Map<String, List<Assessment>> assessmentsByDate;
   final Map<String, List<CustomCalendarEvent>> eventsByDate;
+  final String Function(Assessment)? courseNameLookup;
   final ValueChanged<DateTime> onTapDayHeader;
   final ValueChanged<ResolvedClassSession> onTapSession;
   final ValueChanged<Assessment> onTapAssessment;
@@ -74,10 +77,26 @@ class _ScheduleWeekGridState extends State<ScheduleWeekGrid>
   (int startHour, int endHour) _computeHourBounds() {
     var minH = 8;
     var maxH = 19;
+    void include(int startMin, int endMin) {
+      minH = math.min(minH, startMin ~/ 60);
+      maxH = math.max(maxH, ((endMin + 59) ~/ 60).clamp(1, 24));
+    }
+
     for (final list in widget.sessionsByDate.values) {
       for (final s in list) {
-        minH = math.min(minH, s.startMinutes ~/ 60);
-        maxH = math.max(maxH, ((s.endMinutes + 59) ~/ 60).clamp(1, 24));
+        include(s.startMinutes, s.endMinutes);
+      }
+    }
+    for (final list in widget.assessmentsByDate.values) {
+      for (final a in list) {
+        final start = parseStrictGridMinutes(a.startTime);
+        if (start != null) include(start, assessmentVisualEndMinutes(a));
+      }
+    }
+    for (final list in widget.eventsByDate.values) {
+      for (final e in list) {
+        final start = parseStrictGridMinutes(e.startTime);
+        if (start != null) include(start, customEventVisualEndMinutes(e));
       }
     }
     return (minH.clamp(0, 22), maxH.clamp(minH + 2, 24));
@@ -179,9 +198,11 @@ class _ScheduleWeekGridState extends State<ScheduleWeekGrid>
                         SizedBox(
                           width: colWidth,
                           child: ScheduleAllDayStripCell(
-                            assessments: widget.assessmentsByDate[ScheduleResolver.formatDateIso(d)] ?? const [],
+                            assessments: (widget.assessmentsByDate[ScheduleResolver.formatDateIso(d)] ?? const [])
+                                .where((a) => parseStrictGridMinutes(a.startTime) == null)
+                                .toList(),
                             allDayEvents: (widget.eventsByDate[ScheduleResolver.formatDateIso(d)] ?? const [])
-                                .where((e) => e.startTime == null)
+                                .where((e) => parseStrictGridMinutes(e.startTime) == null)
                                 .toList(),
                             onSelectAssessment: widget.onTapAssessment,
                             onTapOverflow: () => widget.onTapDayHeader(d),
@@ -223,10 +244,15 @@ class _ScheduleWeekGridState extends State<ScheduleWeekGrid>
                               isToday: ScheduleResolver.formatDateIso(d) == todayIso,
                               nowNotifier: _nowNotifier,
                               sessions: widget.sessionsByDate[ScheduleResolver.formatDateIso(d)] ?? const [],
-                              timedEvents: (widget.eventsByDate[ScheduleResolver.formatDateIso(d)] ?? const [])
-                                  .where((e) => e.startTime != null)
+                              timedAssessments: (widget.assessmentsByDate[ScheduleResolver.formatDateIso(d)] ?? const [])
+                                  .where((a) => parseStrictGridMinutes(a.startTime) != null)
                                   .toList(),
+                              timedEvents: (widget.eventsByDate[ScheduleResolver.formatDateIso(d)] ?? const [])
+                                  .where((e) => parseStrictGridMinutes(e.startTime) != null)
+                                  .toList(),
+                              courseNameLookup: widget.courseNameLookup ?? (a) => a.courseName ?? a.type.label,
                               onTapSession: widget.onTapSession,
+                              onTapAssessment: widget.onTapAssessment,
                               onTapCustomEvent: widget.onTapCustomEvent,
                             ),
                         ],

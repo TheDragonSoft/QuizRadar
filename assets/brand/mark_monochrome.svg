@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Pure monochrome silhouette (zero opacity gradients) for Android monochrome & notification icon -->
-  <path d="M 806.0 342.0 A 340 340 0 1 1 682.0 218.0" fill="none" stroke="#FFFFFF" stroke-width="84" stroke-linecap="round"/>
-  <circle cx="752" cy="272" r="56" fill="#FFFFFF"/>
-  <path d="M512 288 Q544 480 736 512 Q544 544 512 736 Q480 544 288 512 Q480 480 512 288 Z" fill="#FFFFFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <!-- Single-color Calendar-Radar mark for monochrome surfaces & Android status bar -->
+  <rect x="112" y="112" width="800" height="800" rx="192" stroke="#FFFFFF" stroke-width="52"/>
+  <rect x="316" y="196" width="60" height="100" rx="30" fill="#FFFFFF"/>
+  <rect x="648" y="196" width="60" height="100" rx="30" fill="#FFFFFF"/>
+  <circle cx="512" cy="552" r="256" stroke="#FFFFFF" stroke-width="44"/>
+  <circle cx="512" cy="552" r="144" stroke="#FFFFFF" stroke-width="36" stroke-opacity="0.72"/>
+  <line x1="512" y1="552" x2="704" y2="372" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round"/>
+  <circle cx="512" cy="552" r="48" fill="#FFFFFF"/>
+  <circle cx="672" cy="402" r="42" fill="#FFFFFF"/>
 </svg>

@@ -53,7 +53,11 @@ class DesktopSidebar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Row(
                   children: [
-                    ObservatoryEmblem(mode: appState.themeMode, size: 22),
+                    ObservatoryEmblem(
+                      mode: appState.themeMode,
+                      size: 24,
+                      isSyncing: appState.isSyncing,
+                    ),
                     const SizedBox(width: 9),
                     Expanded(
                       child: Text(

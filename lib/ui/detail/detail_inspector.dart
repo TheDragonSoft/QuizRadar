@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
+import '../../core/util/date_formatters.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../radar/assessment_form_sheet.dart';
@@ -59,11 +61,7 @@ class AssessmentInspector extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            IconButton(
-              onPressed: onClose,
-              icon: const Icon(Icons.close_rounded, size: 18),
-              tooltip: 'Close',
-            ),
+            IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18), tooltip: 'Close'),
           ],
         ),
         const SizedBox(height: 4),
@@ -79,32 +77,20 @@ class AssessmentInspector extends ConsumerWidget {
             children: [
               FilledButton.tonalIcon(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: isReadOnly
-                    ? null
-                    : () => ref
-                        .read(radarNotifierProvider.notifier)
-                        .markSubmitted(live.id, submitted: !isDone),
+                onPressed: isReadOnly ? null : () { HapticFeedback.selectionClick(); ref.read(radarNotifierProvider.notifier).markSubmitted(live.id, submitted: !isDone); },
                 icon: Icon(isDone ? Icons.undo_rounded : Icons.check_rounded, size: 17),
                 label: Text(isDone ? 'Mark active' : 'Mark done'),
               ),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: isReadOnly
-                    ? null
-                    : () => showAssessmentFormSheet(context, existing: live),
+                onPressed: isReadOnly ? null : () => showAssessmentFormSheet(context, existing: live),
                 icon: const Icon(Icons.edit_outlined, size: 16),
                 label: const Text('Edit'),
               ),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: isReadOnly
-                    ? null
-                    : () => ref.read(radarNotifierProvider.notifier).togglePin(live.id),
-                icon: Icon(
-                  live.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                  size: 16,
-                  color: live.isPinned ? c.solarGold : null,
-                ),
+                onPressed: isReadOnly ? null : () { HapticFeedback.selectionClick(); ref.read(radarNotifierProvider.notifier).togglePin(live.id); },
+                icon: Icon(live.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, size: 16, color: live.isPinned ? c.solarGold : null),
                 label: Text(live.isPinned ? 'Pinned' : 'Pin'),
               ),
             ],
@@ -122,7 +108,7 @@ class AssessmentInspector extends ConsumerWidget {
           ),
           child: Column(
             children: [
-              _FactRow('Date', live.dateIso ?? kUnknownDisplay),
+              _FactRow('Date', formatHumanDate(live.dateIso)),
               _FactRow(
                 'Time',
                 live.startTime != null
@@ -133,7 +119,7 @@ class AssessmentInspector extends ConsumerWidget {
               _FactRow('Instructor', live.instructor ?? kUnknownDisplay),
               _FactRow('Status', live.submissionStatus.label),
               if (live.weightPercent != null) _FactRow('Weight', '${live.weightPercent!.toStringAsFixed(0)}%'),
-              if (live.cutoffIso != null) _FactRow('Cut-off', live.cutoffIso!),
+              if (live.cutoffIso != null) _FactRow('Cut-off', formatHumanTimestamp(live.cutoffIso)),
               if (live.rawScore != null) _FactRow('Score', '${live.rawScore} / ${live.maxScore ?? kUnknownDisplay}'),
             ],
           ),
@@ -267,7 +253,7 @@ class ChangeInspector extends ConsumerWidget {
           ],
           const SizedBox(height: 12),
           Text(
-            'Detected ${event.detectedAtIso.replaceFirst('T', ' ').substring(0, event.detectedAtIso.length >= 16 ? 16 : event.detectedAtIso.length)} UTC',
+            'Detected ${formatHumanTimestamp(event.detectedAtIso)}',
             style: ObservatoryType.mono(context, size: 12),
           ),
         ],

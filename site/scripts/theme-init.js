@@ -1,4 +1,4 @@
-/* Synchronous anti-FOUC theme bootstrap (strict CSP external script). */
+/* Synchronous anti-FOUC 3-theme bootstrap (Obsidian Night / Solar Dawn / Pitch Black). */
 (function () {
   var param = null;
   try {
@@ -8,13 +8,15 @@
   try {
     saved = window.localStorage.getItem("quizradar_theme");
   } catch (_) {}
-  var theme =
-    param === "dawn" || param === "night"
-      ? param
-      : saved === "dawn" || saved === "night"
-        ? saved
-        : window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
-          ? "dawn"
-          : "night";
+  function isValid(t) {
+    return t === "dawn" || t === "night" || t === "pitch";
+  }
+  var theme = isValid(param)
+    ? param
+    : isValid(saved)
+      ? saved
+      : window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+        ? "dawn"
+        : "night";
   document.documentElement.setAttribute("data-theme", theme);
 })();

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
+import '../../core/util/date_formatters.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../shared/external_link_launcher.dart';
@@ -62,8 +63,7 @@ class DetailProvenanceAndConflict extends ConsumerWidget {
           const SizedBox(height: 10),
         ],
         if (evidence.length > 1) ...[
-          Text('Sources (${evidence.length})',
-              style: Theme.of(context).textTheme.labelLarge),
+          Text('Sources (${evidence.length})', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 6),
           for (final ev in evidence)
             Container(
@@ -80,12 +80,9 @@ class DetailProvenanceAndConflict extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Text(ev.source.label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink)),
                         Text(
-                          ev.source.label,
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink),
-                        ),
-                        Text(
-                          '${ev.extractedDateIso ?? kUnknownDisplay}${ev.extractedTime != null ? ' · ${ev.extractedTime}' : ''}${ev.extractedRoom != null ? ' · ${ev.extractedRoom}' : ''}',
+                          '${formatHumanDateTime(ev.extractedDateIso, ev.extractedTime)}${ev.extractedRoom != null ? ' · ${ev.extractedRoom}' : ''}',
                           style: ObservatoryType.mono(context, size: 11),
                         ),
                       ],
@@ -137,7 +134,7 @@ class _ConflictResolutionBox extends ConsumerWidget {
         children: [
           Text(ev.source.label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.ink)),
           const SizedBox(height: 4),
-          Text('Date: ${ev.extractedDateIso ?? kUnknownDisplay}', style: ObservatoryType.mono(context, size: 11.5, color: c.ink)),
+          Text('Date: ${formatHumanDate(ev.extractedDateIso)}', style: ObservatoryType.mono(context, size: 11.5, color: c.ink)),
           Text('Time: ${ev.extractedTime ?? kUnknownDisplay}', style: ObservatoryType.mono(context, size: 11.5, color: c.ink)),
           Text('Room: ${ev.extractedRoom ?? kUnknownDisplay}', style: ObservatoryType.mono(context, size: 11.5, color: c.ink)),
           const SizedBox(height: 8),

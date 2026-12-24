@@ -1,31 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0E172B"/>
-      <stop offset="100%" stop-color="#080D19"/>
+    <linearGradient id="qrBg" x1="48" y1="48" x2="976" y2="976" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="50%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#2563EB"/>
     </linearGradient>
-    <linearGradient id="sweep" x1="0.5" y1="0.5" x2="0.88" y2="0.16">
-      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.0"/>
+    <linearGradient id="qrSweep" x1="512" y1="144" x2="840" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.0"/>
     </linearGradient>
   </defs>
-  <!-- Obsidian Night rounded squircle tile -->
-  <rect x="32" y="32" width="960" height="960" rx="224" fill="url(#sky)"/>
-  <rect x="40" y="40" width="944" height="944" rx="216" fill="none" stroke="#60A5FA" stroke-opacity="0.16" stroke-width="10"/>
+  <!-- Royal Cobalt Calendar-Radar Squircle -->
+  <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#qrBg)"/>
+  <rect x="56" y="56" width="912" height="912" rx="216" stroke="#FFFFFF" stroke-opacity="0.20" stroke-width="12"/>
 
-  <!-- Subtle inner meridian hairline -->
-  <circle cx="512" cy="512" r="224" fill="none" stroke="#60A5FA" stroke-opacity="0.22" stroke-width="10"/>
+  <!-- Top Calendar Binder Tabs -->
+  <rect x="312" y="112" width="64" height="104" rx="32" fill="#FFFFFF" fill-opacity="0.92"/>
+  <rect x="648" y="112" width="64" height="104" rx="32" fill="#FFFFFF" fill-opacity="0.92"/>
 
-  <!-- Restrained upper-right radar sweep wedge -->
-  <path d="M512 512 L512 192 A320 320 0 0 1 832 512 Z" fill="url(#sweep)"/>
+  <!-- Concentric Radar Scope Rings -->
+  <circle cx="512" cy="544" r="304" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="20"/>
+  <circle cx="512" cy="544" r="200" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="16" stroke-dasharray="40 32"/>
+  <circle cx="512" cy="544" r="96" stroke="#FFFFFF" stroke-opacity="0.46" stroke-width="16"/>
 
-  <!-- Primary Celestial Blue orbital ring (with astrolabe aperture break at NE) -->
-  <path d="M 790.2 352.0 A 320 320 0 1 1 672.0 234.8" fill="none" stroke="#60A5FA" stroke-width="64" stroke-linecap="round"/>
+  <!-- Luminous Radar Sweep Cone -->
+  <path d="M512 544 L512 240 A304 304 0 0 1 792 424 Z" fill="url(#qrSweep)"/>
 
-  <!-- Solar Gold orbital beacon at NE (~45 deg) -->
-  <circle cx="738" cy="286" r="46" fill="#FBBF24"/>
+  <!-- Solar Gold Radar Sweep Hand -->
+  <line x1="512" y1="544" x2="736" y2="336" stroke="#FACC15" stroke-width="24" stroke-linecap="round"/>
 
-  <!-- Sharp concave 4-point Polaris astrolabe star -->
-  <path d="M512 292 Q536 488 732 512 Q536 536 512 732 Q488 536 292 512 Q488 488 512 292 Z" fill="#FBBF24"/>
-  <circle cx="512" cy="512" r="34" fill="#0A101E"/>
+  <!-- Center Hub -->
+  <circle cx="512" cy="544" r="40" fill="#FFFFFF"/>
+  <circle cx="512" cy="544" r="20" fill="#1D4ED8"/>
+
+  <!-- Detected Exam Blips -->
+  <circle cx="696" cy="372" r="36" fill="#FACC15"/>
+  <circle cx="696" cy="372" r="60" stroke="#FACC15" stroke-opacity="0.45" stroke-width="12"/>
+  <circle cx="368" cy="448" r="26" fill="#34D399"/>
+  <circle cx="624" cy="664" r="26" fill="#F87171"/>
 </svg>

@@ -250,17 +250,24 @@ void main() {
     await snap(size: const Size(1366, 840), mode: AppThemeMode.obsidianNight, onboardingDone: false, name: 'm4_onboarding_desktop_night.png');
     await snap(size: const Size(390, 844), mode: AppThemeMode.solarDawn, onboardingDone: false, name: 'm4_onboarding_mobile_dawn.png');
 
-    // 2. Radar + Conflict Resolution Inspector (Desktop Dawn, Desktop Night, Mobile Night)
+    // 2. Radar + Conflict Resolution Inspector (Desktop Dawn, Desktop Night, Desktop Pitch Black, Mobile Night, Mobile Dawn)
     await snap(size: const Size(1366, 840), mode: AppThemeMode.solarDawn, name: 'm4_radar_desktop_dawn.png', navigate: () async {
       await tester.tap(find.text('Midterm Exam').first);
     });
     await snap(size: const Size(1366, 840), mode: AppThemeMode.obsidianNight, name: 'm4_radar_desktop_night.png', navigate: () async {
       await tester.tap(find.text('Midterm Exam').first);
     });
+    await snap(size: const Size(1366, 840), mode: AppThemeMode.pitchBlack, name: 'm4_radar_desktop_pitch.png', navigate: () async {
+      await tester.tap(find.text('Midterm Exam').first);
+    });
     await snap(size: const Size(390, 844), mode: AppThemeMode.obsidianNight, name: 'm4_radar_mobile_night.png');
+    await snap(size: const Size(390, 844), mode: AppThemeMode.solarDawn, name: 'm4_radar_mobile_dawn.png');
 
-    // 3. Schedule (Desktop Dawn + Mobile Night)
+    // 3. Schedule (Desktop Dawn + Desktop Night + Mobile Night)
     await snap(size: const Size(1366, 840), mode: AppThemeMode.solarDawn, name: 'm4_schedule_desktop_dawn.png', navigate: () async {
+      await tester.tap(find.text('Schedule').first);
+    });
+    await snap(size: const Size(1366, 840), mode: AppThemeMode.obsidianNight, name: 'm4_schedule_desktop_night.png', navigate: () async {
       await tester.tap(find.text('Schedule').first);
     });
     await snap(size: const Size(390, 844), mode: AppThemeMode.obsidianNight, name: 'm4_schedule_mobile_night.png', navigate: () async {
@@ -288,6 +295,6 @@ void main() {
     });
 
     tester.view.resetPhysicalSize();
-    expect(Directory('build/review_screenshots/m4').listSync().length, 11);
+    expect(Directory('build/review_screenshots/m4').listSync().length, 14);
   });
 }

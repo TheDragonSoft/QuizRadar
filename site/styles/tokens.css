@@ -1,4 +1,4 @@
-/* Celestial Observatory Design Tokens — Exact parity with QuizRadar v7.0 */
+/* Celestial Observatory Design Tokens — Exact parity with QuizRadar v7.1 */
 
 @font-face {
   font-family: "PlusJakartaSans";
@@ -22,25 +22,34 @@
   --surface: #ffffff;
   --surface-elevated: #f6f3eb;
   --hairline: #e4dfd2;
-  --hairline-strong: #d3ccb9;
+  --hairline-strong: #cfc7b5;
   --ink: #141923;
-  --ink-muted: #5a6475;
+  --ink-muted: #556072;
   --accent: #1d4ed8;
   --accent-hover: #1e40af;
-  --accent-soft: rgba(29, 78, 216, 0.1);
+  --accent-soft: rgba(29, 78, 216, 0.10);
   --on-accent: #ffffff;
-  --solar-gold: #b45309;
-  --solar-soft: rgba(180, 83, 9, 0.1);
+  --solar-gold: #9a3412;
+  --solar-pill-bg: #facc15;
+  --solar-pill-ink: #141923;
+  --solar-soft: rgba(154, 52, 18, 0.10);
   --calm: #047857;
+  --calm-soft: rgba(4, 120, 87, 0.11);
   --critical: #b91c1c;
-  --horizon-glow: radial-gradient(75% 65% at 70% 0%, rgba(29, 78, 216, 0.08), rgba(180, 83, 9, 0.05) 52%, transparent 80%);
+  --critical-soft: rgba(185, 28, 28, 0.10);
+  --event-accent: #be185d;
+  --sky-bg: linear-gradient(135deg, #102359 0%, #19378a 52%, #1d4ed8 100%);
+  --sky-border: rgba(29, 78, 216, 0.34);
+  --sky-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
+  --stage-shadow: 0 28px 72px rgba(15, 23, 42, 0.22);
+  --header-bg: rgba(248, 246, 240, 0.88);
   --font-sans: "PlusJakartaSans", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrainsMono", ui-monospace, "Cascadia Code", monospace;
   --radius-chip: 8px;
-  --radius-card: 12px;
-  --radius-sheet: 16px;
-  --header-height: 72px;
-  --container-max: 1120px;
+  --radius-card: 14px;
+  --radius-sheet: 22px;
+  --header-height: 70px;
+  --container-max: 1160px;
 }
 
 [data-theme="night"] {
@@ -50,18 +59,57 @@
   --surface: #0d1424;
   --surface-elevated: #131d33;
   --hairline: #1c2942;
-  --hairline-strong: #283a5c;
+  --hairline-strong: #2b3e63;
   --ink: #f1f5fb;
-  --ink-muted: #8a9cb8;
+  --ink-muted: #8fa3c2;
   --accent: #60a5fa;
   --accent-hover: #93c5fd;
-  --accent-soft: rgba(96, 165, 250, 0.14);
+  --accent-soft: rgba(96, 165, 250, 0.15);
   --on-accent: #060a13;
   --solar-gold: #fbbf24;
-  --solar-soft: rgba(251, 191, 36, 0.12);
+  --solar-pill-bg: #facc15;
+  --solar-pill-ink: #141923;
+  --solar-soft: rgba(251, 191, 36, 0.13);
   --calm: #34d399;
+  --calm-soft: rgba(52, 211, 153, 0.13);
   --critical: #f87171;
-  --horizon-glow: radial-gradient(75% 65% at 70% 0%, rgba(96, 165, 250, 0.14), rgba(251, 191, 36, 0.06) 52%, transparent 80%);
+  --critical-soft: rgba(248, 113, 113, 0.13);
+  --event-accent: #f472b6;
+  --sky-bg: linear-gradient(135deg, #070d1e 0%, #11214a 52%, #1d1b4b 100%);
+  --sky-border: rgba(96, 165, 250, 0.30);
+  --sky-shadow: 0 28px 80px rgba(2, 6, 23, 0.72);
+  --stage-shadow: 0 32px 84px rgba(2, 6, 23, 0.78);
+  --header-bg: rgba(6, 10, 19, 0.84);
+}
+
+[data-theme="pitch"] {
+  color-scheme: dark;
+  --canvas: #000000;
+  --rail: #05070c;
+  --surface: #090c13;
+  --surface-elevated: #101623;
+  --hairline: #1a2233;
+  --hairline-strong: #2b3750;
+  --ink: #f8fafc;
+  --ink-muted: #8b9cb7;
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --accent-soft: rgba(96, 165, 250, 0.16);
+  --on-accent: #020617;
+  --solar-gold: #fbbf24;
+  --solar-pill-bg: #facc15;
+  --solar-pill-ink: #141923;
+  --solar-soft: rgba(251, 191, 36, 0.14);
+  --calm: #34d399;
+  --calm-soft: rgba(52, 211, 153, 0.14);
+  --critical: #f87171;
+  --critical-soft: rgba(248, 113, 113, 0.14);
+  --event-accent: #f472b6;
+  --sky-bg: linear-gradient(135deg, #02040a 0%, #070d1d 55%, #090c1c 100%);
+  --sky-border: rgba(255, 255, 255, 0.16);
+  --sky-shadow: 0 24px 72px rgba(0, 0, 0, 0.90);
+  --stage-shadow: 0 32px 88px rgba(0, 0, 0, 0.95);
+  --header-bg: rgba(0, 0, 0, 0.86);
 }
 
 *,
@@ -72,7 +120,7 @@
 
 html {
   font-size: 16px;
-  scroll-padding-top: calc(var(--header-height) + 16px);
+  scroll-padding-top: calc(var(--header-height) + 18px);
   scroll-behavior: smooth;
 }
 
@@ -85,6 +133,38 @@ body {
   font-size: 1rem;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  position: relative;
+}
+
+/* Subtle static ambient starfield behind Pitch Black & Obsidian Night gutters */
+[data-theme="pitch"] body::before,
+[data-theme="night"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 8% 14%, rgba(254, 240, 138, 0.50) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 18% 42%, rgba(226, 232, 240, 0.36) 50%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 92% 18%, rgba(254, 240, 138, 0.48) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 86% 62%, rgba(226, 232, 240, 0.34) 50%, transparent 100%),
+    radial-gradient(1.3px 1.3px at 6% 78%, rgba(199, 210, 254, 0.36) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 95% 84%, rgba(254, 240, 138, 0.42) 50%, transparent 100%),
+    radial-gradient(1.1px 1.1px at 4% 48%, rgba(226, 232, 240, 0.30) 50%, transparent 100%),
+    radial-gradient(1.1px 1.1px at 96% 44%, rgba(199, 210, 254, 0.32) 50%, transparent 100%);
+  opacity: 0.42;
+}
+
+[data-theme="pitch"] body::before {
+  opacity: 0.65;
+}
+
+header,
+main,
+footer {
+  position: relative;
+  z-index: 1;
 }
 
 :focus-visible {
@@ -104,9 +184,20 @@ figure {
   margin: 0;
 }
 
-/* Pure CSS theme swaps (zero inline styles, zero FOUC) */
+/* Theme-specific image & asset swaps (zero inline styles, zero FOUC) */
+[data-theme="dawn"] .only-dark,
 [data-theme="dawn"] .only-night,
-[data-theme="night"] .only-dawn {
+[data-theme="dawn"] .only-pitch {
+  display: none;
+}
+
+[data-theme="night"] .only-dawn,
+[data-theme="night"] .only-pitch {
+  display: none;
+}
+
+[data-theme="pitch"] .only-dawn,
+[data-theme="pitch"] .only-night {
   display: none;
 }
 
@@ -141,7 +232,8 @@ figure {
 
 @media print {
   :root,
-  [data-theme="night"] {
+  [data-theme="night"],
+  [data-theme="pitch"] {
     --canvas: #ffffff;
     --surface: #ffffff;
     --surface-elevated: #f7f7f7;
@@ -153,7 +245,7 @@ figure {
   .site-header,
   .site-footer,
   .skip-link,
-  .theme-toggle,
+  .theme-pill-group,
   .copy-btn,
   .mobile-menu,
   .docs-mobile-nav {

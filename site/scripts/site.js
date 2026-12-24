@@ -6,31 +6,67 @@
   var RELEASE_API = "https://api.github.com/repos/TheDragonSoft/QuizRadar/releases/latest";
 
   function currentTheme() {
-    return document.documentElement.getAttribute("data-theme") === "dawn" ? "dawn" : "night";
+    var attr = document.documentElement.getAttribute("data-theme");
+    return attr === "dawn" || attr === "pitch" ? attr : "night";
   }
 
   function applyTheme(theme, persist) {
-    var next = theme === "dawn" ? "dawn" : "night";
+    var next = theme === "dawn" || theme === "pitch" ? theme : "night";
     document.documentElement.setAttribute("data-theme", next);
     if (persist) {
       try {
         window.localStorage.setItem("quizradar_theme", next);
       } catch (_) {}
     }
-    var buttons = document.querySelectorAll("[data-theme-toggle]");
-    buttons.forEach(function (btn) {
-      var isNight = next === "night";
-      var targetName = isNight ? "Solar Dawn" : "Obsidian Night";
-      btn.textContent = targetName;
-      btn.setAttribute("aria-label", "Switch to " + targetName + " theme");
+    document.querySelectorAll("[data-theme-choice]").forEach(function (btn) {
+      var val = btn.getAttribute("data-theme-choice");
+      btn.setAttribute("aria-pressed", val === next ? "true" : "false");
+    });
+    var stageLabel = document.querySelector("[data-stage-theme]");
+    if (stageLabel) {
+      stageLabel.textContent =
+        next === "dawn" ? "Solar Dawn" : next === "pitch" ? "Pitch Black" : "Obsidian Night";
+    }
+  }
+
+  function initThemeSwitcher() {
+    applyTheme(currentTheme(), false);
+    document.querySelectorAll("[data-theme-choice]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        applyTheme(btn.getAttribute("data-theme-choice") || "night", true);
+      });
     });
   }
 
-  function initThemeToggles() {
-    applyTheme(currentTheme(), false);
-    document.querySelectorAll("[data-theme-toggle]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        applyTheme(currentTheme() === "night" ? "dawn" : "night", true);
+  function initTablists() {
+    document.querySelectorAll('[role="tablist"]').forEach(function (tablist) {
+      var tabs = Array.prototype.slice.call(tablist.querySelectorAll('[role="tab"]'));
+      function selectTab(tab) {
+        tabs.forEach(function (t) {
+          var active = t === tab;
+          t.setAttribute("aria-selected", active ? "true" : "false");
+          t.setAttribute("tabindex", active ? "0" : "-1");
+          var panelId = t.getAttribute("aria-controls");
+          var panel = panelId ? document.getElementById(panelId) : null;
+          if (panel) panel.hidden = !active;
+        });
+      }
+      tabs.forEach(function (tab, idx) {
+        tab.addEventListener("click", function () {
+          selectTab(tab);
+        });
+        tab.addEventListener("keydown", function (ev) {
+          var nextIdx = null;
+          if (ev.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+          else if (ev.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+          else if (ev.key === "Home") nextIdx = 0;
+          else if (ev.key === "End") nextIdx = tabs.length - 1;
+          if (nextIdx !== null) {
+            ev.preventDefault();
+            selectTab(tabs[nextIdx]);
+            tabs[nextIdx].focus();
+          }
+        });
       });
     });
   }
@@ -61,8 +97,8 @@
     var os = detectOs();
     var heroCta = document.querySelector("[data-hero-download]");
     if (heroCta) {
-      if (os === "windows") heroCta.textContent = "Download for Windows";
-      else if (os === "android") heroCta.textContent = "Download for Android";
+      if (os === "windows") heroCta.textContent = "Download for Windows x64";
+      else if (os === "android") heroCta.textContent = "Download Android APK";
     }
     if (os === "windows" || os === "android") {
       var card = document.querySelector('[data-platform-card="' + os + '"]');
@@ -100,8 +136,18 @@
           el.textContent = tag;
         });
         var dateEl = document.querySelector("[data-release-date]");
-        if (dateEl && typeof data.published_at === "string" && data.published_at.length >= 10) {
-          dateEl.textContent = data.published_at.slice(0, 10);
+        if (dateEl && typeof data.published_at === "string") {
+          var parsedDate = new Date(data.published_at);
+          if (!isNaN(parsedDate.getTime())) {
+            dateEl.textContent = new Intl.DateTimeFormat("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+              timeZone: "UTC"
+            }).format(parsedDate);
+          } else {
+            dateEl.textContent = "\u2014";
+          }
         }
         var assets = Array.isArray(data.assets) ? data.assets : [];
         assets.forEach(function (asset) {
@@ -154,7 +200,8 @@
     });
   }
 
-  initThemeToggles();
+  initThemeSwitcher();
+  initTablists();
   initEscapeMenus();
   initOsHighlight();
   initReleaseMetadata();

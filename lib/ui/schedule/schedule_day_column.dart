@@ -5,10 +5,31 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../theme/tokens.dart';
+import 'schedule_assessment_tile.dart';
+import 'schedule_lane_layout.dart';
 import 'schedule_tile.dart';
 
-/// Single day column inside `ScheduleWeekGrid` with side-by-side collision
-/// lanes and isolated `liveCoral` current-time indicator (`UC-03.1`).
+sealed class _ColumnItem {
+  const _ColumnItem();
+}
+
+final class _SessionItem extends _ColumnItem {
+  const _SessionItem(this.session);
+  final ResolvedClassSession session;
+}
+
+final class _AssessmentItem extends _ColumnItem {
+  const _AssessmentItem(this.assessment);
+  final Assessment assessment;
+}
+
+final class _EventItem extends _ColumnItem {
+  const _EventItem(this.event);
+  final CustomCalendarEvent event;
+}
+
+/// Single day column inside `ScheduleWeekGrid` with unified connected-component
+/// lane splitting across classes, timed assessments, and custom events.
 class ScheduleDayColumn extends StatelessWidget {
   const ScheduleDayColumn({
     super.key,
@@ -19,8 +40,11 @@ class ScheduleDayColumn extends StatelessWidget {
     required this.isToday,
     required this.nowNotifier,
     required this.sessions,
+    required this.timedAssessments,
     required this.timedEvents,
+    required this.courseNameLookup,
     required this.onTapSession,
+    required this.onTapAssessment,
     required this.onTapCustomEvent,
   });
 
@@ -29,14 +53,39 @@ class ScheduleDayColumn extends StatelessWidget {
   final bool isToday;
   final ValueNotifier<DateTime> nowNotifier;
   final List<ResolvedClassSession> sessions;
+  final List<Assessment> timedAssessments;
   final List<CustomCalendarEvent> timedEvents;
+  final String Function(Assessment) courseNameLookup;
   final ValueChanged<ResolvedClassSession> onTapSession;
+  final ValueChanged<Assessment> onTapAssessment;
   final ValueChanged<CustomCalendarEvent> onTapCustomEvent;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final laneInfo = _assignLanes(sessions);
+    final entries = <ScheduleGridEntry<_ColumnItem>>[
+      for (final s in sessions)
+        ScheduleGridEntry(
+          startMinutes: s.startMinutes,
+          endMinutes: s.endMinutes,
+          payload: _SessionItem(s),
+        ),
+      for (final a in timedAssessments)
+        if (parseStrictGridMinutes(a.startTime) case final start?)
+          ScheduleGridEntry(
+            startMinutes: start,
+            endMinutes: assessmentVisualEndMinutes(a),
+            payload: _AssessmentItem(a),
+          ),
+      for (final ev in timedEvents)
+        if (parseStrictGridMinutes(ev.startTime) case final start?)
+          ScheduleGridEntry(
+            startMinutes: start,
+            endMinutes: customEventVisualEndMinutes(ev),
+            payload: _EventItem(ev),
+          ),
+    ];
+    final placed = computeConnectedLanes(entries);
 
     return Container(
       width: width,
@@ -50,37 +99,31 @@ class ScheduleDayColumn extends StatelessWidget {
               right: 0,
               child: Divider(height: 1, color: c.hairline),
             ),
-          for (final item in laneInfo)
+          for (final p in placed)
             Positioned(
-              top: ((item.session.startMinutes - startHour * 60) / 60.0) * hourHeight,
+              top: ((p.entry.startMinutes - startHour * 60) / 60.0) * hourHeight,
               height: math.max(
-                28.0,
-                ((item.session.endMinutes - item.session.startMinutes) / 60.0) * hourHeight - 2,
+                p.entry.payload is _AssessmentItem ? 36.0 : 28.0,
+                ((p.entry.endMinutes - p.entry.startMinutes) / 60.0) * hourHeight - 2,
               ),
-              left: 3 + (width - 6) * (item.lane / item.laneCount),
-              width: (width - 6) / item.laneCount - 2,
-              child: ScheduleSessionTile(
-                session: item.session,
-                onTap: () => onTapSession(item.session),
-              ),
+              left: 3 + (width - 6) * (p.lane / p.laneCount),
+              width: math.max(24.0, (width - 6) / p.laneCount - 2),
+              child: switch (p.entry.payload) {
+                _SessionItem(:final session) => ScheduleSessionTile(
+                    session: session,
+                    onTap: () => onTapSession(session),
+                  ),
+                _AssessmentItem(:final assessment) => ScheduleAssessmentTile(
+                    assessment: assessment,
+                    courseName: courseNameLookup(assessment),
+                    onTap: () => onTapAssessment(assessment),
+                  ),
+                _EventItem(:final event) => ScheduleCustomEventTile(
+                    event: event,
+                    onTap: () => onTapCustomEvent(event),
+                  ),
+              },
             ),
-          for (final ev in timedEvents)
-            if (ev.startTime != null)
-              Positioned(
-                top: ((ScheduleResolver.toMinutes(ev.startTime!) - startHour * 60) / 60.0) * hourHeight,
-                height: math.max(
-                  30.0,
-                  (((ev.endTime != null
-                                  ? ScheduleResolver.toMinutes(ev.endTime!)
-                                  : ScheduleResolver.toMinutes(ev.startTime!) + 60) -
-                              ScheduleResolver.toMinutes(ev.startTime!)) /
-                          60.0) *
-                      hourHeight,
-                ),
-                left: 4,
-                right: 4,
-                child: ScheduleCustomEventTile(event: ev, onTap: () => onTapCustomEvent(ev)),
-              ),
           if (isToday)
             Positioned.fill(
               child: IgnorePointer(
@@ -120,20 +163,5 @@ class ScheduleDayColumn extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  static List<({ResolvedClassSession session, int lane, int laneCount})> _assignLanes(
-    List<ResolvedClassSession> list,
-  ) {
-    final placed = <({ResolvedClassSession session, int lane, int laneCount})>[];
-    for (var i = 0; i < list.length; i++) {
-      final a = list[i];
-      final overlapping = list
-          .where((b) => a.startMinutes < b.endMinutes && b.startMinutes < a.endMinutes)
-          .toList();
-      final lane = overlapping.indexOf(a).clamp(0, 3);
-      placed.add((session: a, lane: lane, laneCount: math.max(1, overlapping.length)));
-    }
-    return placed;
   }
 }

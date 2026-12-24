@@ -23,6 +23,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     required this.medium,
     required this.calm,
     required this.liveCoral,
+    required this.eventAccent,
     required this.skyTop,
     required this.skyBottom,
   });
@@ -44,6 +45,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   final Color medium;
   final Color calm;
   final Color liveCoral;
+  final Color eventAccent;
   final Color skyTop;
   final Color skyBottom;
 
@@ -65,6 +67,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     medium: Color(0xFF1D4ED8),
     calm: Color(0xFF047857),
     liveCoral: Color(0xFFE11D48),
+    eventAccent: Color(0xFFBE185D),
     skyTop: Color(0xFFFDF8EC),
     skyBottom: Color(0xFFF3EFE6),
   );
@@ -87,6 +90,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     medium: Color(0xFF60A5FA),
     calm: Color(0xFF34D399),
     liveCoral: Color(0xFFFB7185),
+    eventAccent: Color(0xFFF472B6),
     skyTop: Color(0xFF050914),
     skyBottom: Color(0xFF0E1A35),
   );
@@ -109,6 +113,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     medium: Color(0xFF60A5FA),
     calm: Color(0xFF34D399),
     liveCoral: Color(0xFFFB7185),
+    eventAccent: Color(0xFFF472B6),
     skyTop: Color(0xFF000000),
     skyBottom: Color(0xFF070C1A),
   );
@@ -150,6 +155,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     Color? medium,
     Color? calm,
     Color? liveCoral,
+    Color? eventAccent,
     Color? skyTop,
     Color? skyBottom,
   }) => ObservatoryColors(
@@ -170,6 +176,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     medium: medium ?? this.medium,
     calm: calm ?? this.calm,
     liveCoral: liveCoral ?? this.liveCoral,
+    eventAccent: eventAccent ?? this.eventAccent,
     skyTop: skyTop ?? this.skyTop,
     skyBottom: skyBottom ?? this.skyBottom,
   );
@@ -195,6 +202,7 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
       medium: Color.lerp(medium, other.medium, t)!,
       calm: Color.lerp(calm, other.calm, t)!,
       liveCoral: Color.lerp(liveCoral, other.liveCoral, t)!,
+      eventAccent: Color.lerp(eventAccent, other.eventAccent, t)!,
       skyTop: Color.lerp(skyTop, other.skyTop, t)!,
       skyBottom: Color.lerp(skyBottom, other.skyBottom, t)!,
     );
@@ -208,4 +216,18 @@ Color parseHexColor(String hex, {Color fallback = const Color(0xFF2563EB)}) {
     if (val != null) return Color(val);
   }
   return fallback;
+}
+
+/// Shared high-contrast tokens for widgets layered over `CelestialSky`.
+class ObservatorySkyTokens {
+  const ObservatorySkyTokens._();
+
+  static const Color glassFillDark = Color(0x66020617);
+  static const Color glassFillDawn = Color(0xB808142E);
+  static const Color glassPillDark = Color(0x5C020617);
+  static const Color glassClassBar = Color(0x52020617);
+  static const Color goldPillFill = Color(0xFFFACC15);
+  static const Color goldPillInk = Color(0xFF141923);
+  static const Color goldUrgentBorder = Color(0x80FACC15);
+  static const Color goldSoftText = Color(0xFFFDE68A);
 }

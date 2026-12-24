@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Deterministic brand & icon asset builder for QuizRadar v7.0 (`QG-ICONS`).
+"""Deterministic brand & icon asset builder for QuizRadar v7.1 (`QG-ICONS`).
 
 Pure Python 3 stdlib (zero pip dependencies). Generates synchronized Windows ICOs,
 3-state Win32 tray icons, Android mipmaps + adaptive/monochrome VectorDrawables,
-Linux 512px PNG, and Web favicons from the Observatory Astrolabe geometry.
+Linux 512px PNG, and Web favicons from the restored Calendar-Radar geometry.
 
 Usage:
   python3 tool/build_icons.py          # Generate all assets in-place
@@ -22,46 +22,108 @@ ROOT = Path(__file__).resolve().parent.parent
 
 ANDROID_BG_XML = """<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#0A101E"
-        android:pathData="M0,0h108v108h-108z" />
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108">
+                <item android:color="#1E3A8A" android:offset="0" />
+                <item android:color="#1D4ED8" android:offset="0.5" />
+                <item android:color="#2563EB" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>
 """
 
-# Foreground & monochrome strictly inside the 66dp safe circle (r <= 31dp centered at 54,54)
+# Foreground strictly inside Android's 66dp safe circle (r <= 31dp centered at 54,54)
 ANDROID_FG_XML = """<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Top calendar binder tabs -->
     <path
+        android:pathData="M40.8,29.4 A2.1,2.1 0 0 1 45.0,29.4 L45.0,32.2 A2.1,2.1 0 0 1 40.8,32.2 Z"
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.92" />
+    <path
+        android:pathData="M63.0,29.4 A2.1,2.1 0 0 1 67.2,29.4 L67.2,32.2 A2.1,2.1 0 0 1 63.0,32.2 Z"
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.92" />
+    <!-- Three concentric radar rings -->
+    <path
+        android:pathData="M54,56.2 m-20.5,0 a20.5,20.5 0 1,1 41.0,0 a20.5,20.5 0 1,1 -41.0,0"
         android:fillColor="#00000000"
-        android:strokeColor="#3860A5FA"
-        android:strokeWidth="1.2"
-        android:pathData="M54,36 A18,18 0 1,1 53.99,36 Z" />
+        android:strokeColor="#FFFFFF"
+        android:strokeAlpha="0.24"
+        android:strokeWidth="1.4" />
     <path
-        android:fillColor="#2860A5FA"
-        android:pathData="M54,54 L54,28 A26,26 0 0,1 80,54 Z" />
-    <path
+        android:pathData="M54,56.2 m-13.5,0 a13.5,13.5 0 1,1 27.0,0 a13.5,13.5 0 1,1 -27.0,0"
         android:fillColor="#00000000"
-        android:strokeColor="#60A5FA"
-        android:strokeWidth="5.2"
-        android:strokeLineCap="round"
-        android:pathData="M76.5,41.0 A26,26 0 1,1 67.0,31.5" />
+        android:strokeColor="#FFFFFF"
+        android:strokeAlpha="0.34"
+        android:strokeWidth="1.1" />
     <path
-        android:fillColor="#FBBF24"
-        android:pathData="M72.4,35.6 m-3.8,0 a3.8,3.8 0 1,0 7.6,0 a3.8,3.8 0 1,0 -7.6,0" />
+        android:pathData="M54,56.2 m-6.5,0 a6.5,6.5 0 1,1 13.0,0 a6.5,6.5 0 1,1 -13.0,0"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeAlpha="0.46"
+        android:strokeWidth="1.1" />
+    <!-- Luminous sweep sector -->
+    <path android:pathData="M54,56.2 L54,35.7 A20.5,20.5 0 0 1 72.9,48.1 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="30"
+                android:endX="76"
+                android:endY="54">
+                <item android:color="#8860A5FA" android:offset="0" />
+                <item android:color="#0038BDF8" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Solar gold sweep needle -->
     <path
-        android:fillColor="#FBBF24"
-        android:pathData="M54,35.5 Q56.2,51.8 72.5,54 Q56.2,56.2 54,72.5 Q51.8,56.2 35.5,54 Q51.8,51.8 54,35.5 Z" />
+        android:pathData="M54,56.2 L69.1,42.2"
+        android:fillColor="#00000000"
+        android:strokeColor="#FACC15"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round" />
+    <!-- Center hub -->
     <path
-        android:fillColor="#0A101E"
-        android:pathData="M54,54 m-2.8,0 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0" />
+        android:pathData="M54,56.2 m-2.7,0 a2.7,2.7 0 1,1 5.4,0 a2.7,2.7 0 1,1 -5.4,0"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M54,56.2 m-1.35,0 a1.35,1.35 0 1,1 2.7,0 a1.35,1.35 0 1,1 -2.7,0"
+        android:fillColor="#1D4ED8" />
+    <!-- Exam blips -->
+    <path
+        android:pathData="M66.4,44.6 m-2.4,0 a2.4,2.4 0 1,1 4.8,0 a2.4,2.4 0 1,1 -4.8,0"
+        android:fillColor="#FACC15" />
+    <path
+        android:pathData="M66.4,44.6 m-4.0,0 a4.0,4.0 0 1,1 8.0,0 a4.0,4.0 0 1,1 -8.0,0"
+        android:fillColor="#00000000"
+        android:strokeColor="#FACC15"
+        android:strokeAlpha="0.45"
+        android:strokeWidth="0.8" />
+    <path
+        android:pathData="M44.3,49.8 m-1.8,0 a1.8,1.8 0 1,1 3.6,0 a1.8,1.8 0 1,1 -3.6,0"
+        android:fillColor="#34D399" />
+    <path
+        android:pathData="M61.6,64.3 m-1.8,0 a1.8,1.8 0 1,1 3.6,0 a1.8,1.8 0 1,1 -3.6,0"
+        android:fillColor="#F87171" />
 </vector>
 """
 
@@ -72,17 +134,34 @@ ANDROID_MONO_XML = """<?xml version="1.0" encoding="utf-8"?>
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
+        android:pathData="M40.8,29.4 A2.1,2.1 0 0 1 45.0,29.4 L45.0,32.2 A2.1,2.1 0 0 1 40.8,32.2 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M63.0,29.4 A2.1,2.1 0 0 1 67.2,29.4 L67.2,32.2 A2.1,2.1 0 0 1 63.0,32.2 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M54,56.2 m-20.5,0 a20.5,20.5 0 1,1 41.0,0 a20.5,20.5 0 1,1 -41.0,0"
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6.0"
-        android:strokeLineCap="round"
-        android:pathData="M76.5,41.0 A26,26 0 1,1 67.0,31.5" />
+        android:strokeWidth="2.0" />
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M72.4,35.6 m-4.2,0 a4.2,4.2 0 1,0 8.4,0 a4.2,4.2 0 1,0 -8.4,0" />
+        android:pathData="M54,56.2 m-12.5,0 a12.5,12.5 0 1,1 25.0,0 a12.5,12.5 0 1,1 -25.0,0"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.72"
+        android:strokeWidth="1.4" />
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,35.5 Q56.5,51.5 72.5,54 Q56.5,56.5 54,72.5 Q51.5,56.5 35.5,54 Q51.5,51.5 54,35.5 Z" />
+        android:pathData="M54,56.2 L69.1,42.2"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M54,56.2 m-2.8,0 a2.8,2.8 0 1,1 5.6,0 a2.8,2.8 0 1,1 -5.6,0"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M66.4,44.6 m-2.6,0 a2.6,2.6 0 1,1 5.2,0 a2.6,2.6 0 1,1 -5.2,0"
+        android:fillColor="#FFFFFFFF" />
 </vector>
 """
 
@@ -103,15 +182,28 @@ ANDROID_STAT_XML = """<?xml version="1.0" encoding="utf-8"?>
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.2"
+        android:strokeWidth="1.7"
+        android:pathData="M6,4 H18 A2,2 0 0 1 20,6 V18 A2,2 0 0 1 18,20 H6 A2,2 0 0 1 4,18 V6 A2,2 0 0 1 6,4 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8,2.2 A0.9,0.9 0 0 1 9.8,2.2 V4.6 A0.9,0.9 0 0 1 8,4.6 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14.2,2.2 A0.9,0.9 0 0 1 16,2.2 V4.6 A0.9,0.9 0 0 1 14.2,4.6 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.4"
+        android:pathData="M12,12.5 m-4.8,0 a4.8,4.8 0 1,1 9.6,0 a4.8,4.8 0 1,1 -9.6,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
         android:strokeLineCap="round"
-        android:pathData="M18.9,8.0 A8.0,8.0 0 1,1 16.0,5.1" />
+        android:pathData="M12,12.5 L15.8,9.0" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M17.7,6.3 m-1.5,0 a1.5,1.5 0 1,0 3.0,0 a1.5,1.5 0 1,0 -3.0,0" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12,6.5 Q12.9,11.1 17.5,12 Q12.9,12.9 12,17.5 Q11.1,12.9 6.5,12 Q11.1,11.1 12,6.5 Z" />
+        android:pathData="M12,12.5 m-1.4,0 a1.4,1.4 0 1,1 2.8,0 a1.4,1.4 0 1,1 -2.8,0" />
 </vector>
 """
 
@@ -128,26 +220,22 @@ def _write_or_check(path: Path, data: bytes, check: bool, diffs: list[str]) -> N
 def build_all(check: bool = False) -> list[str]:
     diffs: list[str] = []
 
-    # 1. Render shared master app icon sizes
     app_sizes = [16, 24, 32, 48, 64, 72, 96, 128, 144, 180, 192, 256, 512]
     app_rgba = {s: render_rgba(s, "app") for s in app_sizes}
 
-    # 2. Windows app_icon.ico (16..256)
     win_ico = encode_ico([(s, app_rgba[s]) for s in (16, 24, 32, 48, 64, 128, 256)])
     _write_or_check(ROOT / "windows/runner/resources/app_icon.ico", win_ico, check, diffs)
     _write_or_check(ROOT / "assets/brand/generated/windows/app_icon.ico", win_ico, check, diffs)
 
-    # 3. 3-State Win32 Tray Icons (16, 24, 32, 48)
     for state in ("idle", "syncing", "attention"):
         frames = [(s, render_rgba(s, f"tray_{state}")) for s in (16, 24, 32, 48)]
         tray_ico = encode_ico(frames)
         _write_or_check(ROOT / f"assets/brand/tray/tray_{state}.ico", tray_ico, check, diffs)
         _write_or_check(ROOT / f"windows/runner/resources/tray_{state}.ico", tray_ico, check, diffs)
-        # Also emit 48px PNG previews for M6 review contact sheets
         _write_or_check(ROOT / f"assets/brand/generated/tray/tray_{state}_48.png", encode_png(48, 48, frames[-1][1]), check, diffs)
+        _write_or_check(ROOT / f"site/assets/tray/tray_{state}_48.png", encode_png(48, 48, frames[-1][1]), check, diffs)
         _write_or_check(ROOT / f"assets/brand/generated/tray/tray_{state}_16.png", encode_png(16, 16, frames[0][1]), check, diffs)
 
-    # 4. Android legacy mipmaps + adaptive icon XMLs + monochrome notification icon
     android_mipmaps = {
         "mipmap-mdpi": 48,
         "mipmap-hdpi": 72,
@@ -174,7 +262,6 @@ def build_all(check: bool = False) -> list[str]:
         _write_or_check(res_root / rel, raw, check, diffs)
         _write_or_check(gen_android / rel, raw, check, diffs)
 
-    # 5. Linux 512px PNG & preview PNGs for contact sheets
     linux_png = encode_png(512, 512, app_rgba[512])
     _write_or_check(ROOT / "assets/brand/generated/linux/quizradar.png", linux_png, check, diffs)
     for sz in (16, 24, 32, 48, 192):
@@ -182,18 +269,23 @@ def build_all(check: bool = False) -> list[str]:
     _write_or_check(ROOT / "assets/brand/generated/previews/stat_24.png", encode_png(24, 24, render_rgba(24, "monochrome")), check, diffs)
     _write_or_check(ROOT / "assets/brand/generated/previews/adaptive_fg_192.png", encode_png(192, 192, render_rgba(192, "adaptive_fg")), check, diffs)
 
-    # 6. Web favicon suite (OG card rendered with real PlusJakartaSans via Flutter golden tool)
     web_ico = encode_ico([(s, app_rgba[s]) for s in (16, 32, 48)])
     apple_png = encode_png(180, 180, app_rgba[180])
     master_svg = (ROOT / "assets/brand/mark_master.svg").read_bytes()
     _write_or_check(ROOT / "assets/brand/generated/web/favicon.ico", web_ico, check, diffs)
     _write_or_check(ROOT / "assets/brand/generated/web/favicon.svg", master_svg, check, diffs)
     _write_or_check(ROOT / "assets/brand/generated/web/apple-touch-icon.png", apple_png, check, diffs)
+    _write_or_check(ROOT / "site/assets/brand/favicon.ico", web_ico, check, diffs)
+    _write_or_check(ROOT / "site/assets/brand/favicon.svg", master_svg, check, diffs)
+    _write_or_check(ROOT / "site/assets/brand/mark_master.svg", master_svg, check, diffs)
+    _write_or_check(ROOT / "site/assets/brand/apple-touch-icon.png", apple_png, check, diffs)
+    _write_or_check(ROOT / "site/assets/brand/mark_wordmark_dark.svg", (ROOT / "assets/brand/mark_wordmark_dark.svg").read_bytes(), check, diffs)
+    _write_or_check(ROOT / "site/assets/brand/mark_wordmark_light.svg", (ROOT / "assets/brand/mark_wordmark_light.svg").read_bytes(), check, diffs)
     return diffs
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build QuizRadar v7.0 icon assets.")
+    parser = argparse.ArgumentParser(description="Build QuizRadar v7.1 icon assets.")
     parser.add_argument("--check", action="store_true", help="Verify generated assets match.")
     args = parser.parse_args()
 

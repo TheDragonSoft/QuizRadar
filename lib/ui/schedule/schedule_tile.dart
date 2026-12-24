@@ -122,7 +122,8 @@ class ScheduleSessionTile extends StatelessWidget {
   }
 }
 
-/// Visually distinct personal/custom calendar event tile (`UC-03.9`).
+/// Visually distinct personal/custom calendar event tile (`UC-03.9`) using
+/// the `eventAccent` semantic token + calendar icon for non-color clarity.
 class ScheduleCustomEventTile extends StatelessWidget {
   const ScheduleCustomEventTile({
     super.key,
@@ -136,36 +137,62 @@ class ScheduleCustomEventTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    return Material(
-      color: c.surfaceElevated,
-      borderRadius: ObservatoryRadius.chip,
-      clipBehavior: Clip.hardEdge,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-          decoration: BoxDecoration(
-            borderRadius: ObservatoryRadius.chip,
-            border: Border.all(color: c.hairlineStrong),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                event.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.ink),
-              ),
-              if (event.startTime != null)
-                Text(
-                  '${event.startTime}${event.endTime != null ? '–${event.endTime}' : ''}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ObservatoryType.mono(context, size: 10),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final timeStr = event.startTime != null
+        ? '${event.startTime}${event.endTime != null ? '–${event.endTime}' : ''}'
+        : '';
+    return Semantics(
+      button: onTap != null,
+      label: 'Personal event: ${event.title}${timeStr.isNotEmpty ? ', $timeStr' : ''}',
+      child: Material(
+        color: c.eventAccent.withValues(alpha: isDark ? 0.18 : 0.10),
+        borderRadius: ObservatoryRadius.chip,
+        clipBehavior: Clip.hardEdge,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: ObservatoryRadius.chip,
+              border: Border.all(color: c.eventAccent.withValues(alpha: 0.48)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(width: 3, color: c.eventAccent),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.event_rounded, size: 11, color: c.eventAccent),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                event.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.ink),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (timeStr.isNotEmpty)
+                          Text(
+                            timeStr,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ObservatoryType.mono(context, size: 10, color: c.inkMuted),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

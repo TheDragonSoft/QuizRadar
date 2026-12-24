@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
+import '../../core/util/date_formatters.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 
@@ -214,7 +215,7 @@ class _WeekMiniItem extends StatelessWidget {
               Text(assessment.title, style: TextStyle(fontSize: 11.5, color: c.inkMuted), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
               Text(
-                '${assessment.dateIso ?? kUnknownDisplay}${assessment.startTime != null ? ' · ${assessment.startTime}' : ''}',
+                formatHumanDateTime(assessment.dateIso, assessment.startTime),
                 style: ObservatoryType.mono(context, size: 10),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

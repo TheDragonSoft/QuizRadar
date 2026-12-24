@@ -6,11 +6,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>QuizRadar — Local-first academic radar for Windows and Android</title>
-  <meta name="description" content="A calm, local-first academic radar for Windows and Android. Reconciles Moodle deadlines, Gmail announcements, ICS feeds, and scanned timetables into one offline SQLite database.">
+  <meta name="description" content="Every exam, class, and conflict locked on your radar. Reconciles Moodle deadlines, Gmail announcements, ICS feeds, and scanned timetables into one offline SQLite database for Windows and Android.">
   <link rel="canonical" href="https://thedragonsoft.github.io/QuizRadar/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="QuizRadar — Local-first academic radar for Windows and Android">
-  <meta property="og:description" content="Deadlines, timetables, and grades in one calm view. Local-first Moodle, Gmail, and ICS sync for Windows and Android.">
+  <meta property="og:title" content="QuizRadar — Every exam, class, and conflict locked on your radar">
+  <meta property="og:description" content="Local-first Moodle, Gmail, ICS, and offline OCR sync for Windows and Android with zero cloud account.">
   <meta property="og:url" content="https://thedragonsoft.github.io/QuizRadar/">
   <meta property="og:image" content="https://thedragonsoft.github.io/QuizRadar/assets/brand/og-card.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -28,8 +28,9 @@
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand-link" href="./index.html" aria-label="QuizRadar home">
-        <img class="brand-wordmark only-dawn" src="./assets/brand/mark_wordmark_light.svg" alt="QuizRadar" width="158" height="36">
-        <img class="brand-wordmark only-night" src="./assets/brand/mark_wordmark_dark.svg" alt="QuizRadar" width="158" height="36">
+        <img class="brand-mark" src="./assets/brand/favicon.svg" alt="" width="32" height="32">
+        <span>QuizRadar</span>
+        <span class="version-chip" data-release-version>v7.1.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -40,7 +41,12 @@
       </nav>
 
       <div class="header-actions">
-        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to Solar Dawn theme">Solar Dawn</button>
+        <div class="theme-pill-group" role="group" aria-label="Theme">
+          <button class="theme-pill" type="button" data-theme-choice="night" aria-pressed="true">Night</button>
+          <button class="theme-pill" type="button" data-theme-choice="dawn" aria-pressed="false">Dawn</button>
+          <button class="theme-pill" type="button" data-theme-choice="pitch" aria-pressed="false">Black</button>
+        </div>
+        <a class="btn btn-primary header-cta" href="./download/index.html">Download</a>
         <details class="mobile-menu">
           <summary>Menu</summary>
           <nav class="mobile-menu-panel" aria-label="Mobile primary">
@@ -55,120 +61,274 @@
   </header>
 
   <main id="main" tabindex="-1">
-    <section class="hero">
+    <section class="deck-hero">
       <div class="container">
-        <div class="hero-copy">
-          <h1>A calm, local-first academic radar for Windows and Android.</h1>
-          <p class="hero-lead">Reconciles Moodle deadlines, Gmail announcements, ICS feeds, and scanned timetables into one offline SQLite database with no cloud account.</p>
-          <div class="btn-row">
-            <a class="btn btn-primary" href="./download/index.html" data-hero-download>Download v7.0.0</a>
-            <a class="btn btn-secondary" href="./docs/index.html">Read documentation</a>
-          </div>
-          <p class="hero-meta">Native Windows x64 and Android arm64 builds. Latest release: <span class="mono" data-release-version>v7.0.0</span>.</p>
-        </div>
+        <div class="canopy">
+          <div class="canopy-stars" aria-hidden="true"></div>
+          <svg class="canopy-svg" viewBox="0 0 1120 420" preserveAspectRatio="none" aria-hidden="true">
+            <g stroke="rgba(199,210,254,0.34)" stroke-width="1" fill="none">
+              <polyline points="150,92 225,134 318,74 398,118"/>
+              <polyline points="738,98 818,64 892,126 972,82"/>
+              <circle cx="960" cy="430" r="240" stroke="rgba(147,197,253,0.22)" stroke-dasharray="6 8"/>
+              <circle cx="960" cy="430" r="360" stroke="rgba(147,197,253,0.14)"/>
+            </g>
+            <g fill="#fef08a">
+              <circle cx="318" cy="74" r="2.6"/>
+              <circle cx="818" cy="64" r="3"/>
+              <circle cx="972" cy="82" r="2.4"/>
+            </g>
+            <g fill="#ffffff">
+              <circle cx="150" cy="92" r="2"/>
+              <circle cx="225" cy="134" r="1.8"/>
+              <circle cx="738" cy="98" r="2"/>
+              <circle cx="892" cy="126" r="2"/>
+            </g>
+          </svg>
 
-        <div class="hero-stage">
-          <div class="stage-bar">
-            <p class="stage-caption">Desktop Radar with live inspector. Switch between Solar Dawn and Obsidian Night with the theme button above.</p>
-          </div>
-          <figure class="frame">
-            <img class="only-dawn" src="./assets/screenshots/radar-desktop-dawn.png" alt="QuizRadar v7.0 desktop Radar view in Solar Dawn light theme showing Today briefing, upcoming deadlines, and side inspector" width="1366" height="840">
-            <img class="only-night" src="./assets/screenshots/radar-desktop-night.png" alt="QuizRadar v7.0 desktop Radar view in Obsidian Night dark theme showing Today briefing, upcoming deadlines, and side inspector" width="1366" height="840">
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="container split">
-        <div>
-          <h2>Moodle, Gmail, and ICS reconciled without guesswork</h2>
-          <p>University dates scatter across LMS calendars, forum threads, and last-minute professor emails. QuizRadar merges matching assessments across sources and flags genuine disagreements side by side so you choose what wins.</p>
-          <ul class="fact-list">
-            <li>Corroborates Moodle activities, English and Arabic announcements, and RFC 5545 calendar feeds.</li>
-            <li>Preserves your manual edits and dismissals across every future sync.</li>
-            <li>Highlights 48-hour exam crunches and class-versus-assessment collisions automatically.</li>
-          </ul>
-        </div>
-        <div class="split-media">
-          <figure>
-            <div class="frame">
-              <img class="only-dawn" src="./assets/screenshots/courses-desktop-dawn.png" alt="QuizRadar v7.0 Courses and Gradebook view in Solar Dawn showing subject grades and What-If final exam calculator" width="1366" height="840" loading="lazy">
-              <img class="only-night" src="./assets/screenshots/courses-desktop-night.png" alt="QuizRadar v7.0 Courses and Gradebook view in Obsidian Night showing subject grades and What-If final exam calculator" width="1366" height="840" loading="lazy">
+          <div class="canopy-inner">
+            <span class="canopy-pill">
+              <span class="pill-dot" aria-hidden="true"></span>
+              <span>Local-First · Windows &amp; Android</span>
+            </span>
+            <h1>Every exam, class, and conflict — locked on your radar.</h1>
+            <p class="canopy-lead">Reconciles Moodle deadlines, professor Gmail announcements, ICS feeds, and offline timetable scans into one local SQLite database with no cloud account.</p>
+            <div class="btn-row canopy-actions">
+              <a class="btn btn-sky-primary" href="./download/index.html" data-hero-download>Download QuizRadar</a>
+              <a class="btn btn-sky-secondary" href="./docs/index.html">Read documentation</a>
             </div>
-            <figcaption class="figure-caption">Courses Hub with syllabus weights and an honest What-If final exam calculator.</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="container split split-reverse">
-        <div>
-          <h2>Weekly schedules, per-date exceptions, and offline OCR</h2>
-          <p>Import a weekly timetable screenshot directly from your desktop or the Android Share Sheet. QuizRadar reads classes locally, flags uncertain rooms or times before saving, and supports Week A/B parity anchors plus single-date cancellations.</p>
-          <ul class="fact-list">
-            <li>Reads screenshots offline on Windows and Android with optional local or BYOK vision AI.</li>
-            <li>Cancel, move, or add a one-off session without breaking the recurring semester timetable.</li>
-            <li>Isolates archived semesters read-only so previous terms stay intact for reference.</li>
-          </ul>
-        </div>
-        <div class="split-media">
-          <figure>
-            <div class="frame">
-              <img src="./assets/screenshots/schedule-desktop-dawn.png" alt="QuizRadar v7.0 desktop weekly Schedule grid in Solar Dawn showing color-coded subject blocks and live time marker" width="1366" height="840" loading="lazy">
-            </div>
-            <figcaption class="figure-caption">Desktop weekly Schedule grid shown in Solar Dawn with per-date exception support.</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="container split">
-        <div>
-          <h2>Built for keyboard speed on desktop and quick glances on Android</h2>
-          <p>Press <span class="mono">Ctrl+K</span> on Windows to jump straight to any course, assessment, semester, or sync action. On Android, keep your next class and upcoming deadlines on your home screen with a quiet glance widget.</p>
-          <ul class="fact-list">
-            <li>Three-state Windows system tray icon reflects idle, syncing, and attention states clearly.</li>
-            <li>Quiet Hours hold overnight sync updates into a single morning digest.</li>
-            <li>Adaptive layouts stay readable from 360px phones to wide desktop monitors.</li>
-          </ul>
-        </div>
-        <div class="split-media">
-          <figure>
-            <div class="frame">
-              <img class="only-dawn" src="./assets/screenshots/palette-desktop-dawn.png" alt="QuizRadar v7.0 Ctrl+K Command Palette in Solar Dawn showing quick actions and keyboard shortcuts" width="1280" height="840" loading="lazy">
-              <img class="only-night" src="./assets/screenshots/palette-desktop-night.png" alt="QuizRadar v7.0 Ctrl+K Command Palette in Obsidian Night showing quick actions and keyboard shortcuts" width="1280" height="840" loading="lazy">
-            </div>
-            <figcaption class="figure-caption">Desktop Command Palette (<span class="mono">Ctrl+K</span>) for instant navigation across courses, assessments, and semesters.</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="container split split-reverse">
-        <div>
-          <h2>Honesty Doctrine and zero-server privacy</h2>
-          <p>QuizRadar runs entirely on your device with no backend server, no telemetry, and no account wall. Unknown rooms, times, or grades are never invented—they stay blank (<span class="mono">&mdash;</span>) until a real source provides them.</p>
-          <ul class="fact-list">
-            <li>Moodle tokens and Google OAuth credentials stay strictly in OS secure storage.</li>
-            <li>Export encrypted <span class="mono">.qradar</span> backups (AES-256-GCM) or sync privately to your own Google Drive appDataFolder.</li>
-            <li>Every inferred date shows an explicit provenance note linking back to the original text.</li>
-          </ul>
-          <div class="btn-row">
-            <a class="btn btn-primary" href="./download/index.html">Get Windows or Android build</a>
-            <a class="btn btn-secondary" href="./docs/privacy-honesty.html">Read privacy architecture</a>
           </div>
         </div>
-        <div class="split-media">
-          <figure>
-            <div class="frame frame-mobile">
-              <img src="./assets/screenshots/radar-mobile-night.png" alt="QuizRadar v7.0 Android mobile Radar view in Obsidian Night showing today briefing and upcoming exam cards" width="390" height="844" loading="lazy">
+
+        <figure class="hero-stage">
+          <div class="stage-chrome">
+            <div class="stage-brand">
+              <img src="./assets/brand/favicon.svg" alt="" width="18" height="18">
+              <p class="chrome-title">QuizRadar · Academic Radar &amp; Live Conflict Inspector</p>
             </div>
-            <figcaption class="figure-caption">Android mobile Radar view shown in Obsidian Night.</figcaption>
-          </figure>
+            <div class="chrome-badges">
+              <span class="chrome-gold" data-stage-theme>Obsidian Night</span>
+            </div>
+          </div>
+          <img class="only-night" src="./assets/screenshots/radar-desktop-night.png" alt="QuizRadar v7.1 desktop Radar view in Obsidian Night showing starry Next-Up hero, conflict alert, and side-by-side Moodle vs Gmail conflict inspector" width="1366" height="840">
+          <img class="only-dawn" src="./assets/screenshots/radar-desktop-dawn.png" alt="QuizRadar v7.1 desktop Radar view in Solar Dawn light theme showing starry Next-Up hero, conflict alert, and side-by-side Moodle vs Gmail conflict inspector" width="1366" height="840">
+          <img class="only-pitch" src="./assets/screenshots/radar-desktop-pitch.png" alt="QuizRadar v7.1 desktop Radar view in Pitch Black OLED theme showing starry ambient backdrop, Next-Up hero, and live conflict inspector" width="1366" height="840">
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="pipeline">
+      <div class="container">
+        <div class="section-head">
+          <h2>Three honest stages from university noise to calm focus</h2>
+          <p class="section-sub">Interactive preview of how one real exam moves through QuizRadar's local pipeline without inventing missing rooms or times.</p>
+        </div>
+
+        <div class="pipeline-tabs" role="tablist" aria-label="Reconciliation pipeline stages">
+          <button class="pipeline-tab" type="button" role="tab" id="tab-capture" aria-selected="true" aria-controls="panel-capture" tabindex="0">
+            <span class="tab-step">01 · Capture</span>
+            <span class="tab-title">Local intake across four sources</span>
+            <span class="tab-desc">Moodle API, read-only Gmail, RFC 5545 ICS, and offline OCR.</span>
+          </button>
+          <button class="pipeline-tab" type="button" role="tab" id="tab-reconcile" aria-selected="false" aria-controls="panel-reconcile" tabindex="-1">
+            <span class="tab-step">02 · Reconcile</span>
+            <span class="tab-title">Side-by-side truth, never guesswork</span>
+            <span class="tab-desc">Corroborates matches and surfaces source disagreements clearly.</span>
+          </button>
+          <button class="pipeline-tab" type="button" role="tab" id="tab-focus" aria-selected="false" aria-controls="panel-focus" tabindex="-1">
+            <span class="tab-step">03 · Focus</span>
+            <span class="tab-title">Next-Up hero, hourly grid &amp; quiet alerts</span>
+            <span class="tab-desc">48h crunch detection, class-collision alerts, and Quiet Hours.</span>
+          </button>
+        </div>
+
+        <div class="pipeline-panel" role="tabpanel" id="panel-capture" aria-labelledby="tab-capture">
+          <div>
+            <h3>Four campus sources enter one local SQLite database</h3>
+            <p>Moodle tokens and Google OAuth credentials stay strictly inside Windows Credential Manager or Android Keystore — <span class="phrase-mark">no cloud server ever sees your schedule or grades</span>.</p>
+            <p>Missing rooms, times, or instructors stay honestly blank (<span class="mono">&mdash;</span>) until a real source provides them.</p>
+          </div>
+          <div class="preview-card">
+            <div class="preview-row">
+              <span><strong>Moodle LMS</strong> · Electronic Design Automation Midterm</span>
+              <span class="status-pill status-calm">Synced</span>
+            </div>
+            <div class="preview-row">
+              <span><strong>Professor Gmail</strong> · "Midterm moved to 11:00 in Hall A"</span>
+              <span class="status-pill status-warn">Parsed locally</span>
+            </div>
+            <div class="preview-row">
+              <span><strong>ICS Feed</strong> · RFC 5545 TZID &amp; cancellation check</span>
+              <span class="status-pill status-calm">Linked</span>
+            </div>
+            <div class="preview-row">
+              <span><strong>Offline OCR</strong> · WinRT / ML Kit timetable screenshot</span>
+              <span class="status-pill status-calm">On-device</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pipeline-panel" role="tabpanel" id="panel-reconcile" aria-labelledby="tab-reconcile" hidden>
+          <div>
+            <h3>When Moodle and Gmail disagree, you pick what wins</h3>
+            <p>Instead of creating duplicate cards or silently overwriting your calendar, QuizRadar attaches both sources as evidence and <span class="phrase-mark">flags the exact field disagreement</span>.</p>
+            <p>Manual picks and dismissed false positives are stored as durable overrides that survive every future sync.</p>
+          </div>
+          <div class="preview-card">
+            <div class="preview-row">
+              <span><strong>Moodle Calendar</strong> · Tomorrow · 10:00 · Room C203</span>
+              <span class="status-pill status-crit">Disagrees</span>
+            </div>
+            <div class="preview-row">
+              <span><strong>Professor Email</strong> · Tomorrow · 11:00 · Hall A</span>
+              <span class="status-pill status-warn">Newer notice</span>
+            </div>
+            <div class="preview-row">
+              <span><strong>Your Resolution</strong> · Choose Moodle, Choose Gmail, or Split</span>
+              <span class="status-pill status-calm">Override saved</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pipeline-panel" role="tabpanel" id="panel-focus" aria-labelledby="tab-focus" hidden>
+          <div>
+            <h3>Built for calm exam-week decisions</h3>
+            <p>Your next upcoming assessment sits right in the starry hero with a high-contrast countdown pill, while <span class="phrase-mark">timed exams render directly on the hourly Schedule grid</span> beside your classes.</p>
+            <p>Overnight updates wait quietly inside Quiet Hours and arrive together in one morning digest.</p>
+          </div>
+          <div class="preview-card">
+            <div class="preview-row">
+              <span><strong>Next Up Hero</strong> · Electronic Design Automation Midterm</span>
+              <span class="status-pill status-warn">Tomorrow</span>
+            </div>
+            <div class="preview-row">
+              <span><strong>Hourly Schedule</strong> · Crimson exam tile alongside classes</span>
+              <span class="status-pill status-crit">Collision check</span>
+            </div>
+            <div class="preview-row">
+              <span><strong>Quiet Hours</strong> · 23:00–07:00 overnight digest active</span>
+              <span class="status-pill status-calm">1 morning alert</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="instruments">
+      <div class="container">
+        <div class="section-head">
+          <h2>Four focused views shaped for real semester work</h2>
+          <p class="section-sub">Full subject names lead every card and calendar block, backed by tabular monospace figures across Windows and Android.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-wide">
+            <div class="bento-head">
+              <h3>Courses, Attendance &amp; Honest What-If Grades</h3>
+              <span class="status-pill status-warn">Syllabus weights</span>
+            </div>
+            <p>Track attendance threshold alerts, inspect TA feedback, and slide your target grade against real syllabus weights to see the exact score needed on remaining work.</p>
+            <div class="bento-frame">
+              <img class="only-dark" src="./assets/screenshots/courses-desktop-night.png" alt="QuizRadar v7.1 Courses and Gradebook view in Obsidian Night showing attendance alert, coursework scores, and What-If final exam calculator" width="1366" height="840" loading="lazy">
+              <img class="only-dawn" src="./assets/screenshots/courses-desktop-dawn.png" alt="QuizRadar v7.1 Courses and Gradebook view in Solar Dawn showing attendance alert, coursework scores, and What-If final exam calculator" width="1366" height="840" loading="lazy">
+            </div>
+          </article>
+
+          <article class="bento-card bento-tall">
+            <div class="bento-head">
+              <h3>Native Android Companion</h3>
+              <span class="status-pill status-calm">arm64</span>
+            </div>
+            <p>One-handed mobile navigation, Share Sheet offline ML Kit OCR, Quiet Hours channels, and a home-screen glance widget for your next class and exams.</p>
+            <div class="phone-bezel">
+              <div class="phone-screen">
+                <img class="only-dark" src="./assets/screenshots/radar-mobile-night.png" alt="QuizRadar v7.1 Android mobile Radar view in Obsidian Night showing starry Next-Up hero and upcoming cards" width="390" height="844" loading="lazy">
+                <img class="only-dawn" src="./assets/screenshots/radar-mobile-dawn.png" alt="QuizRadar v7.1 Android mobile Radar view in Solar Dawn showing starry Next-Up hero and upcoming cards" width="390" height="844" loading="lazy">
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card bento-half">
+            <div class="bento-head">
+              <h3>Hourly Schedule, Timed Exams &amp; Per-Date Exceptions</h3>
+              <span class="status-pill status-calm">Week A/B</span>
+            </div>
+            <p>Timed assessments appear right in their hourly slot beside classes with side-by-side lane splitting. Cancel or move a single session without editing your recurring weekly template.</p>
+            <div class="bento-frame">
+              <img class="only-dark" src="./assets/screenshots/schedule-desktop-night.png" alt="QuizRadar v7.1 desktop weekly Schedule in Obsidian Night showing classes, moved-session provenance, and timed Midterm Exam tile on the hourly grid" width="1366" height="840" loading="lazy">
+              <img class="only-dawn" src="./assets/screenshots/schedule-desktop-dawn.png" alt="QuizRadar v7.1 desktop weekly Schedule in Solar Dawn showing classes, moved-session provenance, and timed Midterm Exam tile on the hourly grid" width="1366" height="840" loading="lazy">
+            </div>
+          </article>
+
+          <article class="bento-card bento-half">
+            <div class="bento-head">
+              <h3>Desktop Speed &amp; Three-State System Tray</h3>
+              <span class="mono"><span class="kbd">Ctrl</span> + <span class="kbd">K</span></span>
+            </div>
+            <p>Jump to any course, exam, semester, or theme without lifting your hands from the keyboard, and read sync status directly from the Windows taskbar tray icon.</p>
+            <div class="palette-crop">
+              <img class="only-dark" src="./assets/screenshots/palette-desktop-night.png" alt="QuizRadar Ctrl+K Command Palette in Obsidian Night showing keyboard-first course and action search" width="1280" height="840" loading="lazy">
+              <img class="only-dawn" src="./assets/screenshots/palette-desktop-dawn.png" alt="QuizRadar Ctrl+K Command Palette in Solar Dawn showing keyboard-first course and action search" width="1280" height="840" loading="lazy">
+            </div>
+            <div class="tray-showcase" aria-label="Windows 3-state system tray icons">
+              <span class="tray-pill">
+                <img src="./assets/tray/tray_idle_48.png" alt="Idle Windows tray icon" width="20" height="20" loading="lazy">
+                <span>Idle</span>
+              </span>
+              <span class="tray-pill">
+                <img src="./assets/tray/tray_syncing_48.png" alt="Syncing Windows tray icon" width="20" height="20" loading="lazy">
+                <span>Syncing</span>
+              </span>
+              <span class="tray-pill">
+                <img src="./assets/tray/tray_attention_48.png" alt="Attention Windows tray icon" width="20" height="20" loading="lazy">
+                <span>Attention</span>
+              </span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="privacy">
+      <div class="container">
+        <div class="section-head">
+          <h2>Local-first privacy and the Honesty Doctrine</h2>
+          <p class="section-sub">Zero backend servers, zero telemetry, and zero fabricated dates — verified by automated regression tests.</p>
+        </div>
+
+        <div class="trust-grid">
+          <div class="trust-item">
+            <h3>Offline SQLite v2</h3>
+            <p>All courses, schedule exceptions, notes, and history stay in a local database with automatic v6 upgrade backup.</p>
+          </div>
+          <div class="trust-item">
+            <h3>OS Secure Keystore</h3>
+            <p>Moodle tokens and Google OAuth credentials never touch SQLite, logs, widgets, or exported backups.</p>
+          </div>
+          <div class="trust-item">
+            <h3>Encrypted .qradar Export</h3>
+            <p>Move between devices with passphrase-protected AES-256-GCM archives or your own private Google Drive AppData.</p>
+          </div>
+          <div class="trust-item">
+            <h3>Explicit Provenance</h3>
+            <p>Every inferred date cites the source notice; unknown rooms and times stay honestly blank (<span class="mono">&mdash;</span>).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="launchpad">
+          <div class="canopy-stars" aria-hidden="true"></div>
+          <div class="canopy-inner">
+            <img class="launchpad-logo" src="./assets/brand/favicon.svg" alt="QuizRadar Calendar-Radar emblem" width="56" height="56" loading="lazy">
+            <h2>Download QuizRadar for Windows and Android</h2>
+            <p>Native portable Windows x64 and Android arm64 releases published directly on GitHub Releases with SHA-256 checksum verification.</p>
+            <div class="btn-row canopy-actions">
+              <a class="btn btn-sky-primary" href="./download/index.html">Get Windows or Android build</a>
+              <a class="btn btn-sky-secondary" href="./docs/privacy-honesty.html">Read privacy architecture</a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -176,7 +336,10 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>QuizRadar v7.0. Local-first academic radar for Windows and Android.</p>
+      <div class="footer-brand">
+        <img class="brand-mark" src="./assets/brand/favicon.svg" alt="" width="24" height="24" loading="lazy">
+        <span>QuizRadar · Local-first academic radar for Windows and Android.</span>
+      </div>
       <div class="footer-links">
         <a href="./download/index.html">Download</a>
         <a href="./docs/index.html">Documentation</a>

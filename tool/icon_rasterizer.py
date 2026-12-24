@@ -1,7 +1,7 @@
-"""Pure Python 3 stdlib analytic SDF rasterizer + PNG/ICO encoder for QuizRadar v7.0.
+"""Pure Python 3 stdlib analytic SDF rasterizer + PNG/ICO encoder for QuizRadar v7.1.
 
 Zero external pip dependencies. Renders deterministic 4x-supersampled anti-aliased
-Observatory Astrolabe icons synchronized with `assets/brand/mark_master.svg`.
+Calendar-Radar Squircle icons synchronized with `assets/brand/mark_master.svg`.
 """
 
 from __future__ import annotations
@@ -10,23 +10,28 @@ import math
 import struct
 import zlib
 
-# Observatory palette (RGBA tuples in 0..255)
-C_BG_TOP = (14, 23, 43)       # #0E172B
-C_BG_BOT = (8, 13, 25)        # #080D19
-C_TRAY_BG = (10, 16, 30)      # #0A101E
-C_TRAY_RIM = (51, 65, 85)     # #334155
-C_BLUE = (96, 165, 250)       # #60A5FA
-C_BLUE_BRIGHT = (147, 197, 253)  # #93C5FD
-C_GOLD = (251, 191, 36)       # #FBBF24
-C_EMERALD = (52, 211, 153)    # #34D399
-C_CORAL = (251, 113, 133)     # #FB7185
+# Restored v5 Royal Cobalt Calendar-Radar palette (RGB 0..255)
+C_BG_TOP = (30, 58, 138)         # #1E3A8A
+C_BG_MID = (29, 78, 216)         # #1D4ED8
+C_BG_BOT = (37, 99, 235)         # #2563EB
+C_DARK_HALO = (15, 23, 42)       # #0F172A
+C_WHITE = (255, 255, 255)        # #FFFFFF
+C_SWEEP = (96, 165, 250)         # #60A5FA
+C_GOLD = (250, 204, 21)          # #FACC15
+C_EMERALD = (52, 211, 153)       # #34D399
+C_CORAL = (248, 113, 113)        # #F87171
+C_SKY = (147, 197, 253)          # #93C5FD
 
 
 def _clamp(v: float, lo: float = 0.0, hi: float = 1.0) -> float:
     return lo if v < lo else (hi if v > hi else v)
 
 
-def _blend(dst: tuple[float, float, float, float], rgb: tuple[int, int, int], alpha: float) -> tuple[float, float, float, float]:
+def _blend(
+    dst: tuple[float, float, float, float],
+    rgb: tuple[int, int, int],
+    alpha: float,
+) -> tuple[float, float, float, float]:
     if alpha <= 0.0:
         return dst
     a = _clamp(alpha)
@@ -47,25 +52,128 @@ def _sd_rounded_box(px: float, py: float, bx: float, by: float, r: float) -> flo
     return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
 
 
-def _sd_star4(px: float, py: float, radius: float, pinch: float) -> float:
-    """Analytic 4-point concave astrolabe star SDF (normalized coordinates)."""
-    ax, ay = abs(px), abs(py)
-    if ay > ax:
-        ax, ay = ay, ax
-    # Concave diagonal edge from (radius, 0) to (pinch, pinch)
-    dx, dy = pinch - radius, pinch
-    len2 = dx * dx + dy * dy
-    t = _clamp(((ax - radius) * dx + ay * dy) / len2)
-    cx = radius + t * dx
-    cy = t * dy
-    dist = math.hypot(ax - cx, ay - cy)
-    # Cross product determines inside vs outside
-    cross = (ax - radius) * dy - ay * dx
-    return -dist if cross < 0.0 else dist
+def _sd_segment(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    pax, pay = px - ax, py - ay
+    bax, bay = bx - ax, by - ay
+    h = _clamp((pax * bax + pay * bay) / (bax * bax + bay * bay))
+    return math.hypot(pax - bax * h, pay - bay * h)
 
 
 def _cov(sd: float, px_w: float) -> float:
     return _clamp(0.5 - sd / px_w)
+
+
+def _gradient_bg(u: float, v: float) -> tuple[float, float, float]:
+    t = _clamp((u + v + 2.0) * 0.25)
+    if t < 0.5:
+        k = t * 2.0
+        c0, c1 = C_BG_TOP, C_BG_MID
+    else:
+        k = (t - 0.5) * 2.0
+        c0, c1 = C_BG_MID, C_BG_BOT
+    return (
+        (c0[0] * (1.0 - k) + c1[0] * k) / 255.0,
+        (c0[1] * (1.0 - k) + c1[1] * k) / 255.0,
+        (c0[2] * (1.0 - k) + c1[2] * k) / 255.0,
+    )
+
+
+def _paint_radar_artwork(
+    col: tuple[float, float, float, float],
+    u: float,
+    v: float,
+    px_w: float,
+    mask_alpha: float,
+    *,
+    is_small: bool,
+    variant: str,
+) -> tuple[float, float, float, float]:
+    """Paints the Calendar-Radar foreground geometry centered at (0, +0.0625)."""
+    # Calendar binder tabs at top (normalized from 256px coords: x=86,170 y=41 w=16 h=26)
+    tab_y = -0.68
+    tab_hx = 0.066 if not is_small else 0.082
+    tab_hy = 0.102 if not is_small else 0.112
+    for tab_x in (-0.328, 0.328):
+        sd_tab = _sd_rounded_box(u - tab_x, v - tab_y, tab_hx, tab_hy, tab_hx)
+        col = _blend(col, C_WHITE, _cov(sd_tab, px_w) * 0.92 * mask_alpha)
+
+    # Radar center shifted slightly below binder tabs: (0.0, 0.0625)
+    cx, cy = 0.0, 0.0625
+    du, dv = u - cx, v - cy
+    dist = math.hypot(du, dv)
+    angle = math.atan2(dv, du)  # -pi/2 is 12 o'clock, 0 is 3 o'clock
+
+    r_outer = 0.594
+    r_mid = 0.391
+    r_inner = 0.188
+
+    if variant == "tray_syncing":
+        # Distinct non-color silhouette at 16px: opposing twin emerald sync arcs + center ring
+        d_ne = abs(((angle + math.pi * 0.25 + math.pi) % (2.0 * math.pi)) - math.pi)
+        d_sw = abs(((angle - math.pi * 0.75 + math.pi) % (2.0 * math.pi)) - math.pi)
+        gap = 0.56
+        hw = 0.088
+        if d_ne >= gap and d_sw >= gap:
+            ring_sd = abs(dist - r_outer) - hw
+        else:
+            caps = [
+                -math.pi * 0.25 - gap, -math.pi * 0.25 + gap,
+                math.pi * 0.75 - gap, math.pi * 0.75 + gap,
+            ]
+            ring_sd = min(
+                math.hypot(du - r_outer * math.cos(a), dv - r_outer * math.sin(a)) - hw
+                for a in caps
+            )
+        col = _blend(col, C_EMERALD, _cov(ring_sd, px_w) * mask_alpha)
+        for b_ang in (-math.pi * 0.25, math.pi * 0.75):
+            bx, by = r_outer * math.cos(b_ang), r_outer * math.sin(b_ang)
+            col = _blend(col, C_WHITE, _cov(math.hypot(du - bx, dv - by) - 0.115, px_w) * mask_alpha)
+        col = _blend(col, C_SKY, _cov(abs(dist - 0.22) - 0.065, px_w) * mask_alpha)
+        return col
+
+    # Concentric radar rings (simplify dashes at <= 24px for crispness)
+    w_outer = 0.022 if not is_small else 0.044
+    col = _blend(col, C_WHITE, _cov(abs(dist - r_outer) - w_outer, px_w) * (0.26 if not is_small else 0.38) * mask_alpha)
+
+    if not is_small:
+        # Dashed middle ring (~18 dashes around circumference)
+        dash_phase = (angle + math.pi) / (2.0 * math.pi) * 18.0
+        if (dash_phase - math.floor(dash_phase)) < 0.58:
+            col = _blend(col, C_WHITE, _cov(abs(dist - r_mid) - 0.016, px_w) * 0.36 * mask_alpha)
+        col = _blend(col, C_WHITE, _cov(abs(dist - r_inner) - 0.016, px_w) * 0.46 * mask_alpha)
+    else:
+        col = _blend(col, C_WHITE, _cov(abs(dist - r_mid) - 0.032, px_w) * 0.34 * mask_alpha)
+
+    # Sweep sector (-90deg to -24deg)
+    if -math.pi * 0.5 <= angle <= -0.40 and dist <= r_outer:
+        fade = _clamp(1.0 - (angle + math.pi * 0.5) / (math.pi * 0.5 - 0.40))
+        col = _blend(col, C_SWEEP, 0.52 * (0.35 + 0.65 * fade) * mask_alpha)
+
+    # Solar Gold sweep hand (center -> upper right)
+    hx, hy = 0.438, -0.344
+    hand_hw = 0.026 if not is_small else 0.056
+    sd_hand = _sd_segment(u, v, cx, cy, hx, hy) - hand_hw
+    col = _blend(col, C_GOLD, _cov(sd_hand, px_w) * mask_alpha)
+
+    # Center hub (white ring + cobalt core)
+    hub_r = 0.078 if not is_small else 0.115
+    col = _blend(col, C_WHITE, _cov(dist - hub_r, px_w) * mask_alpha)
+    if not is_small:
+        col = _blend(col, C_BG_MID, _cov(dist - 0.039, px_w) * mask_alpha)
+
+    # Primary gold exam blip + ping halo
+    gx, gy = 0.359, -0.273
+    blip_r = 0.072 if not is_small else 0.105
+    if not is_small:
+        col = _blend(col, C_GOLD, _cov(abs(math.hypot(u - gx, v - gy) - 0.117) - 0.012, px_w) * 0.46 * mask_alpha)
+    col = _blend(col, C_GOLD, _cov(math.hypot(u - gx, v - gy) - blip_r, px_w) * mask_alpha)
+
+    # Secondary emerald & coral blips (full optical detail >= 32px)
+    if not is_small:
+        col = _blend(col, C_EMERALD, _cov(math.hypot(u - (-0.281), v - (-0.125)) - 0.052, px_w) * mask_alpha)
+        col = _blend(col, C_CORAL, _cov(math.hypot(u - 0.219, v - 0.297) - 0.052, px_w) * mask_alpha)
+
+    return col
 
 
 def _sample_icon(
@@ -76,165 +184,53 @@ def _sample_icon(
 ) -> tuple[float, float, float, float]:
     """Evaluates normalized coordinate (u, v) in [-1, 1] for the given variant."""
     px_w = 2.0 / max(size, 16)
-    is_small = size <= 24 or variant.startswith("tray_")
     is_tray = variant.startswith("tray_")
+    is_small = size <= 24 or is_tray
 
     if variant == "monochrome":
-        ring_r = 0.68
-        ring_half_w = 0.095
-        dist = math.hypot(u, v)
-        angle = math.atan2(v, u)
-        da = abs(((angle + math.pi * 0.25 + math.pi) % (2.0 * math.pi)) - math.pi)
-        gap_half = 0.50
-        if da >= gap_half:
-            ring_sd = abs(dist - ring_r) - ring_half_w
-        else:
-            a1, a2 = -math.pi * 0.25 - gap_half, -math.pi * 0.25 + gap_half
-            ring_sd = min(
-                math.hypot(u - ring_r * math.cos(a1), v - ring_r * math.sin(a1)) - ring_half_w,
-                math.hypot(u - ring_r * math.cos(a2), v - ring_r * math.sin(a2)) - ring_half_w,
-            )
-        bx, by = ring_r * math.cos(-math.pi * 0.25), ring_r * math.sin(-math.pi * 0.25)
-        dot_sd = math.hypot(u - bx, v - by) - 0.13
-        star_sd = _sd_star4(u, v, 0.46, 0.115)
-        a = _cov(min(ring_sd, dot_sd, star_sd), px_w)
+        # Pure white Calendar-Radar silhouette for Android status bar & monochrome previews
+        sd_frame = abs(_sd_rounded_box(u, v, 0.78, 0.78, 0.32)) - 0.068
+        sd_t1 = _sd_rounded_box(u + 0.30, v + 0.56, 0.075, 0.10, 0.075)
+        sd_t2 = _sd_rounded_box(u - 0.30, v + 0.56, 0.075, 0.10, 0.075)
+        cx, cy = 0.0, 0.08
+        dist = math.hypot(u - cx, v - cy)
+        sd_ring = abs(dist - 0.48) - 0.058
+        sd_hand = _sd_segment(u, v, cx, cy, 0.36, -0.26) - 0.062
+        sd_hub = dist - 0.10
+        sd_blip = math.hypot(u - 0.30, v + 0.21) - 0.095
+        a = _cov(min(sd_frame, sd_t1, sd_t2, sd_ring, sd_hand, sd_hub, sd_blip), px_w)
         return (1.0, 1.0, 1.0, a)
 
     if variant == "adaptive_fg":
-        # Borderless foreground inside 66dp safe circle (for OG watermark & Android adaptive mask preview)
-        u_s, v_s = u * 1.15, v * 1.15
-        dist = math.hypot(u_s, v_s)
-        angle = math.atan2(v_s, u_s)
-        col_fg = (0.0, 0.0, 0.0, 0.0)
-        col_fg = _blend(col_fg, C_BLUE, _cov(abs(dist - 0.4375) - 0.012, px_w) * 0.22)
-        ring_r = 0.625
-        if -math.pi * 0.5 <= angle <= 0.0 and dist <= ring_r:
-            col_fg = _blend(col_fg, C_BLUE, 0.16 * _clamp(1.0 - (dist / ring_r) * 0.55))
-        da = abs(((angle + math.pi * 0.25 + math.pi) % (2.0 * math.pi)) - math.pi)
-        gap_half = 0.44
-        if da >= gap_half:
-            ring_sd = abs(dist - ring_r) - 0.064
-        else:
-            a1, a2 = -math.pi * 0.25 - gap_half, -math.pi * 0.25 + gap_half
-            ring_sd = min(
-                math.hypot(u_s - ring_r * math.cos(a1), v_s - ring_r * math.sin(a1)) - 0.064,
-                math.hypot(u_s - ring_r * math.cos(a2), v_s - ring_r * math.sin(a2)) - 0.064,
-            )
-        col_fg = _blend(col_fg, C_BLUE, _cov(ring_sd, px_w))
-        bx, by = ring_r * math.cos(-math.pi * 0.25), ring_r * math.sin(-math.pi * 0.25)
-        col_fg = _blend(col_fg, C_GOLD, _cov(math.hypot(u_s - bx, v_s - by) - 0.092, px_w))
-        col_fg = _blend(col_fg, C_GOLD, _cov(_sd_star4(u_s, v_s, 0.43, 0.095), px_w))
-        col_fg = _blend(col_fg, C_TRAY_BG, _cov(dist - 0.066, px_w))
-        return col_fg
+        # Borderless Calendar-Radar artwork inside Android 66dp safe zone
+        u_s, v_s = u * 1.24, v * 1.24
+        return _paint_radar_artwork((0.0, 0.0, 0.0, 0.0), u_s, v_s, px_w * 1.24, 1.0, is_small=False, variant="app")
 
-    # 1. Backdrop squircle / rounded badge
-    box_half = 0.94 if is_tray else 0.9375
-    box_rad = 0.40 if is_tray else 0.44
+    # 1. Royal Cobalt Squircle backdrop
+    box_half = 0.92 if is_tray else 0.906
+    box_rad = 0.42 if is_tray else 0.438
     sd_bg = _sd_rounded_box(u, v, box_half, box_half, box_rad)
     bg_alpha = _cov(sd_bg, px_w)
     if bg_alpha <= 0.0:
         return (0.0, 0.0, 0.0, 0.0)
 
-    if is_tray:
-        col: tuple[float, float, float, float] = (
-            C_TRAY_BG[0] / 255.0,
-            C_TRAY_BG[1] / 255.0,
-            C_TRAY_BG[2] / 255.0,
-            bg_alpha,
-        )
-        # Crisp 1px-equivalent rim for light & dark Windows taskbars
-        rim_w = max(0.065, px_w * 1.15)
-        if sd_bg > -rim_w:
-            rim_a = _cov(abs(sd_bg + rim_w * 0.5) - rim_w * 0.5, px_w) * bg_alpha
-            col = _blend(col, C_TRAY_RIM, rim_a * 0.92)
-    else:
-        t = _clamp((u + v + 2.0) * 0.25)
-        br = int(C_BG_TOP[0] * (1.0 - t) + C_BG_BOT[0] * t)
-        bg = int(C_BG_TOP[1] * (1.0 - t) + C_BG_BOT[1] * t)
-        bb = int(C_BG_TOP[2] * (1.0 - t) + C_BG_BOT[2] * t)
-        col = (br / 255.0, bg / 255.0, bb / 255.0, bg_alpha)
-        rim_sd = abs(sd_bg + 0.025) - 0.012
-        col = _blend(col, C_BLUE, _cov(rim_sd, px_w) * 0.16 * bg_alpha)
+    r, g, b = _gradient_bg(u, v)
+    col: tuple[float, float, float, float] = (r, g, b, bg_alpha)
 
-    dist = math.hypot(u, v)
-    angle = math.atan2(v, u)  # -pi..pi; NE is -pi/4 (-45 deg)
+    # Crisp specular hairline rim
+    rim_w = max(0.055, px_w * 1.1) if is_tray else 0.022
+    rim_sd = abs(sd_bg + rim_w * 0.7) - rim_w * 0.5
+    col = _blend(col, C_WHITE, _cov(rim_sd, px_w) * (0.28 if is_tray else 0.20) * bg_alpha)
 
-    # 2. Inner meridian hairline (large tier >= 32px app icons only)
-    if not is_small:
-        merid_sd = abs(dist - 0.4375) - 0.010
-        col = _blend(col, C_BLUE, _cov(merid_sd, px_w) * 0.22 * bg_alpha)
+    # 2. Calendar-Radar artwork
+    col = _paint_radar_artwork(col, u, v, px_w, bg_alpha, is_small=is_small, variant=variant)
 
-    # 3. Restrained upper-right radar sweep wedge (-pi/2 .. 0)
-    ring_r = 0.61 if is_tray else 0.625
-    if -math.pi * 0.5 <= angle <= 0.0 and dist <= ring_r:
-        sweep_a = 0.26 if variant == "tray_syncing" else 0.16
-        fade = _clamp(1.0 - (dist / ring_r) * 0.55)
-        sweep_rgb = C_BLUE_BRIGHT if variant == "tray_syncing" else C_BLUE
-        col = _blend(col, sweep_rgb, sweep_a * fade * bg_alpha)
-
-    # 4. Primary orbital ring: tray_syncing uses opposing twin active-motion arcs + twin orbital dots
-    #    for unmistakable non-color geometric distinction at 16px (WCAG 1.4.1).
-    ring_half_w = 0.095 if is_small else 0.0625
-    if variant == "tray_syncing":
-        # Two opposing 110-degree orbital arcs in Emerald/Sky + hollow center ring (distinct silhouette)
-        d_ne = abs(((angle + math.pi * 0.25 + math.pi) % (2.0 * math.pi)) - math.pi)
-        d_sw = abs(((angle - math.pi * 0.75 + math.pi) % (2.0 * math.pi)) - math.pi)
-        gap_sync = 0.56
-        if d_ne >= gap_sync and d_sw >= gap_sync:
-            ring_sd = abs(dist - ring_r) - ring_half_w
-        else:
-            caps = [
-                -math.pi * 0.25 - gap_sync, -math.pi * 0.25 + gap_sync,
-                math.pi * 0.75 - gap_sync, math.pi * 0.75 + gap_sync,
-            ]
-            ring_sd = min(
-                math.hypot(u - ring_r * math.cos(a), v - ring_r * math.sin(a)) - ring_half_w
-                for a in caps
-            )
-        col = _blend(col, C_EMERALD, _cov(ring_sd, px_w) * bg_alpha)
-        for b_ang in (-math.pi * 0.25, math.pi * 0.75):
-            bx, by = ring_r * math.cos(b_ang), ring_r * math.sin(b_ang)
-            col = _blend(col, C_BLUE_BRIGHT, _cov(math.hypot(u - bx, v - by) - 0.14, px_w) * bg_alpha)
-        # Compact center orbital ring (non-star silhouette differentiates syncing from idle/attention)
-        col = _blend(col, C_EMERALD, _cov(abs(dist - 0.20) - 0.075, px_w) * bg_alpha)
-        return col
-
-    # Distance from NE gap center (-pi/4)
-    da = abs(((angle + math.pi * 0.25 + math.pi) % (2.0 * math.pi)) - math.pi)
-    gap_half = 0.52 if is_small else 0.44
-    if da >= gap_half:
-        ring_sd = abs(dist - ring_r) - ring_half_w
-    else:
-        # Rounded endcaps at the two arc endpoints
-        a1 = -math.pi * 0.25 - gap_half
-        a2 = -math.pi * 0.25 + gap_half
-        d1 = math.hypot(u - ring_r * math.cos(a1), v - ring_r * math.sin(a1)) - ring_half_w
-        d2 = math.hypot(u - ring_r * math.cos(a2), v - ring_r * math.sin(a2)) - ring_half_w
-        ring_sd = min(d1, d2)
-
-    col = _blend(col, C_BLUE, _cov(ring_sd, px_w) * bg_alpha)
-
-    # 5. NE orbital beacon dot
-    beacon_ang = -math.pi * 0.25
-    bx, by = ring_r * math.cos(beacon_ang), ring_r * math.sin(beacon_ang)
-    beacon_r = 0.125 if is_small else 0.090
-    col = _blend(col, C_GOLD, _cov(math.hypot(u - bx, v - by) - beacon_r, px_w) * bg_alpha)
-
-    # 6. Centered 4-point Polaris astrolabe star
-    star_r = 0.45 if is_small else 0.43
-    star_pinch = 0.12 if is_small else 0.095
-    star_sd = _sd_star4(u, v, star_r, star_pinch)
-    col = _blend(col, C_GOLD, _cov(star_sd, px_w) * bg_alpha)
-
-    if not is_small:
-        col = _blend(col, C_TRAY_BG, _cov(dist - 0.066, px_w) * bg_alpha)
-
-    # 7. Attention coral pip at bottom-right with dark halo cutout (shape + position legible)
+    # 3. Attention coral pip at bottom-right with dark halo cutout
     if variant == "tray_attention":
         px_c, py_c = 0.56, 0.56
         pip_d = math.hypot(u - px_c, v - py_c)
-        col = _blend(col, C_TRAY_BG, _cov(pip_d - 0.36, px_w) * bg_alpha)
-        col = _blend(col, C_CORAL, _cov(pip_d - 0.25, px_w) * bg_alpha)
+        col = _blend(col, C_DARK_HALO, _cov(pip_d - 0.37, px_w) * bg_alpha)
+        col = _blend(col, C_CORAL, _cov(pip_d - 0.26, px_w) * bg_alpha)
 
     return col
 

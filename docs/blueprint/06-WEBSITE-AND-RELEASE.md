@@ -36,15 +36,14 @@ site/
 └── styles/                      # Shared Celestial Observatory CSS tokens + responsive layout
 ```
 
-### Design & Copy Guardrails for `site/`
-1. **Matches the App:** Same `Solar Dawn` (`#F8F6F0`) and `Obsidian Night` (`#060A13`) palettes, subtle celestial horizon header, hairline borders, and tabular mono accents.
-2. **Real Screenshots Only:** Showcase actual rendered v7.0 Windows Desktop (2-pane Radar & Week Schedule) and Android (Radar & Glance Widget) screenshots — never fake abstract UI mockups.
-3. **Zero Marketing Slop:** No fake testimonials, no "10,000+ students" made-up counters, no pricing tables, no newsletter popups. Lead directly with:
-   - What QuizRadar is (*"A calm, local-first academic radar for Windows and Android."*),
-   - Primary OS-aware Download button + "View Docs" link,
-   - Interactive **Solar Dawn / Obsidian Night** preview switcher,
-   - Honest deep-dive sections: *Moodle + Gmail + ICS Reconciliation*, *Offline Timetable OCR*, *Honesty Doctrine*, and *Zero-Server Privacy*.
-4. **Live Release Wiring:** `download/index.html` ships with static fallback links to `v7.0.0` GitHub Releases plus a small client-side enhancement that reads GitHub's latest release JSON to show exact file sizes and SHA-256 verification commands.
+### Design & Copy Guardrails for `site/` (Concept 2 — "Celestial Command Deck")
+1. **Full 3-Theme Observatory Parity:** Supports `Obsidian Night`, `Solar Dawn`, and `Pitch Black` (with subtle starry viewport gutters) via external CSS + external JS (`classList`/`dataset`/`textContent` only, 100% strict CSP `default-src 'self'`), bundled offline `PlusJakartaSans` + `JetBrainsMono`, and the restored animated **v5 Calendar-Radar** SVG emblem.
+2. **Constellation Hero & Overlapping Stage:** Framed glowing Constellation Sky Canopy (plotted SVG constellations + twinkling gold & white stars + Solar Dawn incandescent sun) with a plain sentence-case headline and the real Desktop Radar screenshot pulling up across the starry horizon edge above the fold.
+3. **Interactive Proof & Asymmetric Bento (Zero Repetitive 5/7 Splits):**
+   - Interactive 3-step ARIA tablist (`01 Capture → 02 Reconcile → 03 Focus`) with keyboard navigation showing one concrete real-world reconciliation example.
+   - Asymmetric 4-card architectural bento: wide Courses & What-If card, tall Brushed-Titanium Android hardware phone bezel, Schedule Week B + per-date exception card, and tightly framed `Ctrl+K` Command Palette + 3-state Windows Tray showcase.
+   - Mission Control Download Hub (`download/index.html`) with OS-smart spotlight card, tabbed SHA-256 verification terminal (PowerShell & Linux/macOS/Termux with honest offline fallback), and automatic `v6 → v7` backup note.
+4. **Zero Marketing Slop & Strict Verification:** No fake testimonials, no invented user counters, no ALL-CAPS eyebrows. Must pass `python3 tool/verify_site.py` with zero warnings across all 9 pages.
 
 ---
 

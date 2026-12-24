@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quizradar/core/models/models.dart';
+import 'package:quizradar/theme/celestial_sky_painters.dart';
 import 'package:quizradar/theme/tokens.dart';
 
 Future<void> _loadJakartaFont() async {
@@ -144,11 +145,20 @@ void main() {
               height: 630,
               child: Stack(
                 children: [
+                  const Positioned.fill(
+                    child: CustomPaint(
+                      painter: CelestialSkyPainter(
+                        mode: AppThemeMode.obsidianNight,
+                        phase: 0.24,
+                        reducedMotion: true,
+                      ),
+                    ),
+                  ),
                   Positioned(
-                    right: -110,
-                    bottom: -110,
+                    right: -90,
+                    bottom: -90,
                     child: Opacity(
-                      opacity: 0.10,
+                      opacity: 0.14,
                       child: Image(image: adaptiveFg, width: 520, height: 520),
                     ),
                   ),
@@ -160,13 +170,13 @@ void main() {
                       children: [
                         Row(
                           children: [
-                            Image(image: mark192, width: 76, height: 76),
+                            Image(image: mark192, width: 80, height: 80),
                             const SizedBox(width: 22),
                             const Text(
                               'QuizRadar',
                               style: TextStyle(
                                 fontFamily: 'PlusJakartaSans',
-                                fontSize: 44,
+                                fontSize: 46,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: -1.0,
                                 color: Color(0xFFF1F5FB),
@@ -174,14 +184,14 @@ void main() {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 44),
+                        const SizedBox(height: 40),
                         const SizedBox(
-                          width: 820,
+                          width: 840,
                           child: Text(
-                            'Deadlines, timetables, and grades in one calm view.',
+                            'Every exam, class, and conflict — locked on your radar.',
                             style: TextStyle(
                               fontFamily: 'PlusJakartaSans',
-                              fontSize: 52,
+                              fontSize: 50,
                               fontWeight: FontWeight.w700,
                               height: 1.14,
                               letterSpacing: -1.2,
@@ -189,17 +199,17 @@ void main() {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 22),
                         const SizedBox(
-                          width: 760,
+                          width: 780,
                           child: Text(
-                            'Local-first Moodle, Gmail, and ICS sync for Windows and Android.',
+                            'Local-first Moodle, Gmail, ICS, and offline OCR sync for Windows and Android.',
                             style: TextStyle(
                               fontFamily: 'PlusJakartaSans',
                               fontSize: 24,
                               fontWeight: FontWeight.w400,
                               height: 1.4,
-                              color: Color(0xFF8A9CB8),
+                              color: Color(0xFFCBD5E1),
                             ),
                           ),
                         ),
@@ -242,7 +252,7 @@ void main() {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isLight ? 'QuizRadar v7.0 Brand & Icon Kit — Solar Dawn' : 'QuizRadar v7.0 Brand & Icon Kit — Obsidian Night',
+                    isLight ? 'QuizRadar v7.1 Brand & Icon Kit — Solar Dawn' : 'QuizRadar v7.1 Brand & Icon Kit — Obsidian Night',
                     style: TextStyle(fontFamily: 'PlusJakartaSans', fontSize: 24, fontWeight: FontWeight.w700, color: ink),
                   ),
                   const SizedBox(height: 20),
@@ -353,7 +363,13 @@ void main() {
                                           child: Container(
                                             width: 72,
                                             height: 72,
-                                            color: const Color(0xFF0A101E),
+                                            decoration: const BoxDecoration(
+                                              gradient: LinearGradient(
+                                                begin: Alignment.topLeft,
+                                                end: Alignment.bottomRight,
+                                                colors: [Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF2563EB)],
+                                              ),
+                                            ),
                                             child: Image(image: adaptiveFg),
                                           ),
                                         ),

@@ -31,6 +31,7 @@ AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
+DisableWelcomePage=no
 DisableProgramGroupPage=yes
 ; Per-user install by default (no UAC admin prompt required); user can still choose All Users
 PrivilegesRequired=lowest
@@ -40,6 +41,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutDir}
 OutputBaseFilename=QuizRadar-windows-x64-setup
 SetupIconFile=..\runner\resources\app_icon.ico
+WizardImageFile=wizard_banner.bmp
+WizardSmallImageFile=wizard_small.bmp
+WizardImageStretch=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 Compression=lzma2/max
@@ -56,6 +60,14 @@ VersionInfoProductVersion={#MyAppVersion}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+BeveledLabel=QuizRadar - Celestial Observatory
+WelcomeLabel1=Welcome to [name]
+WelcomeLabel2=This installs [name/ver] on your PC, reconciling Moodle deadlines, professor emails, ICS feeds, and offline timetable scans into one local SQLite database with zero cloud accounts.%n%nUpgrading? Any running tray instance is closed automatically and your local schedule, courses, and grades stay untouched.
+FinishedHeadingLabel=[name] is ready
+FinishedLabel=Setup has finished installing [name] on your computer. Launch it now to open your Academic Radar.
+FinishedLabelNoIcons=Setup has finished installing [name] on your computer. Launch it now to open your Academic Radar.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

@@ -76,6 +76,7 @@ class MobileSettingsHub extends StatelessWidget {
           isSyncing: appState.isSyncing,
           showSync: !appState.isViewingArchived && liveCount > 0,
           onSync: onSync,
+          bottomPadding: 34,
           child: const Text(
             'Settings',
             style: TextStyle(
@@ -87,7 +88,7 @@ class MobileSettingsHub extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

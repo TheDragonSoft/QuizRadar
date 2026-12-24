@@ -46,6 +46,7 @@ class MobileCoursesView extends StatelessWidget {
           isSyncing: appState.isSyncing,
           showSync: !isReadOnly && hasSources,
           onSync: onSync,
+          bottomPadding: 34,
           child: Row(
             children: [
               const Text(

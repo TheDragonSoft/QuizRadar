@@ -21,6 +21,7 @@ class MobileStarryTopBar extends StatelessWidget {
     this.onTapActivity,
     this.onToggleSearch,
     this.onSync,
+    this.bottomPadding = 12,
     this.child,
   });
 
@@ -34,6 +35,7 @@ class MobileStarryTopBar extends StatelessWidget {
   final VoidCallback? onTapActivity;
   final VoidCallback? onToggleSearch;
   final VoidCallback? onSync;
+  final double bottomPadding;
   final Widget? child;
 
   @override
@@ -55,7 +57,7 @@ class MobileStarryTopBar extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, 10),
+          padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, bottomPadding),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

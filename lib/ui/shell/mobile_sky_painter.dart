@@ -13,10 +13,10 @@ class MobileConstellationSkyPainter extends CustomPainter {
     final grad = LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      stops: isDawn ? const [0.0, 0.72, 1.0] : const [0.0, 0.56, 1.0],
+      stops: isDawn ? const [0.0, 0.56, 0.82, 1.0] : const [0.0, 0.52, 0.80, 1.0],
       colors: isDawn
-          ? const [Color(0xFF0E2158), Color(0xFF1D4ED8), Color(0x00F8F6F0)]
-          : const [Color(0xFF03081C), Color(0xFF0A183D), Color(0x00000000)],
+          ? const [Color(0xFF0E2158), Color(0xFF1D4ED8), Color(0x551D4ED8), Color(0x00F8F6F0)]
+          : const [Color(0xFF03081C), Color(0xFF0A183D), Color(0x440A183D), Color(0x00000000)],
     );
     canvas.drawRect(rect, Paint()..shader = grad.createShader(rect));
 

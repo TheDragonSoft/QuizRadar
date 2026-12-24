@@ -7,6 +7,7 @@ import '../../core/models/models.dart';
 import '../../platform/google_oauth.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import 'google_sign_in_button.dart';
 import 'settings_backup_sheet.dart';
 
 /// Google Sign-In (Gmail + Drive), disconnect options (`UC-06.1`–`06.2`),
@@ -226,10 +227,10 @@ class _SettingsGoogleAndBackupCardState
                 style: TextStyle(fontSize: 12.5, color: c.inkMuted),
               )
             else ...[
-              FilledButton.icon(
-                onPressed: _busy ? null : _connectGoogle,
-                icon: Icon(_busy ? Icons.hourglass_top_rounded : Icons.login_rounded, size: 17),
-                label: Text(_busy ? 'Waiting for Google…' : (expired ? 'Reconnect Google' : 'Sign in with Google')),
+              GoogleSignInButton(
+                busy: _busy,
+                onPressed: _connectGoogle,
+                label: _busy ? 'Waiting for Google…' : (expired ? 'Reconnect with Google' : 'Sign in with Google'),
               ),
               const SizedBox(height: 6),
               TextButton(

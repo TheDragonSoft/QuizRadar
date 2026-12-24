@@ -178,12 +178,6 @@ class MobileScheduleView extends StatelessWidget {
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.ink),
                 ),
               ),
-              if (!isReadOnly) ...[
-                MobileScheduleChipBtn(label: 'Scan PDF/Img', onTap: onImportTimetable),
-                const SizedBox(width: 6),
-              ],
-              MobileScheduleChipBtn(label: 'Grid', onTap: onSwitchToGrid),
-              const SizedBox(width: 8),
               Text(
                 '$totalItems ${totalItems == 1 ? 'item' : 'items'}',
                 style: ObservatoryType.mono(context, size: 11.5, color: c.inkMuted),

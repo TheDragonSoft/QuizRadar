@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import 'course_grade_cards.dart';
 import 'course_weights_sheet.dart';
 import 'course_what_if_card.dart';
 
@@ -24,6 +25,8 @@ class CourseGradesTab extends StatelessWidget {
     final c = context.obs;
     final attendance = grades.where((g) => g.isAttendance).toList();
     final coursework = grades.where((g) => !g.isAttendance).toList();
+    final bundledCoursework = coursework.where(isBundledCourseworkItem).toList();
+    final majorCoursework = coursework.where((g) => !isBundledCourseworkItem(g)).toList();
     final gradedCoursework =
         coursework.where((g) => g.computedPercent != null).toList();
     final hasWeights = course.syllabusWeights.isNotEmpty;
@@ -98,8 +101,12 @@ class CourseGradesTab extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: c.inkMuted),
             ),
           )
-        else
-          for (final g in coursework) _CourseworkTile(item: g),
+        else ...[
+          for (final g in majorCoursework) _CourseworkTile(item: g),
+          if (bundledCoursework.isNotEmpty)
+            BundledCourseworkCard(items: bundledCoursework),
+          TotalCourseworkCard(coursework: coursework),
+        ],
 
         const SizedBox(height: 14),
         CourseWhatIfCard(course: course, courseworkGrades: coursework),

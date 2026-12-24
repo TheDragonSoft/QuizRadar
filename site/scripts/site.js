@@ -7,11 +7,11 @@
 
   function currentTheme() {
     var attr = document.documentElement.getAttribute("data-theme");
-    return attr === "dawn" || attr === "pitch" ? attr : "night";
+    return attr === "dawn" ? "dawn" : "night";
   }
 
   function applyTheme(theme, persist) {
-    var next = theme === "dawn" || theme === "pitch" ? theme : "night";
+    var next = theme === "dawn" ? "dawn" : "night";
     document.documentElement.setAttribute("data-theme", next);
     if (persist) {
       try {
@@ -24,8 +24,7 @@
     });
     var stageLabel = document.querySelector("[data-stage-theme]");
     if (stageLabel) {
-      stageLabel.textContent =
-        next === "dawn" ? "Solar Dawn" : next === "pitch" ? "Pitch Black" : "Obsidian Night";
+      stageLabel.textContent = next === "dawn" ? "Solar Dawn" : "Obsidian Night";
     }
   }
 

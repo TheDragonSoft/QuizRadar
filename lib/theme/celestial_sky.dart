@@ -55,17 +55,13 @@ class _CelestialSkyState extends State<CelestialSky>
     final reducedMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final borderCol = switch (widget.mode) {
       AppThemeMode.solarDawn => c.accent.withValues(alpha: 0.32),
-      AppThemeMode.obsidianNight => c.accent.withValues(alpha: 0.42),
-      AppThemeMode.pitchBlack => Colors.white.withValues(alpha: 0.14),
+      AppThemeMode.obsidianNight => Colors.white.withValues(alpha: 0.14),
     };
     final shadow = switch (widget.mode) {
       AppThemeMode.solarDawn => const [
           BoxShadow(color: Color(0x280F172A), blurRadius: 18, offset: Offset(0, 6)),
         ],
       AppThemeMode.obsidianNight => const [
-          BoxShadow(color: Color(0x40020617), blurRadius: 20, offset: Offset(0, 6)),
-        ],
-      AppThemeMode.pitchBlack => const [
           BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 4)),
         ],
     };

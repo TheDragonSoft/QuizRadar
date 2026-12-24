@@ -78,7 +78,6 @@ class OnboardingTermStep extends StatelessWidget {
           segments: const [
             ButtonSegment(value: AppThemeMode.solarDawn, label: Text('Dawn')),
             ButtonSegment(value: AppThemeMode.obsidianNight, label: Text('Night')),
-            ButtonSegment(value: AppThemeMode.pitchBlack, label: Text('Black')),
           ],
           selected: {themeMode},
           onSelectionChanged: (s) => onSelectTheme(s.first),

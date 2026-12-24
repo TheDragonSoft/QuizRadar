@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
 
-/// Celestial Observatory 3-theme visual picker card (`Solar Dawn`,
-/// `Obsidian Night`, `Pitch Black`).
+/// Celestial Observatory 2-theme visual picker card (`Solar Dawn` & `Obsidian Night`).
 class SettingsAppearanceCard extends StatelessWidget {
   const SettingsAppearanceCard({
     super.key,

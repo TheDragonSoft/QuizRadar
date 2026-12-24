@@ -54,36 +54,6 @@
 
 [data-theme="night"] {
   color-scheme: dark;
-  --canvas: #060a13;
-  --rail: #0a101e;
-  --surface: #0d1424;
-  --surface-elevated: #131d33;
-  --hairline: #1c2942;
-  --hairline-strong: #2b3e63;
-  --ink: #f1f5fb;
-  --ink-muted: #8fa3c2;
-  --accent: #60a5fa;
-  --accent-hover: #93c5fd;
-  --accent-soft: rgba(96, 165, 250, 0.15);
-  --on-accent: #060a13;
-  --solar-gold: #fbbf24;
-  --solar-pill-bg: #facc15;
-  --solar-pill-ink: #141923;
-  --solar-soft: rgba(251, 191, 36, 0.13);
-  --calm: #34d399;
-  --calm-soft: rgba(52, 211, 153, 0.13);
-  --critical: #f87171;
-  --critical-soft: rgba(248, 113, 113, 0.13);
-  --event-accent: #f472b6;
-  --sky-bg: linear-gradient(135deg, #070d1e 0%, #11214a 52%, #1d1b4b 100%);
-  --sky-border: rgba(96, 165, 250, 0.30);
-  --sky-shadow: 0 28px 80px rgba(2, 6, 23, 0.72);
-  --stage-shadow: 0 32px 84px rgba(2, 6, 23, 0.78);
-  --header-bg: rgba(6, 10, 19, 0.84);
-}
-
-[data-theme="pitch"] {
-  color-scheme: dark;
   --canvas: #000000;
   --rail: #05070c;
   --surface: #090c13;
@@ -136,8 +106,7 @@ body {
   position: relative;
 }
 
-/* Subtle static ambient starfield behind Pitch Black & Obsidian Night gutters */
-[data-theme="pitch"] body::before,
+/* Subtle static ambient starfield behind Obsidian Night pure-black gutters */
 [data-theme="night"] body::before {
   content: "";
   position: fixed;
@@ -153,10 +122,6 @@ body {
     radial-gradient(1.5px 1.5px at 95% 84%, rgba(254, 240, 138, 0.42) 50%, transparent 100%),
     radial-gradient(1.1px 1.1px at 4% 48%, rgba(226, 232, 240, 0.30) 50%, transparent 100%),
     radial-gradient(1.1px 1.1px at 96% 44%, rgba(199, 210, 254, 0.32) 50%, transparent 100%);
-  opacity: 0.42;
-}
-
-[data-theme="pitch"] body::before {
   opacity: 0.65;
 }
 
@@ -186,18 +151,11 @@ figure {
 
 /* Theme-specific image & asset swaps (zero inline styles, zero FOUC) */
 [data-theme="dawn"] .only-dark,
-[data-theme="dawn"] .only-night,
-[data-theme="dawn"] .only-pitch {
+[data-theme="dawn"] .only-night {
   display: none;
 }
 
-[data-theme="night"] .only-dawn,
-[data-theme="night"] .only-pitch {
-  display: none;
-}
-
-[data-theme="pitch"] .only-dawn,
-[data-theme="pitch"] .only-night {
+[data-theme="night"] .only-dawn {
   display: none;
 }
 
@@ -232,8 +190,7 @@ figure {
 
 @media print {
   :root,
-  [data-theme="night"],
-  [data-theme="pitch"] {
+  [data-theme="night"] {
     --canvas: #ffffff;
     --surface: #ffffff;
     --surface-elevated: #f7f7f7;

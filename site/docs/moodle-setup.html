@@ -43,10 +43,13 @@
         <div class="theme-pill-group" role="group" aria-label="Theme">
           <button class="theme-pill" type="button" data-theme-choice="night" aria-pressed="true">Night</button>
           <button class="theme-pill" type="button" data-theme-choice="dawn" aria-pressed="false">Dawn</button>
-          <button class="theme-pill" type="button" data-theme-choice="pitch" aria-pressed="false">Black</button>
         </div>
         <details class="mobile-menu">
-          <summary>Menu</summary>
+          <summary aria-label="Menu">
+            <svg class="menu-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 5.5H17M3 10H17M3 14.5H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </summary>
           <nav class="mobile-menu-panel" aria-label="Mobile primary">
             <a class="nav-link" href="../index.html">Overview</a>
             <a class="nav-link" href="../download/index.html">Download</a>

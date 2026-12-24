@@ -7,8 +7,9 @@ void main() {
     final store = await LocalStore.open(inMemory: true);
     addTearDown(store.close);
 
-    await store.setConfig('theme_mode', AppThemeMode.pitchBlack.name);
-    expect(await store.getConfig('theme_mode'), 'pitchBlack');
+    await store.setConfig('theme_mode', AppThemeMode.obsidianNight.name);
+    expect(await store.getConfig('theme_mode'), 'obsidianNight');
+    expect(AppThemeMode.fromString('pitchBlack'), AppThemeMode.obsidianNight);
 
     await store.saveCourse(
       const Course(

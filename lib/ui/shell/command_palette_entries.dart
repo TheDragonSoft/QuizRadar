@@ -155,9 +155,7 @@ class CommandPaletteEntries {
             title: 'Switch theme: ${mode.label}',
             icon: mode == AppThemeMode.solarDawn
                 ? Icons.wb_sunny_outlined
-                : mode == AppThemeMode.obsidianNight
-                    ? Icons.nights_stay_outlined
-                    : Icons.auto_awesome_outlined,
+                : Icons.nights_stay_outlined,
             searchBlob: 'theme appearance ${mode.label} dark light',
             onRun: () => onSetTheme(mode),
           ),

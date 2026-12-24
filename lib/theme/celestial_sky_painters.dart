@@ -31,8 +31,7 @@ class CelestialSkyPainter extends CustomPainter {
 
     final gradientColors = switch (mode) {
       AppThemeMode.solarDawn => const [Color(0xFF132864), Color(0xFF19378A), Color(0xFF1D4ED8)],
-      AppThemeMode.obsidianNight => const [Color(0xFF070C1A), Color(0xFF12214A), Color(0xFF1E1B4B)],
-      AppThemeMode.pitchBlack => const [Color(0xFF03050B), Color(0xFF080E1E), Color(0xFF050812)],
+      AppThemeMode.obsidianNight => const [Color(0xFF03050B), Color(0xFF080E1E), Color(0xFF050812)],
     };
 
     canvas.drawRect(
@@ -48,7 +47,7 @@ class CelestialSkyPainter extends CustomPainter {
     if (mode == AppThemeMode.solarDawn) {
       _paintSolarDaySky(canvas, size, waveA, waveB);
     } else {
-      _paintStarryNightSky(canvas, size, waveA, waveB, isPitchBlack: mode == AppThemeMode.pitchBlack);
+      _paintStarryNightSky(canvas, size, waveA, waveB);
     }
 
     if (!reducedMotion) _paintDiagonalSheen(canvas, size);
@@ -111,43 +110,23 @@ class CelestialSkyPainter extends CustomPainter {
     );
   }
 
-  void _paintStarryNightSky(
-    Canvas canvas,
-    Size size,
-    double waveA,
-    double waveB, {
-    required bool isPitchBlack,
-  }) {
-    // Dual-lobe cosmic nebula (subtle zenith depth even in Pitch Black)
+  void _paintStarryNightSky(Canvas canvas, Size size, double waveA, double waveB) {
+    // Subtle deep-space cosmic zenith depth on pure OLED black sky
     final rightNebula = Offset(size.width * 0.79, size.height * 0.24);
     final rightR = size.width * 0.46;
     canvas.drawCircle(
       rightNebula,
       rightR,
       Paint()
-        ..shader = RadialGradient(
-          colors: isPitchBlack
-              ? const [Color(0x281E1B4B), Color(0x10172554), Color(0x00000000)]
-              : const [Color(0x366366F1), Color(0x1E3B82F6), Color(0x00000000)],
-          stops: const [0.0, 0.50, 1.0],
+        ..shader = const RadialGradient(
+          colors: [Color(0x2A1E1B4B), Color(0x12172554), Color(0x00000000)],
+          stops: [0.0, 0.50, 1.0],
         ).createShader(Rect.fromCircle(center: rightNebula, radius: rightR)),
     );
-    if (!isPitchBlack) {
-      final leftNebula = Offset(size.width * 0.20, size.height * 0.80);
-      final leftR = size.width * 0.36;
-      canvas.drawCircle(
-        leftNebula,
-        leftR,
-        Paint()
-          ..shader = const RadialGradient(
-            colors: [Color(0x204F46E5), Color(0x00000000)],
-          ).createShader(Rect.fromCircle(center: leftNebula, radius: leftR)),
-      );
-    }
 
     // Concentric subtle radar azimuth arcs anchored lower-right
     final arcCenter = Offset(size.width * 0.86, size.height * 1.45);
-    final arcColor = isPitchBlack ? const Color(0x1893C5FD) : const Color(0x2693C5FD);
+    const arcColor = Color(0x1C93C5FD);
     for (final factor in const [0.42, 0.66]) {
       final r = size.width * factor;
       canvas.drawArc(
@@ -165,7 +144,7 @@ class CelestialSkyPainter extends CustomPainter {
     // Plotted upper-right constellation edges
     final linePaint = Paint()
       ..strokeWidth = 0.8
-      ..color = isPitchBlack ? const Color(0x2EC7D2FE) : const Color(0x40C7D2FE);
+      ..color = const Color(0x32C7D2FE);
     for (final (a, b) in kConstellationEdges) {
       final sa = kNightHeroStars[a];
       final sb = kNightHeroStars[b];
@@ -182,7 +161,7 @@ class CelestialSkyPainter extends CustomPainter {
     for (final s in kNightHeroStars) {
       final layerAlpha = s.layerB ? alphaB : alphaA;
       final inQuietZone = s.x < 0.48;
-      var a = s.baseAlpha * layerAlpha * (isPitchBlack ? 0.92 : 1.0);
+      var a = s.baseAlpha * layerAlpha * 0.94;
       if (inQuietZone) a = math.min(a * 0.45, 0.35);
       final pos = Offset(s.x * size.width, s.y * size.height);
       _paintSoftStar(
@@ -239,7 +218,7 @@ class CelestialSkyPainter extends CustomPainter {
     // Whisper-subtle glass sweep across first 42% of cycle, calm rest for 58%
     if (phase > 0.42) return;
     final t = phase / 0.42;
-    final peak = mode == AppThemeMode.pitchBlack ? 0.025 : 0.048;
+    final peak = mode == AppThemeMode.obsidianNight ? 0.025 : 0.048;
     final cx = size.width * (-0.25 + 1.50 * t);
     final bandW = size.width * 0.34;
     final rect = Offset.zero & size;

@@ -1,4 +1,4 @@
-/* Synchronous anti-FOUC 3-theme bootstrap (Obsidian Night / Solar Dawn / Pitch Black). */
+/* Synchronous anti-FOUC 2-theme bootstrap (Obsidian Night pure-black / Solar Dawn). */
 (function () {
   var param = null;
   try {
@@ -8,15 +8,16 @@
   try {
     saved = window.localStorage.getItem("quizradar_theme");
   } catch (_) {}
-  function isValid(t) {
-    return t === "dawn" || t === "night" || t === "pitch";
+  function normalize(t) {
+    if (t === "dawn") return "dawn";
+    if (t === "night" || t === "pitch") return "night";
+    return null;
   }
-  var theme = isValid(param)
-    ? param
-    : isValid(saved)
-      ? saved
-      : window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
-        ? "dawn"
-        : "night";
+  var theme =
+    normalize(param) ||
+    normalize(saved) ||
+    (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+      ? "dawn"
+      : "night");
   document.documentElement.setAttribute("data-theme", theme);
 })();

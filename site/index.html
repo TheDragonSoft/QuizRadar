@@ -44,11 +44,14 @@
         <div class="theme-pill-group" role="group" aria-label="Theme">
           <button class="theme-pill" type="button" data-theme-choice="night" aria-pressed="true">Night</button>
           <button class="theme-pill" type="button" data-theme-choice="dawn" aria-pressed="false">Dawn</button>
-          <button class="theme-pill" type="button" data-theme-choice="pitch" aria-pressed="false">Black</button>
         </div>
         <a class="btn btn-primary header-cta" href="./download/index.html">Download</a>
         <details class="mobile-menu">
-          <summary>Menu</summary>
+          <summary aria-label="Menu">
+            <svg class="menu-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 5.5H17M3 10H17M3 14.5H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </summary>
           <nav class="mobile-menu-panel" aria-label="Mobile primary">
             <a class="nav-link" href="./index.html" aria-current="page">Overview</a>
             <a class="nav-link" href="./download/index.html">Download</a>
@@ -109,9 +112,8 @@
               <span class="chrome-gold" data-stage-theme>Obsidian Night</span>
             </div>
           </div>
-          <img class="only-night" src="./assets/screenshots/radar-desktop-night.png" alt="QuizRadar v7.1 desktop Radar view in Obsidian Night showing starry Next-Up hero, conflict alert, and side-by-side Moodle vs Gmail conflict inspector" width="1366" height="840">
+          <img class="only-night" src="./assets/screenshots/radar-desktop-night.png" alt="QuizRadar v7.1 desktop Radar view in Obsidian Night pure-black theme showing starry ambient backdrop, Next-Up hero, and side-by-side Moodle vs Gmail conflict inspector" width="1366" height="840">
           <img class="only-dawn" src="./assets/screenshots/radar-desktop-dawn.png" alt="QuizRadar v7.1 desktop Radar view in Solar Dawn light theme showing starry Next-Up hero, conflict alert, and side-by-side Moodle vs Gmail conflict inspector" width="1366" height="840">
-          <img class="only-pitch" src="./assets/screenshots/radar-desktop-pitch.png" alt="QuizRadar v7.1 desktop Radar view in Pitch Black OLED theme showing starry ambient backdrop, Next-Up hero, and live conflict inspector" width="1366" height="840">
         </figure>
       </div>
     </section>

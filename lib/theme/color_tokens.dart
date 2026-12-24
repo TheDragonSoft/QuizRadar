@@ -73,29 +73,6 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   );
 
   static const obsidianNight = ObservatoryColors(
-    canvas: Color(0xFF060A13),
-    rail: Color(0xFF0A101E),
-    surface: Color(0xFF0D1424),
-    surfaceElevated: Color(0xFF131D33),
-    surfaceHover: Color(0xFF192642),
-    hairline: Color(0xFF1C2942),
-    hairlineStrong: Color(0xFF2B3E63),
-    ink: Color(0xFFF1F5FB),
-    inkMuted: Color(0xFF8A9CB8),
-    accent: Color(0xFF60A5FA),
-    accentSoft: Color(0x1F60A5FA),
-    solarGold: Color(0xFFFBBF24),
-    critical: Color(0xFFF87171),
-    high: Color(0xFFFBBF24),
-    medium: Color(0xFF60A5FA),
-    calm: Color(0xFF34D399),
-    liveCoral: Color(0xFFFB7185),
-    eventAccent: Color(0xFFF472B6),
-    skyTop: Color(0xFF050914),
-    skyBottom: Color(0xFF0E1A35),
-  );
-
-  static const pitchBlack = ObservatoryColors(
     canvas: Color(0xFF000000),
     rail: Color(0xFF05070C),
     surface: Color(0xFF090C13),
@@ -121,7 +98,6 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   static ObservatoryColors forMode(AppThemeMode mode) => switch (mode) {
     AppThemeMode.solarDawn => solarDawn,
     AppThemeMode.obsidianNight => obsidianNight,
-    AppThemeMode.pitchBlack => pitchBlack,
   };
 
   Color urgencyColor(UrgencyLevel level) => switch (level) {

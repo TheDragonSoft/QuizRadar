@@ -99,10 +99,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Appearance'), findsWidgets);
 
-    // Switch through Solar Dawn -> Pitch Black -> Obsidian Night
+    // Switch between Solar Dawn and Obsidian Night
     await tester.tap(find.text(AppThemeMode.solarDawn.label));
-    await tester.pump(const Duration(milliseconds: 150));
-    await tester.tap(find.text(AppThemeMode.pitchBlack.label));
     await tester.pump(const Duration(milliseconds: 150));
     await tester.tap(find.text(AppThemeMode.obsidianNight.label));
     await tester.pump(const Duration(milliseconds: 150));

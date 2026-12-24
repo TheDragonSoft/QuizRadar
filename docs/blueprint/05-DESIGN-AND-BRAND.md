@@ -23,21 +23,21 @@ QuizRadar is designed like a **precision astronomical instrument**, not a noisy 
 
 All colors live strictly in `lib/theme/color_tokens.dart` (`ObservatoryColors` `ThemeExtension`) — **zero hardcoded hex literals in UI widgets**.
 
-| Token | Solar Dawn (Light) | Obsidian Night (Dark) | Pitch Black (OLED) | Role |
-|---|---|---|---|---|
-| `canvas` | `#F8F6F0` | `#060A13` | `#000000` | Primary window/page backdrop |
-| `rail` | `#F2EFE7` | `#0A101E` | `#05070C` | Desktop navigation sidebar |
-| `surface` | `#FFFFFF` | `#0D1424` | `#090C13` | Cards, inspector, sheets |
-| `surfaceElevated` | `#F6F3EB` | `#131D33` | `#101623` | Active selection, nested strips |
-| `hairline` | `#E4DFD2` | `#1C2942` | `#1A2233` | 1px structural dividers |
-| `ink` | `#141923` | `#F1F5FB` | `#F8FAFC` | Primary text (≥ 12:1 contrast) |
-| `inkMuted` | `#5A6475` | `#8A9CB8` | `#8898B3` | Secondary metadata (≥ 4.5:1 AA) |
-| `accent` | `#1D4ED8` | `#60A5FA` | `#60A5FA` | Primary interactive action |
-| `solarGold` | `#B45309` | `#FBBF24` | `#FBBF24` | Celestial highlight, pinned items, live/important accent |
-| `critical` | `#B91C1C` | `#F87171` | `#F87171` | ≤ 48h urgent / conflict / auth error |
-| `calm` | `#047857` | `#34D399` | `#34D399` | Submitted, corroborated, synced |
-| `liveCoral` | `#E11D48` | `#FB7185` | `#FB7185` | Schedule live-time line & current-time pill |
-| `eventAccent` | `#BE185D` | `#F472B6` | `#F472B6` | Personal / custom calendar events on Schedule |
+| Token | Solar Dawn (Light) | Obsidian Night (Pure Black OLED) | Role |
+|---|---|---|---|
+| `canvas` | `#F8F6F0` | `#000000` | Primary window/page backdrop |
+| `rail` | `#F2EFE7` | `#05070C` | Desktop navigation sidebar |
+| `surface` | `#FFFFFF` | `#090C13` | Cards, inspector, sheets |
+| `surfaceElevated` | `#F6F3EB` | `#101623` | Active selection, nested strips |
+| `hairline` | `#E4DFD2` | `#1A2233` | 1px structural dividers |
+| `ink` | `#141923` | `#F8FAFC` | Primary text (≥ 12:1 contrast) |
+| `inkMuted` | `#5A6475` | `#8898B3` | Secondary metadata (≥ 4.5:1 AA) |
+| `accent` | `#1D4ED8` | `#60A5FA` | Primary interactive action |
+| `solarGold` | `#B45309` | `#FBBF24` | Celestial highlight, pinned items, live/important accent |
+| `critical` | `#B91C1C` | `#F87171` | ≤ 48h urgent / conflict / auth error |
+| `calm` | `#047857` | `#34D399` | Submitted, corroborated, synced |
+| `liveCoral` | `#E11D48` | `#FB7185` | Schedule live-time line & current-time pill |
+| `eventAccent` | `#BE185D` | `#F472B6` | Personal / custom calendar events on Schedule |
 
 ### Curated Subject Accent Palette (10 Distinct Course Colors)
 Every course gets a deterministic or user-chosen color from a 10-color accessible set (Sapphire, Amber, Emerald, Coral, Violet, Teal, Ochre, Indigo, Rose, Cyan) with paired light-mode and dark-mode surface tint tokens so text on schedule tiles always passes **WCAG AA ≥ 4.5:1**.
@@ -80,7 +80,7 @@ QuizRadar v7.1 restores and unifies the iconic **Calendar-Radar Squircle** brand
 
 ### Celestial Atmosphere & Tactile Depth (v7.1 Revival)
 - **Hero Sky (`CelestialSkyPainter`):** 44 night stars (including ~20% warm Solar Gold `#FEF08A` stars with soft radial-gradient blooms, plotted constellations anchored upper-right, calm left ~48% text quiet zone `alpha <= 0.35`, dual-frequency twinkle, subtle concentric radar arcs, whisper-subtle diagonal sheen `<= 5%`), 18 day stars, and a 3-layer incandescent white-gold Sun in Solar Dawn.
-- **Full-Viewport Static Ambient Starfield (`AmbientObservatoryBackdrop`):** 100% static `RepaintBoundary`-isolated 60-star backdrop behind `AppShell` in Pitch Black (`alpha 0.08–0.20`) and ultra-subtle in Obsidian Night (`alpha 0.05–0.12`), omitted in Solar Dawn, with opaque `c.surface` / `c.rail` cards above for strict WCAG AA contrast.
+- **Full-Viewport Static Ambient Starfield (`AmbientObservatoryBackdrop`):** 100% static `RepaintBoundary`-isolated 60-star backdrop behind `AppShell` in pure-black Obsidian Night (`alpha 0.08–0.20`), omitted in Solar Dawn, with opaque `c.surface` / `c.rail` cards above for strict WCAG AA contrast.
 - **Actionable Next-Up Hero & Optical Depth:** Hero spotlights the next upcoming assessment with a filled `#FACC15`/`#FBBF24` countdown pill using dark `#141923` ink (`>11:1` contrast) and dark-glass hero action buttons. Urgent `<48h` / conflicted cards get a restrained 1px tinted border + tight glow (`blur 10–12`, `alpha 0.10–0.14`); timed assessments render directly on the hourly Schedule grid (lane-split alongside classes, displaying only `startTime` when `endTime == null`).
 
 ```text

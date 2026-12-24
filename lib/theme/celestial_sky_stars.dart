@@ -109,7 +109,7 @@ const List<SkyStar> kDayHeroStars = [
 ];
 
 /// 60 deterministic static micro-stars for `AmbientObservatoryBackdrop` behind
-/// Pitch Black and Obsidian Night shells (`05-DESIGN-AND-BRAND.md`).
+/// Obsidian Night pure-black shell (`05-DESIGN-AND-BRAND.md`).
 final List<SkyStar> kAmbientStars = List<SkyStar>.unmodifiable(
   List<SkyStar>.generate(60, (i) {
     // Low-discrepancy golden-ratio sequence for natural, non-grid sky distribution

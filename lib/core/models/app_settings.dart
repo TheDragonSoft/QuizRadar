@@ -1,17 +1,17 @@
 enum AppThemeMode {
   solarDawn('Solar Dawn'),
-  obsidianNight('Obsidian Night'),
-  pitchBlack('Pitch Black');
+  obsidianNight('Obsidian Night');
 
   const AppThemeMode(this.label);
   final String label;
 
   bool get isDark => this != AppThemeMode.solarDawn;
 
-  static AppThemeMode fromString(String? raw) => values.firstWhere(
-    (v) => v.name == raw,
-    orElse: () => AppThemeMode.obsidianNight,
-  );
+  static AppThemeMode fromString(String? raw) {
+    if (raw == 'solarDawn' || raw == 'dawn') return AppThemeMode.solarDawn;
+    // Legacy 'pitchBlack' / 'pitch' configs map seamlessly to Obsidian Night (pure black OLED).
+    return AppThemeMode.obsidianNight;
+  }
 }
 
 enum CalendarViewMode {

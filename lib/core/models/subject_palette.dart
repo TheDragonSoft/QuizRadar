@@ -20,7 +20,7 @@ class SubjectColorSwatch {
   /// Ink hex guaranteed >= 4.5:1 contrast on Solar Dawn (`#FFFFFF` / `#F8F6F0`).
   final String lightInkHex;
 
-  /// Ink hex guaranteed >= 4.5:1 contrast on Obsidian Night (`#0D1424`) & Pitch Black.
+  /// Ink hex guaranteed >= 4.5:1 contrast on Obsidian Night (`#090C13`).
   final String darkInkHex;
 }
 

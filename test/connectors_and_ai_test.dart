@@ -389,7 +389,7 @@ void main() {
           notes: 'Review chapter 3',
         ),
       ],
-      themeMode: AppThemeMode.pitchBlack,
+      themeMode: AppThemeMode.obsidianNight,
     );
 
     test('uses multipart POST create when no existing file is found', () async {
@@ -424,7 +424,7 @@ void main() {
       );
       expect(createReq.bodyText, contains(DriveAppDataSync.backupFileName));
       expect(createReq.bodyText, contains('"parents":["appDataFolder"]'));
-      expect(createReq.bodyText, contains('"themeMode":"pitchBlack"'));
+      expect(createReq.bodyText, contains('"themeMode":"obsidianNight"'));
     });
 
     test('uses media PATCH when existing file is found', () async {
@@ -486,7 +486,8 @@ void main() {
       expect(pulled.schedule.courses.single.id, 'CSE241');
       expect(pulled.completedTopicKeys, ['CSE241:logic-gates', 'CSE241:flip-flops']);
       expect(pulled.customEvents.single.title, 'Study session');
-      expect(pulled.themeMode, AppThemeMode.pitchBlack);
+      expect(pulled.themeMode, AppThemeMode.obsidianNight);
+      expect(AppThemeMode.fromString('pitchBlack'), AppThemeMode.obsidianNight);
 
       final roundTripJson = jsonEncode(pulled.toJson());
       final roundTripMap = jsonDecode(roundTripJson) as Map<String, dynamic>;

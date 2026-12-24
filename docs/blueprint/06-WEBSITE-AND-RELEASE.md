@@ -37,7 +37,7 @@ site/
 ```
 
 ### Design & Copy Guardrails for `site/` (Concept 2 — "Celestial Command Deck")
-1. **Full 3-Theme Observatory Parity:** Supports `Obsidian Night`, `Solar Dawn`, and `Pitch Black` (with subtle starry viewport gutters) via external CSS + external JS (`classList`/`dataset`/`textContent` only, 100% strict CSP `default-src 'self'`), bundled offline `PlusJakartaSans` + `JetBrainsMono`, and the restored animated **v5 Calendar-Radar** SVG emblem.
+1. **2-Theme Observatory Parity:** Supports `Obsidian Night` (pure `#000000` OLED black with subtle starry viewport gutters) and `Solar Dawn` via external CSS + external JS (`classList`/`dataset`/`textContent` only, 100% strict CSP `default-src 'self'`), bundled offline `PlusJakartaSans` + `JetBrainsMono`, and the restored animated **v5 Calendar-Radar** SVG emblem.
 2. **Constellation Hero & Overlapping Stage:** Framed glowing Constellation Sky Canopy (plotted SVG constellations + twinkling gold & white stars + Solar Dawn incandescent sun) with a plain sentence-case headline and the real Desktop Radar screenshot pulling up across the starry horizon edge above the fold.
 3. **Interactive Proof & Asymmetric Bento (Zero Repetitive 5/7 Splits):**
    - Interactive 3-step ARIA tablist (`01 Capture → 02 Reconcile → 03 Focus`) with keyboard navigation showing one concrete real-world reconciliation example.

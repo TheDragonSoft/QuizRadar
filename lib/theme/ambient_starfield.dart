@@ -4,7 +4,7 @@ import '../core/models/models.dart';
 import 'celestial_sky_stars.dart';
 
 /// 100% static full-viewport ambient starfield layered behind `AppShell` in
-/// Pitch Black and Obsidian Night (`05-DESIGN-AND-BRAND.md`).
+/// Obsidian Night pure-black shell (`05-DESIGN-AND-BRAND.md`).
 ///
 /// Uses zero `AnimationController`s and isolates paint via `RepaintBoundary` +
 /// `IgnorePointer`, keeping foreground cards opaque and WCAG AA crisp.
@@ -44,18 +44,15 @@ class _AmbientStarfieldPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final isPitch = mode == AppThemeMode.pitchBlack;
-    // Ultra-subtle deep zenith nebulae
+    // Ultra-subtle deep zenith nebulae on pure OLED black canvas
     final topRight = Offset(size.width * 0.85, size.height * 0.12);
     final r1 = size.width * 0.45;
     canvas.drawCircle(
       topRight,
       r1,
       Paint()
-        ..shader = RadialGradient(
-          colors: isPitch
-              ? const [Color(0x1E1E1B4B), Color(0x00000000)]
-              : const [Color(0x181D4ED8), Color(0x00000000)],
+        ..shader = const RadialGradient(
+          colors: [Color(0x1E1E1B4B), Color(0x00000000)],
         ).createShader(Rect.fromCircle(center: topRight, radius: r1)),
     );
 
@@ -65,16 +62,14 @@ class _AmbientStarfieldPainter extends CustomPainter {
       bottomLeft,
       r2,
       Paint()
-        ..shader = RadialGradient(
-          colors: isPitch
-              ? const [Color(0x14172554), Color(0x00000000)]
-              : const [Color(0x10312E81), Color(0x00000000)],
+        ..shader = const RadialGradient(
+          colors: [Color(0x14172554), Color(0x00000000)],
         ).createShader(Rect.fromCircle(center: bottomLeft, radius: r2)),
     );
 
-    // 60 static gold & cool-white micro-stars at Design Council alpha ceiling
-    final minAlpha = isPitch ? 0.08 : 0.05;
-    final maxAlpha = isPitch ? 0.20 : 0.12;
+    // 60 static gold & cool-white micro-stars on pure black Night shell
+    const minAlpha = 0.08;
+    const maxAlpha = 0.20;
     for (final s in kAmbientStars) {
       final a = (minAlpha + (s.baseAlpha - 0.55) / 0.45 * (maxAlpha - minAlpha))
           .clamp(minAlpha, maxAlpha);

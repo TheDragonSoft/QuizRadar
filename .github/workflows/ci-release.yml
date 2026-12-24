@@ -15,6 +15,9 @@ jobs:
         with:
           channel: stable
           cache: true
+      - run: ./tool/check_loc.sh --strict
+      - run: python3 tool/build_icons.py --check
+      - run: python3 tool/verify_site.py
       - run: flutter pub get
       - run: flutter analyze --fatal-infos
       - run: flutter test
@@ -134,12 +137,12 @@ jobs:
             cat > release-notes.md <<EOF
           ## QuizRadar ${TAG}
 
-          - **Offline timetable import (Windows & Android):** Reads timetable screenshots locally using built-in offline text reading, with on-device vision model fallback.
-          - **Android Share Sheet:** Share a timetable screenshot from Gallery or WhatsApp directly into QuizRadar.
-          - **Android Home-Screen Widget:** Shows your next class and up to two upcoming assessments in Solar Dawn or Obsidian Night.
-          - **Verified updates:** SHA-256 checked release packages for Windows and Android.
+          - **Multi-semester lifecycle & lossless v1→v2 SQLite upgrade:** Named semesters, Week A/B parity anchors, read-only archived terms, and automatic pre-migration safety backup (`quizradar_v6.bak.db`).
+          - **Cross-source reconciliation & conflict resolution:** Corroborates Moodle, Gmail (EN/AR), and RFC 5545 ICS feeds with side-by-side conflict resolution, 48h crunch detection, and override protection.
+          - **Schedule exceptions & offline timetable OCR:** Per-date class cancellations/reschedules, confidence preview with Merge/Replace commit, desktop paste (`Ctrl+V`), and Android Share Sheet intake.
+          - **Quiet Hours, encrypted `.qradar` backups & Observatory icon suite:** Deterministic 48h/24h/2h reminders, AES-256-GCM encrypted backups, 3-state Win32 system tray icons, Android adaptive/monochrome icons, and SHA-256 verified updates.
           EOF
-            SHORT_NOTES="Offline timetable import on Windows & Android, Android Share Sheet, Android Home-Screen Widget, and SHA-256 verified updates."
+            SHORT_NOTES="Multi-semester lifecycle, cross-source reconciliation, schedule exceptions, offline OCR confidence review, Quiet Hours, encrypted .qradar backups, and Observatory icon suite."
           fi
 
           python3 - "$VERSION" "$TAG" "$REPO" "$WIN_ASSET" "$WIN_SHA" "$APK_ASSET" "$APK_SHA" "$SHORT_NOTES" <<'PY'

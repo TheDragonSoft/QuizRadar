@@ -10,9 +10,12 @@ jobs:
     runs-on: devbox-host
     steps:
       - uses: actions/checkout@v4
-      - name: Analyze & Test
+      - name: Quality Gates, Analyze & Test
         run: |
           export PATH="$HOME/flutter/bin:$PATH"
+          ./tool/check_loc.sh --strict
+          python3 tool/build_icons.py --check
+          python3 tool/verify_site.py
           flutter pub get
           flutter analyze --fatal-infos
           flutter test

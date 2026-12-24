@@ -491,23 +491,23 @@ void main() {
           if (opts.path.endsWith('latest.json')) {
             return ResponseBody.fromString(
               jsonEncode({
-                'version': '6.1.0',
+                'version': '7.1.0',
                 'notes': 'New features',
                 'platforms': {
                   'linux-x86_64': {
-                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.0/QuizRadar-v6.1.0-windows-x64.zip',
+                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v7.1.0/QuizRadar-v7.1.0-windows-x64.zip',
                     'sha256': goodSha,
                   },
                   'windows-x86_64': {
-                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.0/QuizRadar-v6.1.0-windows-x64.zip',
+                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v7.1.0/QuizRadar-v7.1.0-windows-x64.zip',
                     'sha256': goodSha,
                   },
                   'android-arm64': {
-                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.0/QuizRadar-v6.1.0-android-arm64.apk',
+                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v7.1.0/QuizRadar-v7.1.0-android-arm64.apk',
                     'sha256': goodSha,
                   },
                   'macos-arm64': {
-                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.0/QuizRadar-v6.1.0-macos.dmg',
+                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v7.1.0/QuizRadar-v7.1.0-macos.dmg',
                     'sha256': goodSha,
                   },
                 },
@@ -542,7 +542,7 @@ void main() {
 
       await tester.tap(find.text('Check for updates'));
       await tester.pumpAndSettle();
-      expect(find.text('Release 6.1.0'), findsOneWidget);
+      expect(find.text('Release 7.1.0'), findsOneWidget);
       expect(find.text('Download update'), findsOneWidget);
     });
   });

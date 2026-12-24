@@ -30,7 +30,7 @@
       <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
         <img class="brand-mark" src="../assets/brand/favicon.svg" alt="" width="32" height="32">
         <span>QuizRadar</span>
-        <span class="version-chip" data-release-version>v7.2.0</span>
+        <span class="version-chip" data-release-version>v7.2.1</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -66,13 +66,25 @@
     <div class="page-header">
       <div class="container">
         <h1>Changelog</h1>
-        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.2.0.</p>
+        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.2.1.</p>
       </div>
     </div>
 
     <section class="section">
       <div class="container">
         <div class="prose">
+          <article class="release-entry">
+            <div class="release-head">
+              <h2 class="mono">v7.2.1</h2>
+              <span class="mono">Windows Installer</span>
+            </div>
+            <p>Adds a native Windows x64 Inno Setup installer alongside the portable archive and Android APK.</p>
+            <ul>
+              <li><strong>Zero-Admin Windows Installer (<span class="mono">.exe</span>):</strong> Per-user Inno Setup 6 installer with Start Menu &amp; optional Desktop/Startup shortcuts, Calendar-Radar branding, clean in-place upgrades (auto-closing tray instances), and preserved local SQLite data.</li>
+              <li><strong>Download Hub &amp; OTA Parity:</strong> Publishes <span class="mono">QuizRadar-v7.2.1-windows-x64-setup.exe</span>, portable <span class="mono">.zip</span>, Android <span class="mono">.apk</span>, and unified <span class="mono">SHA256SUMS.txt</span> + <span class="mono">latest.json</span>.</li>
+            </ul>
+          </article>
+
           <article class="release-entry">
             <div class="release-head">
               <h2 class="mono">v7.2.0</h2>

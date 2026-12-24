@@ -149,10 +149,12 @@
           }
         }
         var assets = Array.isArray(data.assets) ? data.assets : [];
+        var hasWinInstaller = false;
         assets.forEach(function (asset) {
           if (!asset || typeof asset.name !== "string") return;
           var href = safeReleaseUrl(asset.browser_download_url);
-          if (/^QuizRadar-[A-Za-z0-9._-]+-windows-x64\.zip$/i.test(asset.name)) {
+          if (/^QuizRadar-[A-Za-z0-9._-]+-windows-x64-setup\.exe$/i.test(asset.name)) {
+            hasWinInstaller = true;
             var winLink = document.querySelector("[data-download-windows]");
             var winSize = document.querySelector("[data-size-windows]");
             var winFile = document.querySelector("[data-file-windows]");
@@ -161,6 +163,19 @@
             if (winSize) winSize.textContent = formatBytes(asset.size);
             if (winFile) winFile.textContent = asset.name;
             if (winCmd) winCmd.textContent = "Get-FileHash .\\" + asset.name + " -Algorithm SHA256";
+          } else if (/^QuizRadar-[A-Za-z0-9._-]+-windows-x64\.zip$/i.test(asset.name)) {
+            var zipLink = document.querySelector("[data-download-windows-zip]");
+            if (zipLink && href) zipLink.setAttribute("href", href);
+            if (!hasWinInstaller) {
+              var fbLink = document.querySelector("[data-download-windows]");
+              var fbSize = document.querySelector("[data-size-windows]");
+              var fbFile = document.querySelector("[data-file-windows]");
+              var fbCmd = document.getElementById("cmd-win-sha");
+              if (fbLink && href) fbLink.setAttribute("href", href);
+              if (fbSize) fbSize.textContent = formatBytes(asset.size);
+              if (fbFile) fbFile.textContent = asset.name;
+              if (fbCmd) fbCmd.textContent = "Get-FileHash .\\" + asset.name + " -Algorithm SHA256";
+            }
           } else if (/^QuizRadar-[A-Za-z0-9._-]+-android-arm64\.apk$/i.test(asset.name)) {
             var apkLink = document.querySelector("[data-download-android]");
             var apkSize = document.querySelector("[data-size-android]");

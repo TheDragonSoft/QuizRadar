@@ -35,11 +35,34 @@ jobs:
       - run: >-
           flutter build windows --release
           --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.QUIZRADAR_GOOGLE_CLIENT_SECRET }}
-      - name: Package portable Windows zip
+      - name: Package portable Windows zip & Inno Setup installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "dist/QuizRadar-windows-x64.zip" -Force
+
+          $verLine = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)').Matches[0].Groups[1].Value
+          if (-not $verLine) { $verLine = "7.2.1" }
+
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "Inno Setup compiler (ISCC.exe) not found." }
+
+          & $iscc "/DMyAppVersion=$verLine" "windows\installer\quizradar.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "dist\QuizRadar-windows-x64-setup.exe")) {
+            throw "Expected installer dist\QuizRadar-windows-x64-setup.exe was not produced."
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: quizradar-windows-x64
@@ -47,7 +70,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: quizradar-windows-x64-zip
-          path: dist/QuizRadar-windows-x64.zip
+          path: |
+            dist/QuizRadar-windows-x64.zip
+            dist/QuizRadar-windows-x64-setup.exe
 
   build-android:
     needs: test
@@ -114,20 +139,23 @@ jobs:
           set -euo pipefail
           mkdir -p publish
           VERSION="${TAG#v}"
-          WIN_ASSET="QuizRadar-${TAG}-windows-x64.zip"
+          WIN_SETUP_ASSET="QuizRadar-${TAG}-windows-x64-setup.exe"
+          WIN_ZIP_ASSET="QuizRadar-${TAG}-windows-x64.zip"
           APK_ASSET="QuizRadar-${TAG}-android-arm64.apk"
 
-          cp release-assets/QuizRadar-windows-x64.zip "publish/${WIN_ASSET}"
+          cp release-assets/QuizRadar-windows-x64-setup.exe "publish/${WIN_SETUP_ASSET}"
+          cp release-assets/QuizRadar-windows-x64.zip "publish/${WIN_ZIP_ASSET}"
           if [ -f release-assets/QuizRadar-android-arm64.apk ]; then
             cp release-assets/QuizRadar-android-arm64.apk "publish/${APK_ASSET}"
           else
             cp release-assets/dist/QuizRadar-android-arm64.apk "publish/${APK_ASSET}"
           fi
 
-          WIN_SHA=$(sha256sum "publish/${WIN_ASSET}" | awk '{print $1}')
+          WIN_SETUP_SHA=$(sha256sum "publish/${WIN_SETUP_ASSET}" | awk '{print $1}')
+          WIN_ZIP_SHA=$(sha256sum "publish/${WIN_ZIP_ASSET}" | awk '{print $1}')
           APK_SHA=$(sha256sum "publish/${APK_ASSET}" | awk '{print $1}')
 
-          (cd publish && sha256sum "${WIN_ASSET}" "${APK_ASSET}" > SHA256SUMS.txt)
+          (cd publish && sha256sum "${WIN_SETUP_ASSET}" "${WIN_ZIP_ASSET}" "${APK_ASSET}" > SHA256SUMS.txt)
 
           TAG_BODY=$(git tag -l --format='%(contents)' "$TAG" | sed '/^[[:space:]]*$/d' || true)
           if [ -n "$TAG_BODY" ]; then
@@ -137,25 +165,26 @@ jobs:
             cat > release-notes.md <<EOF
           ## QuizRadar ${TAG}
 
-          - **Multi-semester lifecycle & lossless v1→v2 SQLite upgrade:** Named semesters, Week A/B parity anchors, read-only archived terms, and automatic pre-migration safety backup (`quizradar_v6.bak.db`).
-          - **Cross-source reconciliation & conflict resolution:** Corroborates Moodle, Gmail (EN/AR), and RFC 5545 ICS feeds with side-by-side conflict resolution, 48h crunch detection, and override protection.
-          - **Schedule exceptions & offline timetable OCR:** Per-date class cancellations/reschedules, confidence preview with Merge/Replace commit, desktop paste (`Ctrl+V`), and Android Share Sheet intake.
-          - **Quiet Hours, encrypted `.qradar` backups & Observatory icon suite:** Deterministic 48h/24h/2h reminders, AES-256-GCM encrypted backups, 3-state Win32 system tray icons, Android adaptive/monochrome icons, and SHA-256 verified updates.
+          - **Windows Installer & Portable Archive:** Includes both a zero-admin per-user Inno Setup installer (`${WIN_SETUP_ASSET}`) and portable archive (`${WIN_ZIP_ASSET}`).
+          - **Mobile Observatory Redesign & Pure-Black Night:** Full-bleed constellation sky header, matte floating bottom dock, day-strip Schedule, tactile 18px cards, and 2-theme Obsidian Night / Solar Dawn parity.
+          - **Cross-source reconciliation & offline OCR:** Corroborates Moodle, Gmail (EN/AR), and RFC 5545 ICS feeds with side-by-side conflict resolution, per-date schedule exceptions, and AES-256-GCM `.qradar` backups.
           EOF
-            SHORT_NOTES="Multi-semester lifecycle, cross-source reconciliation, schedule exceptions, offline OCR confidence review, Quiet Hours, encrypted .qradar backups, and Observatory icon suite."
+            SHORT_NOTES="Windows x64 Inno Setup installer, mobile Observatory redesign, pure-black Obsidian Night & Solar Dawn themes, and SHA-256 verified updates."
           fi
 
-          python3 - "$VERSION" "$TAG" "$REPO" "$WIN_ASSET" "$WIN_SHA" "$APK_ASSET" "$APK_SHA" "$SHORT_NOTES" <<'PY'
+          python3 - "$VERSION" "$TAG" "$REPO" "$WIN_SETUP_ASSET" "$WIN_SETUP_SHA" "$WIN_ZIP_ASSET" "$WIN_ZIP_SHA" "$APK_ASSET" "$APK_SHA" "$SHORT_NOTES" <<'PY'
           import json, sys
-          version, tag, repo, win_asset, win_sha, apk_asset, apk_sha, short_notes = sys.argv[1:]
+          version, tag, repo, win_setup, win_setup_sha, win_zip, win_zip_sha, apk_asset, apk_sha, short_notes = sys.argv[1:]
           base = f"https://github.com/{repo}/releases/download/{tag}"
           manifest = {
               "version": version,
               "notes": short_notes,
               "platforms": {
                   "windows-x86_64": {
-                      "url": f"{base}/{win_asset}",
-                      "sha256": win_sha.lower(),
+                      "url": f"{base}/{win_setup}",
+                      "sha256": win_setup_sha.lower(),
+                      "portable_url": f"{base}/{win_zip}",
+                      "portable_sha256": win_zip_sha.lower(),
                   },
                   "android-arm64": {
                       "url": f"{base}/{apk_asset}",

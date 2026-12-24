@@ -70,6 +70,14 @@ void TrayController::HandleMethodCall(
           is_syncing_ = *val;
         }
       }
+      auto state_it = args->find(flutter::EncodableValue("trayState"));
+      if (state_it != args->end()) {
+        if (const auto* val = std::get_if<std::string>(&state_it->second)) {
+          tray_state_ = *val;
+        }
+      } else {
+        tray_state_ = is_syncing_ ? "syncing" : "idle";
+      }
       auto tip_it = args->find(flutter::EncodableValue("tooltip"));
       if (tip_it != args->end()) {
         if (const auto* val = std::get_if<std::string>(&tip_it->second)) {
@@ -82,7 +90,7 @@ void TrayController::HandleMethodCall(
     } else if (!minimize_to_tray_ && icon_added_) {
       RemoveTrayIcon();
     } else if (icon_added_) {
-      UpdateTrayTooltip();
+      UpdateTrayIconAndTooltip();
     }
     result->Success();
     return;
@@ -165,6 +173,28 @@ std::optional<LRESULT> TrayController::HandleMessage(HWND hwnd, UINT message,
   return std::nullopt;
 }
 
+HICON TrayController::LoadTrayStateIcon() const {
+  UINT res_id = IDI_TRAY_IDLE;
+  if (tray_state_ == "syncing") {
+    res_id = IDI_TRAY_SYNCING;
+  } else if (tray_state_ == "attention") {
+    res_id = IDI_TRAY_ATTENTION;
+  }
+  const int cx = ::GetSystemMetrics(SM_CXSMICON);
+  const int cy = ::GetSystemMetrics(SM_CYSMICON);
+  HINSTANCE hinst = ::GetModuleHandleW(nullptr);
+  // LR_SHARED returns an OS-cached handle; do NOT call DestroyIcon on it.
+  HICON icon = static_cast<HICON>(::LoadImageW(
+      hinst, MAKEINTRESOURCEW(res_id), IMAGE_ICON, cx, cy,
+      LR_DEFAULTCOLOR | LR_SHARED));
+  if (!icon) {
+    icon = static_cast<HICON>(::LoadImageW(
+        hinst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx, cy,
+        LR_DEFAULTCOLOR | LR_SHARED));
+  }
+  return icon ? icon : ::LoadIconW(nullptr, IDI_APPLICATION);
+}
+
 void TrayController::AddTrayIcon() {
   if (icon_added_ || !hwnd_) return;
 
@@ -174,11 +204,7 @@ void TrayController::AddTrayIcon() {
   nid.uID = kTrayIconId;
   nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
   nid.uCallbackMessage = kTrayCallbackMessage;
-  nid.hIcon = ::LoadIconW(::GetModuleHandleW(nullptr),
-                          MAKEINTRESOURCEW(IDI_APP_ICON));
-  if (!nid.hIcon) {
-    nid.hIcon = ::LoadIconW(nullptr, IDI_APPLICATION);
-  }
+  nid.hIcon = LoadTrayStateIcon();
   wcsncpy_s(nid.szTip, _countof(nid.szTip), tooltip_.c_str(), _TRUNCATE);
 
   if (::Shell_NotifyIconW(NIM_ADD, &nid)) {
@@ -186,14 +212,15 @@ void TrayController::AddTrayIcon() {
   }
 }
 
-void TrayController::UpdateTrayTooltip() {
+void TrayController::UpdateTrayIconAndTooltip() {
   if (!icon_added_ || !hwnd_) return;
 
   NOTIFYICONDATAW nid{};
   nid.cbSize = sizeof(NOTIFYICONDATAW);
   nid.hWnd = hwnd_;
   nid.uID = kTrayIconId;
-  nid.uFlags = NIF_TIP;
+  nid.uFlags = NIF_ICON | NIF_TIP;
+  nid.hIcon = LoadTrayStateIcon();
   wcsncpy_s(nid.szTip, _countof(nid.szTip), tooltip_.c_str(), _TRUNCATE);
   ::Shell_NotifyIconW(NIM_MODIFY, &nid);
 }

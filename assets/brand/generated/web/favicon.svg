@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0E172B"/>
+      <stop offset="100%" stop-color="#080D19"/>
+    </linearGradient>
+    <linearGradient id="sweep" x1="0.5" y1="0.5" x2="0.88" y2="0.16">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <!-- Obsidian Night rounded squircle tile -->
+  <rect x="32" y="32" width="960" height="960" rx="224" fill="url(#sky)"/>
+  <rect x="40" y="40" width="944" height="944" rx="216" fill="none" stroke="#60A5FA" stroke-opacity="0.16" stroke-width="10"/>
+
+  <!-- Subtle inner meridian hairline -->
+  <circle cx="512" cy="512" r="224" fill="none" stroke="#60A5FA" stroke-opacity="0.22" stroke-width="10"/>
+
+  <!-- Restrained upper-right radar sweep wedge -->
+  <path d="M512 512 L512 192 A320 320 0 0 1 832 512 Z" fill="url(#sweep)"/>
+
+  <!-- Primary Celestial Blue orbital ring (with astrolabe aperture break at NE) -->
+  <path d="M 790.2 352.0 A 320 320 0 1 1 672.0 234.8" fill="none" stroke="#60A5FA" stroke-width="64" stroke-linecap="round"/>
+
+  <!-- Solar Gold orbital beacon at NE (~45 deg) -->
+  <circle cx="738" cy="286" r="46" fill="#FBBF24"/>
+
+  <!-- Sharp concave 4-point Polaris astrolabe star -->
+  <path d="M512 292 Q536 488 732 512 Q536 536 512 732 Q488 536 292 512 Q488 488 512 292 Z" fill="#FBBF24"/>
+  <circle cx="512" cy="512" r="34" fill="#0A101E"/>
+</svg>

@@ -35,3 +35,7 @@ linux/flutter/ephemeral/
 .env
 .env.*
 .agents/
+
+# Python caches
+__pycache__/
+*.pyc

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Pure monochrome silhouette (zero opacity gradients) for Android monochrome & notification icon -->
+  <path d="M 806.0 342.0 A 340 340 0 1 1 682.0 218.0" fill="none" stroke="#FFFFFF" stroke-width="84" stroke-linecap="round"/>
+  <circle cx="752" cy="272" r="56" fill="#FFFFFF"/>
+  <path d="M512 288 Q544 480 736 512 Q544 544 512 736 Q480 544 288 512 Q480 480 512 288 Z" fill="#FFFFFF"/>
+</svg>

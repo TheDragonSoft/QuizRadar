@@ -49,7 +49,7 @@ class NotificationService {
         tz_data.initializeTimeZones();
         _tzInitialized = true;
       }
-      const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const androidSettings = AndroidInitializationSettings('@drawable/ic_stat_quizradar');
       const darwinSettings = DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,

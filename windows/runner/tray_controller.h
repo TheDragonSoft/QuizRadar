@@ -37,7 +37,8 @@ class TrayController {
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
   void AddTrayIcon();
-  void UpdateTrayTooltip();
+  void UpdateTrayIconAndTooltip();
+  HICON LoadTrayStateIcon() const;
   void RemoveTrayIcon();
   void ShowContextMenu();
   void RestoreWindow();
@@ -49,6 +50,7 @@ class TrayController {
   bool is_syncing_ = false;
   bool allow_close_ = false;
   bool icon_added_ = false;
+  std::string tray_state_ = "idle";
   std::wstring tooltip_ = L"QuizRadar";
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;

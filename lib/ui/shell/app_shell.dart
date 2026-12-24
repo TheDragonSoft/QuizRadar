@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
@@ -9,21 +8,24 @@ import '../../platform/background_sync.dart';
 import '../../platform/desktop_tray.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../courses/course_editor_sheet.dart';
 import '../courses/courses_screen.dart';
 import '../detail/detail_inspector.dart';
 import '../import/timetable_import_dialog.dart';
+import '../radar/assessment_form_sheet.dart';
 import '../radar/radar_screen.dart';
 import '../schedule/schedule_screen.dart';
 import '../settings/settings_screen.dart';
 import 'command_palette.dart';
 import 'desktop_sidebar.dart';
 import 'shell_inspector_sheets.dart';
+import 'shell_shortcuts.dart';
 import 'shell_status_banners.dart';
 
 enum AppTab { radar, schedule, courses, settings }
 
 /// Adaptive 3-tier shell (`<600px` Mobile nav bar, `600..1024px` Tablet rail,
-/// `>1024px` Desktop sidebar + 2-pane live inspector + `Ctrl+K` shortcuts).
+/// `>1024px` Desktop sidebar + 2-pane live inspector + `Ctrl+K`/`Ctrl+N` shortcuts).
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
@@ -44,7 +46,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   late final AndroidShareService _shareService;
   late final AndroidWidgetService _widgetService;
   bool _servicesSyncedOnce = false;
-  (bool, bool, int)? _lastTraySnapshot;
+  (bool, bool, int, int, bool, String)? _lastTraySnapshot;
 
   @override
   void initState() {
@@ -95,13 +97,21 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     } else {
       _bgSync.updateInterval(s.autoSyncMinutes);
     }
-    final snapshot = (s.minimizeToTray, s.isSyncing, s.unseenChangeCount);
+    final conflictedCount = s.assessments
+        .where((a) => a.effectiveLifecycleState == AssessmentLifecycleState.conflicted)
+        .length;
+    final authExpired = s.moodleAuthExpired || s.gmailAuthExpired;
+    final nextUp = buildTrayNextUpSummary(s);
+    final snapshot = (s.minimizeToTray, s.isSyncing, s.unseenChangeCount, conflictedCount, authExpired, nextUp);
     if (_lastTraySnapshot != snapshot) {
       _lastTraySnapshot = snapshot;
       _tray.configure(
         minimizeToTray: s.minimizeToTray,
         isSyncing: s.isSyncing,
         unseenChangeCount: s.unseenChangeCount,
+        conflictedCount: conflictedCount,
+        authExpired: authExpired,
+        nextUpSummary: nextUp,
       );
     }
     _widgetService.sync(s);
@@ -109,48 +119,46 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   Future<void> _handleSharedImageEvent(SharedImageEvent event) async {
     if (!mounted) return;
-    if (!event.hasImage) {
-      final msg = event.error?.userMessage ?? SharedImageError.readFailed.userMessage;
-      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(msg)));
-      return;
-    }
-    if (isTimetableImportOpen) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Close the current timetable import before sharing another image.')));
-      return;
-    }
-    await showTimetableImport(
+    await handleSharedImageIntake(
       context,
-      initialBytes: event.bytes,
-      initialMimeType: event.mimeType,
-      initialFileName: event.filename,
+      event: event,
+      semState: ref.read(semesterNotifierProvider).valueOrNull,
+      onReturnToActive: () => ref.read(semesterNotifierProvider.notifier).returnToActiveSemester(),
     );
   }
 
   void _triggerManualSync() {
-    if (ref.read(semesterNotifierProvider).valueOrNull?.isViewingArchived ?? false) {
-      return;
-    }
+    if (ref.read(semesterNotifierProvider).valueOrNull?.isViewingArchived ?? false) return;
     _bgSync.recordSyncAttempt();
     ref.read(syncNotifierProvider.notifier).syncAllSources(manual: true);
   }
 
+  void _openNewAssessment(AppState appState) {
+    if (appState.isViewingArchived) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    showAssessmentFormSheet(context);
+  }
+
   void _openPalette(AppState appState, bool dockInspector) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     showCommandPalette(
-      context,
-      appState: appState,
+      context, appState: appState,
       onJumpTab: (t) => setState(() => _tab = t),
       onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
       onSelectCourse: (courseId) => setState(() {
-        _focusedCourseId = courseId;
-        _courseFocusSeq++;
-        _tab = AppTab.courses;
+        _focusedCourseId = courseId; _courseFocusSeq++; _tab = AppTab.courses;
       }),
       onSync: _triggerManualSync,
-      onImportTimetable: () {
-        if (appState.isViewingArchived) return;
-        showTimetableImport(context);
+      onImportTimetable: () { if (!appState.isViewingArchived) showTimetableImport(context); },
+      onAddAssessment: () => _openNewAssessment(appState),
+      onAddCourse: () { if (!appState.isViewingArchived) showCourseEditorSheet(context); },
+      onJumpToday: () => setState(() {
+        _scheduleFocusDate = DateTime.now(); _scheduleFocusSeq++; _tab = AppTab.schedule;
+      }),
+      onSwitchSemester: (semId) {
+        final sem = appState.semesters.firstWhere((s) => s.id == semId);
+        final notifier = ref.read(semesterNotifierProvider.notifier);
+        if (sem.isArchived) { notifier.inspectSemester(semId); } else { notifier.switchActiveSemester(semId); }
       },
       onSetTheme: (m) => ref.read(settingsNotifierProvider.notifier).setTheme(m),
     );
@@ -226,25 +234,17 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
         : const <Widget>[];
 
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () => _openPalette(appState, dockInspector),
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () => _openPalette(appState, dockInspector),
-        const SingleActivator(LogicalKeyboardKey.keyR, control: true): _triggerManualSync,
-        const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _triggerManualSync,
-        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => setState(() => _tab = AppTab.radar),
-        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => setState(() => _tab = AppTab.schedule),
-        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => setState(() => _tab = AppTab.courses),
-        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => setState(() => _tab = AppTab.settings),
-        const SingleActivator(LogicalKeyboardKey.digit1, meta: true): () => setState(() => _tab = AppTab.radar),
-        const SingleActivator(LogicalKeyboardKey.digit2, meta: true): () => setState(() => _tab = AppTab.schedule),
-        const SingleActivator(LogicalKeyboardKey.digit3, meta: true): () => setState(() => _tab = AppTab.courses),
-        const SingleActivator(LogicalKeyboardKey.digit4, meta: true): () => setState(() => _tab = AppTab.settings),
-        const SingleActivator(LogicalKeyboardKey.escape): () {
+      bindings: buildShellShortcuts(
+        onOpenPalette: () => _openPalette(appState, dockInspector),
+        onSync: _triggerManualSync,
+        onNewAssessment: () => _openNewAssessment(appState),
+        onSelectTab: (t) => setState(() => _tab = t),
+        onEscape: () {
           if (_selectedAssessment != null || _selectedChange != null) {
             setState(() { _selectedAssessment = null; _selectedChange = null; });
           }
         },
-      },
+      ),
       child: Focus(
         autofocus: true,
         child: Scaffold(
@@ -279,8 +279,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
           bottomNavigationBar: (isDesktop || isTablet)
               ? null
               : NavigationBar(
-                  selectedIndex: _tab.index,
-                  height: 64,
+                  selectedIndex: _tab.index, height: 64,
                   onDestinationSelected: (idx) => setState(() => _tab = AppTab.values[idx]),
                   destinations: [
                     NavigationDestination(

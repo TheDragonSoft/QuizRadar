@@ -12,74 +12,9 @@ import '../platform/notifications.dart';
 import '../platform/secure_store.dart';
 import 'providers.dart';
 import 'semester_notifier.dart';
+import 'settings_state.dart';
 
-class SettingsState {
-  const SettingsState({
-    this.themeMode = AppThemeMode.obsidianNight,
-    this.calendarViewMode = CalendarViewMode.week,
-    this.aiBackendMode = AiBackendMode.off,
-    this.edgeAiModelId = EdgeAiService.defaultModelId,
-    this.localAiUrl = 'http://localhost:11434/v1',
-    this.localAiModel = 'qwen2.5vl:3b',
-    this.hasGeminiKey = false,
-    this.examRemindersEnabled = true,
-    this.changeAlertsEnabled = true,
-    this.autoSyncMinutes = BackgroundSyncController.defaultIntervalMinutes,
-    this.minimizeToTray = true,
-    this.icsSubscriptions = const [],
-    this.onboardingDone = false,
-    this.upgradedFromV6 = false,
-  });
-
-  final AppThemeMode themeMode;
-  final CalendarViewMode calendarViewMode;
-  final AiBackendMode aiBackendMode;
-  final String edgeAiModelId;
-  final String localAiUrl;
-  final String localAiModel;
-  final bool hasGeminiKey;
-  final bool examRemindersEnabled;
-  final bool changeAlertsEnabled;
-  final int autoSyncMinutes;
-  final bool minimizeToTray;
-  final List<IcsFeedSubscription> icsSubscriptions;
-  final bool onboardingDone;
-  final bool upgradedFromV6;
-
-  List<String> get icsFeedUrls => [for (final s in icsSubscriptions) s.url];
-
-  SettingsState copyWith({
-    AppThemeMode? themeMode,
-    CalendarViewMode? calendarViewMode,
-    AiBackendMode? aiBackendMode,
-    String? edgeAiModelId,
-    String? localAiUrl,
-    String? localAiModel,
-    bool? hasGeminiKey,
-    bool? examRemindersEnabled,
-    bool? changeAlertsEnabled,
-    int? autoSyncMinutes,
-    bool? minimizeToTray,
-    List<IcsFeedSubscription>? icsSubscriptions,
-    bool? onboardingDone,
-    bool? upgradedFromV6,
-  }) => SettingsState(
-    themeMode: themeMode ?? this.themeMode,
-    calendarViewMode: calendarViewMode ?? this.calendarViewMode,
-    aiBackendMode: aiBackendMode ?? this.aiBackendMode,
-    edgeAiModelId: edgeAiModelId ?? this.edgeAiModelId,
-    localAiUrl: localAiUrl ?? this.localAiUrl,
-    localAiModel: localAiModel ?? this.localAiModel,
-    hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
-    examRemindersEnabled: examRemindersEnabled ?? this.examRemindersEnabled,
-    changeAlertsEnabled: changeAlertsEnabled ?? this.changeAlertsEnabled,
-    autoSyncMinutes: autoSyncMinutes ?? this.autoSyncMinutes,
-    minimizeToTray: minimizeToTray ?? this.minimizeToTray,
-    icsSubscriptions: icsSubscriptions ?? this.icsSubscriptions,
-    onboardingDone: onboardingDone ?? this.onboardingDone,
-    upgradedFromV6: upgradedFromV6 ?? this.upgradedFromV6,
-  );
-}
+export 'settings_state.dart';
 
 final settingsNotifierProvider =
     AsyncNotifierProvider<SettingsNotifier, SettingsState>(
@@ -112,6 +47,8 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
         await _db.getConfig('local_ai_model') ?? 'qwen2.5vl:3b';
     final examReminders = (await _db.getConfig('notify_exam_reminders')) != '0';
     final changeAlerts = (await _db.getConfig('notify_change_alerts')) != '0';
+    final quietHours = QuietHoursConfig.decodeOrDefault(await _db.getConfig('quiet_hours_json'));
+    final includePre = (await _db.getConfig('include_pre_releases')) == '1';
     final autoSync = BackgroundSyncController.normalizeInterval(
       int.tryParse((await _db.getConfig('auto_sync_minutes')) ?? ''),
     );
@@ -138,6 +75,8 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
       hasGeminiKey: hasGeminiKey,
       examRemindersEnabled: examReminders,
       changeAlertsEnabled: changeAlerts,
+      quietHours: quietHours,
+      includePreReleases: includePre,
       autoSyncMinutes: autoSync,
       minimizeToTray: minimize,
       icsSubscriptions: icsSubs,
@@ -175,10 +114,17 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     if (enabled) await _notifications.requestPermission();
     await _db.setConfig('notify_exam_reminders', enabled ? '1' : '0');
     _patch((s) => s.copyWith(examRemindersEnabled: enabled));
+    final cur = state.valueOrNull ?? const SettingsState();
     final activeSem = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
     final activeEnabled = enabled && activeSem != null && !activeSem.isArchived;
     final list = activeEnabled ? await _db.loadAssessments(semesterId: activeSem.id) : const <Assessment>[];
-    await _notifications.syncExamReminders(list, enabled: activeEnabled);
+    final courses = activeEnabled ? await _db.loadCourses(semesterId: activeSem.id) : const <Course>[];
+    await _notifications.syncExamReminders(
+      list,
+      enabled: activeEnabled,
+      config: cur.quietHours,
+      courses: courses,
+    );
   }
 
   Future<void> setChangeAlertsEnabled(bool enabled) async {
@@ -186,6 +132,24 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     await _db.setConfig('notify_change_alerts', enabled ? '1' : '0');
     _patch((s) => s.copyWith(changeAlertsEnabled: enabled));
   }
+
+  Future<void> setQuietHours(QuietHoursConfig cfg) async {
+    await _db.setConfig('quiet_hours_json', jsonEncode(cfg.toJson()));
+    _patch((s) => s.copyWith(quietHours: cfg));
+    final cur = state.valueOrNull ?? const SettingsState();
+    final activeSem = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
+    final activeEnabled = cur.examRemindersEnabled && activeSem != null && !activeSem.isArchived;
+    final list = activeEnabled ? await _db.loadAssessments(semesterId: activeSem.id) : const <Assessment>[];
+    final courses = activeEnabled ? await _db.loadCourses(semesterId: activeSem.id) : const <Course>[];
+    await _notifications.syncExamReminders(list, enabled: activeEnabled, config: cfg, courses: courses);
+  }
+
+  Future<void> setIncludePreReleases(bool enabled) async {
+    await _db.setConfig('include_pre_releases', enabled ? '1' : '0');
+    _patch((s) => s.copyWith(includePreReleases: enabled));
+  }
+
+  Future<bool> areNotificationsEnabled() => _notifications.areNotificationsEnabled();
 
   Future<void> setAutoSyncMinutes(int minutes) async {
     final norm = BackgroundSyncController.normalizeInterval(minutes);

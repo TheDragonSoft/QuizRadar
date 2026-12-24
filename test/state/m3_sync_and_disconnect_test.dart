@@ -52,9 +52,17 @@ class _NoopNotifications extends NotificationService {
     List<Assessment> assessments, {
     required bool enabled,
     DateTime? nowLocal,
+    QuietHoursConfig config = const QuietHoursConfig(),
+    List<Course> courses = const [],
   }) async => 0;
   @override
-  Future<void> notifyNewChanges(List<ChangeEvent> changes, {required bool enabled}) async {}
+  Future<bool> notifyNewChanges(
+    List<ChangeEvent> changes, {
+    required bool enabled,
+    QuietHoursConfig quietHours = const QuietHoursConfig(),
+    List<Course> courses = const [],
+    DateTime? nowLocal,
+  }) async => false;
 }
 
 class _SimpleAdapter implements HttpClientAdapter {

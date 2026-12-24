@@ -16,12 +16,16 @@ class SettingsUpdatesCard extends StatefulWidget {
     this.updater,
     this.currentVersion = '6.0.0',
     this.isDesktopOverride,
+    this.includePreReleases = false,
+    this.onTogglePreReleases,
   });
 
   final ValueChanged<String> onStatus;
   final AppUpdater? updater;
   final String currentVersion;
   final bool? isDesktopOverride;
+  final bool includePreReleases;
+  final ValueChanged<bool>? onTogglePreReleases;
 
   @override
   State<SettingsUpdatesCard> createState() => _SettingsUpdatesCardState();
@@ -58,12 +62,15 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
       _error = null;
     });
     try {
-      final rel = await _updater.checkForUpdate(widget.currentVersion);
+      final rel = await _updater.checkForUpdate(
+        widget.currentVersion,
+        includePreReleases: widget.includePreReleases,
+      );
       if (!mounted) return;
       setState(() => _available = rel);
       widget.onStatus(
         rel == null
-            ? 'QuizRadar v${widget.currentVersion} is up to date.'
+            ? "You're on the latest version (v${widget.currentVersion})."
             : 'Update ${rel.version} is available.',
       );
     } on UpdateException catch (e) {
@@ -122,28 +129,21 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
 
   Future<void> _copyPath(String path) async {
     await Clipboard.setData(ClipboardData(text: path));
-    widget.onStatus('Copied update path to clipboard.');
+    if (mounted) widget.onStatus('Copied update path to clipboard.');
   }
 
   Future<void> _openFolder(String filePath) async {
     final folder = p.dirname(filePath);
     try {
-      if (Platform.isWindows) {
-        await Process.start('explorer.exe', ['/select,', filePath]);
-      } else if (Platform.isMacOS) {
-        await Process.start('open', ['-R', filePath]);
-      } else if (Platform.isLinux) {
-        await Process.start('xdg-open', [folder]);
-      }
-    } catch (_) {
-      await _copyPath(folder);
-    }
+      if (Platform.isWindows) { await Process.start('explorer.exe', ['/select,', filePath]); }
+      else if (Platform.isMacOS) { await Process.start('open', ['-R', filePath]); }
+      else if (Platform.isLinux) { await Process.start('xdg-open', [folder]); }
+    } catch (_) { await _copyPath(folder); }
   }
 
   Future<void> _openDownloadLink() async {
     final uri = Uri.tryParse(_available?.downloadUrl ?? '');
-    if (uri == null || uri.scheme != 'https') return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (uri != null && uri.scheme == 'https') await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   String _verifiedGuidance(String path) => switch (p.extension(path).toLowerCase()) {
@@ -186,6 +186,16 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
                 ),
               ],
             ),
+            if (widget.onTogglePreReleases != null) ...[
+              const SizedBox(height: 6),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: widget.includePreReleases,
+                onChanged: widget.onTogglePreReleases,
+                title: Text('Include pre-releases', style: TextStyle(fontSize: 13.5, color: c.ink)),
+                subtitle: Text('Offer beta builds alongside stable releases.', style: TextStyle(fontSize: 12, color: c.inkMuted)),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 10),
               Semantics(liveRegion: true, child: Text(_error!, style: TextStyle(fontSize: 12.8, color: c.critical))),

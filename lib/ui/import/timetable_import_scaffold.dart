@@ -38,6 +38,7 @@ class TimetableImportScaffold extends StatelessWidget {
     this.onCommitModeChanged,
     this.onRemoveSlot,
     this.onEditSlotRoom,
+    this.onPastePath,
   });
 
   final bool isSheet;
@@ -62,6 +63,7 @@ class TimetableImportScaffold extends StatelessWidget {
   final ValueChanged<ScheduleSlot>? onEditSlotRoom;
   final VoidCallback onReadOnDevice;
   final VoidCallback onPickFile;
+  final VoidCallback? onPastePath;
   final VoidCallback onRetry;
   final VoidCallback onCancel;
   final VoidCallback onApply;
@@ -232,6 +234,13 @@ class TimetableImportScaffold extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                  ),
+                if (onPastePath != null && !extracting)
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                    onPressed: picking ? null : onPastePath,
+                    icon: const Icon(Icons.content_paste_rounded, size: 17),
+                    label: const Text('Paste path (Ctrl+V)'),
                   ),
                 if (error != null && activeBytes != null && !extracting)
                   OutlinedButton.icon(

@@ -1,3 +1,4 @@
+import '../backup/backup_payload.dart';
 import '../models/models.dart';
 
 export 'in_memory_store.dart';
@@ -90,4 +91,10 @@ abstract class AppStore {
   Future<List<CustomCalendarEvent>> loadCustomEvents();
   Future<void> saveCustomEvent(CustomCalendarEvent event);
   Future<void> deleteCustomEvent(String id);
+
+  // --- Atomic Backup Restore ---
+  Future<void> applyBackupRestoreAtomic(
+    BackupPayloadV2 payload, {
+    required bool replace,
+  });
 }

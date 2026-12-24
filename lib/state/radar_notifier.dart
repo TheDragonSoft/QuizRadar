@@ -112,6 +112,7 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
     _guardWritable();
     final cur = await _currentState();
     await _db.markAllChangesSeen();
+    await _notifications.cancelMorningDigest();
     if (!_disposed) {
       state = AsyncData(cur.copyWith(changes: cur.changes.map((c) => c.copyWith(seen: true)).toList()));
     }
@@ -280,7 +281,9 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
     if (activeSem == null) return;
     final enabled = examRemindersEnabled && !activeSem.isArchived;
     final list = enabled ? await _db.loadAssessments(semesterId: activeSem.id) : const <Assessment>[];
+    final courses = enabled ? await _db.loadCourses(semesterId: activeSem.id) : const <Course>[];
+    final quiet = QuietHoursConfig.decodeOrDefault(await _db.getConfig('quiet_hours_json'));
     if (_disposed) return;
-    await _notifications.syncExamReminders(list, enabled: enabled);
+    await _notifications.syncExamReminders(list, enabled: enabled, config: quiet, courses: courses);
   }
 }

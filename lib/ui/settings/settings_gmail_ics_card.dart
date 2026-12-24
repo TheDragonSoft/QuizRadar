@@ -1,14 +1,13 @@
-import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../connectors/drive_sync/drive_merge.dart';
+import '../../core/backup/backup_service.dart';
+import '../../core/models/models.dart';
 import '../../platform/google_oauth.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import 'settings_backup_sheet.dart';
 
 /// Google Sign-In (Gmail + Drive), disconnect options (`UC-06.1`–`06.2`),
 /// and Offline JSON backup card.
@@ -41,9 +40,10 @@ class _SettingsGoogleAndBackupCardState
       await ref.read(appControllerProvider.notifier).connectGoogle(
         clientId: override.isEmpty ? null : override,
       );
-      widget.onStatus('Signed in with Google and synced Gmail.');
+      if (mounted) widget.onStatus('Signed in with Google and synced Gmail.');
     } catch (e) {
-      widget.onStatus('Google sign-in failed: $e');
+      final safe = SyncRun.sanitizeErrorMessage(e.toString()) ?? 'Try again.';
+      if (mounted) widget.onStatus('Google sign-in failed: $safe');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -99,54 +99,49 @@ class _SettingsGoogleAndBackupCardState
   Future<void> _runDrive(Future<String> Function() action) async {
     setState(() => _busy = true);
     try {
-      widget.onStatus(await action());
+      final msg = await action();
+      if (mounted) widget.onStatus(msg);
     } catch (e) {
-      widget.onStatus('Drive error: $e');
+      final safe = SyncRun.sanitizeErrorMessage(e.toString()) ?? 'Check your connection and try again.';
+      if (mounted) widget.onStatus('Google Drive error: $safe');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _exportJson() async {
+  Future<void> _restoreDriveWithMerge() async {
+    setState(() => _busy = true);
     try {
-      final jsonText = ref.read(appControllerProvider.notifier).exportPersonalJson();
-      final bytes = Uint8List.fromList(utf8.encode(jsonText));
-      final path = await FilePicker.platform.saveFile(
-        dialogTitle: 'Export QuizRadar backup',
-        fileName: 'quizradar_backup.json',
-        type: FileType.custom,
-        allowedExtensions: const ['json'],
-        bytes: bytes,
-      );
-      if (!mounted || path == null) return;
-      if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-        await File(path).writeAsBytes(bytes);
-      }
-      if (mounted) widget.onStatus('Exported personal backup (no tokens included).');
-    } catch (e) {
-      if (mounted) widget.onStatus('Export failed: $e');
-    }
-  }
-
-  Future<void> _importJson() async {
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['json'],
-        withData: true,
-      );
-      if (!mounted || picked == null || picked.files.isEmpty) return;
-      final file = picked.files.first;
-      if (file.size > 5 * 1024 * 1024) {
-        widget.onStatus('Backup file is too large (> 5 MB).');
+      final sync = ref.read(syncNotifierProvider.notifier);
+      final plan = await sync.inspectDriveConflict();
+      if (!mounted) return;
+      if (plan == null) {
+        widget.onStatus('No QuizRadar backup found in Google Drive.');
         return;
       }
-      final bytes = file.bytes ?? (file.path != null ? await File(file.path!).readAsBytes() : null);
-      if (!mounted || bytes == null || bytes.isEmpty) return;
-      await ref.read(appControllerProvider.notifier).importPersonalJson(utf8.decode(bytes));
-      if (mounted) widget.onStatus('Imported personal backup JSON.');
+      if (!plan.hasConflicts) {
+        await sync.applyBackupRestore(plan.mergedPayload, mode: RestoreMode.merge);
+        if (mounted) widget.onStatus('Merged personal backup from Google Drive.');
+        return;
+      }
+      final choice = await showDriveConflictSheet(context, plan);
+      if (!mounted || choice == null) return;
+      if (choice == DriveMergeResolution.keepLocal) {
+        await sync.backupToDrive();
+        if (mounted) widget.onStatus('Kept this device and updated Google Drive backup.');
+      } else if (choice == DriveMergeResolution.restoreRemote) {
+        await sync.applyBackupRestore(plan.remotePayload, mode: RestoreMode.replace);
+        if (mounted) widget.onStatus('Restored remote backup from Google Drive.');
+      } else {
+        await sync.applyBackupRestore(plan.mergedPayload, mode: RestoreMode.merge);
+        await sync.backupToDrive();
+        if (mounted) widget.onStatus('Merged local and Drive backups cleanly.');
+      }
     } catch (e) {
-      if (mounted) widget.onStatus('Import failed: $e');
+      final safe = SyncRun.sanitizeErrorMessage(e.toString()) ?? 'Check your connection and try again.';
+      if (mounted) widget.onStatus('Google Drive error: $safe');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -204,6 +199,7 @@ class _SettingsGoogleAndBackupCardState
                 runSpacing: 8,
                 children: [
                   FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                     onPressed: _busy ? null : () => _runDrive(() async {
                       await ref.read(appControllerProvider.notifier).backupToDrive();
                       return 'Backed up to Google Drive.';
@@ -212,14 +208,13 @@ class _SettingsGoogleAndBackupCardState
                     label: const Text('Backup to Drive'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: _busy ? null : () => _runDrive(() async {
-                      final ok = await ref.read(appControllerProvider.notifier).restoreFromDrive();
-                      return ok ? 'Restored from Google Drive.' : 'No QuizRadar backup found in Drive.';
-                    }),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                    onPressed: _busy ? null : _restoreDriveWithMerge,
                     icon: const Icon(Icons.cloud_download_outlined, size: 16),
                     label: const Text('Restore'),
                   ),
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                     onPressed: _busy ? null : _signOutGoogle,
                     child: const Text('Sign out'),
                   ),
@@ -258,16 +253,18 @@ class _SettingsGoogleAndBackupCardState
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('Offline JSON backup', style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
+                Text('Local backup (.qradar / .json)', style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
                 OutlinedButton.icon(
-                  onPressed: _exportJson,
-                  icon: const Icon(Icons.download_outlined, size: 15),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                  onPressed: () => showExportBackupSheet(context, onStatus: widget.onStatus),
+                  icon: const Icon(Icons.lock_outline_rounded, size: 15),
                   label: const Text('Export'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: _importJson,
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                  onPressed: () => showRestoreBackupSheet(context, onStatus: widget.onStatus),
                   icon: const Icon(Icons.upload_outlined, size: 15),
-                  label: const Text('Import'),
+                  label: const Text('Restore'),
                 ),
               ],
             ),

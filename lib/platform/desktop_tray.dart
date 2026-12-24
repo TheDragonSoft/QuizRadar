@@ -2,10 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// Dart bridge to the native Win32 `Shell_NotifyIconW` tray controller.
-///
-/// No-op on non-Windows platforms and inside `FLUTTER_TEST` (unless
-/// `enabledOverride: true` is supplied by unit tests).
+enum TrayVisualState { idle, syncing, attention }
+
+/// Dart bridge to the native Win32 `Shell_NotifyIconW` tray controller (`UC-10.3`).
 class DesktopTrayService {
   DesktopTrayService({
     MethodChannel? channel,
@@ -22,16 +21,34 @@ class DesktopTrayService {
       _enabledOverride ??
       (Platform.isWindows && !Platform.environment.containsKey('FLUTTER_TEST'));
 
+  static TrayVisualState resolveState({
+    required bool isSyncing,
+    required int unseenChangeCount,
+    int conflictedCount = 0,
+    bool authExpired = false,
+  }) {
+    if (isSyncing) return TrayVisualState.syncing;
+    if (unseenChangeCount > 0 || conflictedCount > 0 || authExpired) {
+      return TrayVisualState.attention;
+    }
+    return TrayVisualState.idle;
+  }
+
   /// Builds a privacy-safe tray tooltip — never includes grades, email
-  /// subjects, tokens, or fabricated timestamps.
+  /// subjects, tokens, or fabricated timestamps. Backwards-compatible when
+  /// [nextUpSummary] is omitted.
   static String formatTooltip({
     required bool isSyncing,
     required int unseenChangeCount,
+    String? nextUpSummary,
   }) {
     if (isSyncing) return 'QuizRadar: Syncing…';
     if (unseenChangeCount > 0) {
       final word = unseenChangeCount == 1 ? 'update' : 'updates';
       return 'QuizRadar: $unseenChangeCount unseen $word';
+    }
+    if (nextUpSummary != null && nextUpSummary.trim().isNotEmpty) {
+      return 'QuizRadar · $nextUpSummary';
     }
     return 'QuizRadar';
   }
@@ -47,7 +64,6 @@ class DesktopTrayService {
     });
   }
 
-  /// Detaches the UI callback without tearing down the singleton service.
   void detach() {
     _onSyncRequested = null;
   }
@@ -56,20 +72,29 @@ class DesktopTrayService {
     required bool minimizeToTray,
     required bool isSyncing,
     required int unseenChangeCount,
+    int conflictedCount = 0,
+    bool authExpired = false,
+    String? nextUpSummary,
   }) async {
     if (!isSupported) return;
+    final visualState = resolveState(
+      isSyncing: isSyncing,
+      unseenChangeCount: unseenChangeCount,
+      conflictedCount: conflictedCount,
+      authExpired: authExpired,
+    );
     try {
       await _channel.invokeMethod<void>('configure', {
         'minimizeToTray': minimizeToTray,
         'isSyncing': isSyncing,
+        'trayState': visualState.name,
         'tooltip': formatTooltip(
           isSyncing: isSyncing,
           unseenChangeCount: unseenChangeCount,
+          nextUpSummary: nextUpSummary,
         ),
       });
-    } catch (_) {
-      // Best-effort: never disrupt app state if native tray isn't attached.
-    }
+    } catch (_) {}
   }
 
   Future<void> showWindow() async {

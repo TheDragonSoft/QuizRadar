@@ -351,7 +351,7 @@ void main() {
         ReleaseInfo(
           version: '6.1.0',
           notes: 'Fixes',
-          downloadUrl: 'https://example.com/QuizRadar-v6.1.0-windows-x64.zip',
+          downloadUrl: 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.0/QuizRadar-v6.1.0-windows-x64.zip',
           sha256Hex: goodSha,
         ),
         targetDir: tempDir,
@@ -364,7 +364,7 @@ void main() {
           const ReleaseInfo(
             version: '6.1.1',
             notes: 'Bad',
-            downloadUrl: 'https://example.com/QuizRadar-v6.1.1-windows-x64.zip',
+            downloadUrl: 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.1/QuizRadar-v6.1.1-windows-x64.zip',
             sha256Hex:
                 '0000000000000000000000000000000000000000000000000000000000000000',
           ),
@@ -495,19 +495,19 @@ void main() {
                 'notes': 'New features',
                 'platforms': {
                   'linux-x86_64': {
-                    'url': 'https://example.com/QuizRadar-v6.1.0-windows-x64.zip',
+                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.0/QuizRadar-v6.1.0-windows-x64.zip',
                     'sha256': goodSha,
                   },
                   'windows-x86_64': {
-                    'url': 'https://example.com/QuizRadar-v6.1.0-windows-x64.zip',
+                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.0/QuizRadar-v6.1.0-windows-x64.zip',
                     'sha256': goodSha,
                   },
                   'android-arm64': {
-                    'url': 'https://example.com/QuizRadar-v6.1.0-android-arm64.apk',
+                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.0/QuizRadar-v6.1.0-android-arm64.apk',
                     'sha256': goodSha,
                   },
                   'macos-arm64': {
-                    'url': 'https://example.com/QuizRadar-v6.1.0-macos.dmg',
+                    'url': 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v6.1.0/QuizRadar-v6.1.0-macos.dmg',
                     'sha256': goodSha,
                   },
                 },

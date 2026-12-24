@@ -3,6 +3,7 @@ import '../core/ai/edge_ai_service.dart';
 import '../core/models/models.dart';
 import '../core/plan/planner.dart';
 import '../platform/background_sync.dart';
+import '../platform/quiet_hours_config.dart';
 
 /// Immutable composite UI state snapshot aggregated from the 6 focused
 /// Riverpod notifiers (`semester`, `courses`, `radar`, `sync`, `settings`, `auth`).
@@ -35,6 +36,8 @@ class AppState {
     this.hasGeminiKey = false,
     this.examRemindersEnabled = true,
     this.changeAlertsEnabled = true,
+    this.quietHours = const QuietHoursConfig(),
+    this.includePreReleases = false,
     this.autoSyncMinutes = BackgroundSyncController.defaultIntervalMinutes,
     this.minimizeToTray = true,
     this.moodleUrl,
@@ -46,6 +49,7 @@ class AppState {
     this.gmailConnected = false,
     this.gmailAuthExpired = false,
     this.isSyncing = false,
+    this.activeSyncSource,
     this.lastSyncSummary,
     this.syncErrors = const [],
     this.recentSyncRuns = const [],
@@ -80,6 +84,8 @@ class AppState {
   final bool hasGeminiKey;
   final bool examRemindersEnabled;
   final bool changeAlertsEnabled;
+  final QuietHoursConfig quietHours;
+  final bool includePreReleases;
   final int autoSyncMinutes;
   final bool minimizeToTray;
   final String? moodleUrl;
@@ -91,6 +97,7 @@ class AppState {
   final bool gmailConnected;
   final bool gmailAuthExpired;
   final bool isSyncing;
+  final String? activeSyncSource;
   final String? lastSyncSummary;
   final List<String> syncErrors;
   final List<SyncRun> recentSyncRuns;
@@ -153,6 +160,8 @@ class AppState {
     bool? hasGeminiKey,
     bool? examRemindersEnabled,
     bool? changeAlertsEnabled,
+    QuietHoursConfig? quietHours,
+    bool? includePreReleases,
     int? autoSyncMinutes,
     bool? minimizeToTray,
     String? moodleUrl,
@@ -166,6 +175,8 @@ class AppState {
     bool? gmailConnected,
     bool? gmailAuthExpired,
     bool? isSyncing,
+    String? activeSyncSource,
+    bool clearActiveSource = false,
     String? lastSyncSummary,
     List<String>? syncErrors,
     List<SyncRun>? recentSyncRuns,
@@ -199,6 +210,8 @@ class AppState {
     hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
     examRemindersEnabled: examRemindersEnabled ?? this.examRemindersEnabled,
     changeAlertsEnabled: changeAlertsEnabled ?? this.changeAlertsEnabled,
+    quietHours: quietHours ?? this.quietHours,
+    includePreReleases: includePreReleases ?? this.includePreReleases,
     autoSyncMinutes: autoSyncMinutes ?? this.autoSyncMinutes,
     minimizeToTray: minimizeToTray ?? this.minimizeToTray,
     moodleUrl: clearMoodleMeta ? null : (moodleUrl ?? this.moodleUrl),
@@ -212,6 +225,7 @@ class AppState {
     gmailConnected: gmailConnected ?? this.gmailConnected,
     gmailAuthExpired: gmailAuthExpired ?? this.gmailAuthExpired,
     isSyncing: isSyncing ?? this.isSyncing,
+    activeSyncSource: clearActiveSource ? null : (activeSyncSource ?? this.activeSyncSource),
     lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
     syncErrors: syncErrors ?? this.syncErrors,
     recentSyncRuns: recentSyncRuns ?? this.recentSyncRuns,

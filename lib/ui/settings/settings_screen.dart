@@ -11,6 +11,7 @@ import 'settings_ics_card.dart';
 import 'settings_moodle_card.dart';
 import 'settings_notifications_card.dart';
 import 'settings_semesters_card.dart';
+import 'settings_sync_diagnostics_card.dart';
 import 'settings_updates_card.dart';
 
 enum _SettingsSection {
@@ -84,9 +85,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         final googleCard = SettingsGoogleAndBackupCard(onStatus: _setStatus);
         final alertsCard = SettingsNotificationsCard(onStatus: _setStatus);
         const backgroundCard = SettingsBackgroundCard();
+        final diagnosticsCard = SettingsSyncDiagnosticsCard(onStatus: _setStatus);
         final aiCard = SettingsAiCard(onStatus: _setStatus);
         final icsCard = SettingsIcsFeedsCard(onStatus: _setStatus);
-        final updatesCard = SettingsUpdatesCard(onStatus: _setStatus);
+        final updatesCard = SettingsUpdatesCard(
+          onStatus: _setStatus,
+          includePreReleases: appState.includePreReleases,
+          onTogglePreReleases: (v) =>
+              ref.read(settingsNotifierProvider.notifier).setIncludePreReleases(v),
+        );
 
         if (isDesktopSettings) {
           final navItems = [
@@ -149,7 +156,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     wrapSection([appearanceCard, const SizedBox(height: 16), semestersCard]),
                     wrapSection([moodleCard]),
                     wrapSection([googleCard]),
-                    wrapSection([alertsCard, const SizedBox(height: 16), backgroundCard]),
+                    wrapSection([alertsCard, const SizedBox(height: 16), backgroundCard, const SizedBox(height: 16), diagnosticsCard]),
                     wrapSection([aiCard, const SizedBox(height: 16), icsCard]),
                     wrapSection([updatesCard]),
                   ],
@@ -180,6 +187,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 alertsCard,
                 const SizedBox(height: 16),
                 backgroundCard,
+                const SizedBox(height: 16),
+                diagnosticsCard,
                 const SizedBox(height: 16),
                 icsCard,
                 const SizedBox(height: 16),

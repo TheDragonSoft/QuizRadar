@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 
 import '../core/models/models.dart';
 import '../core/plan/planner.dart';
+import '../core/plan/schedule_resolver.dart';
 import '../state/app_controller.dart';
 
 /// Builds and pushes privacy-safe home-screen widget summaries to Android's
-/// `WidgetBridge.kt`. Never includes grades, email bodies, URLs, or tokens.
+/// `WidgetBridge.kt` (`UC-10.5`). Uses `ScheduleResolver.resolveForDate` so
+/// Week A/B parity anchors and per-date schedule exceptions are always honored.
 class AndroidWidgetService {
   AndroidWidgetService({MethodChannel? channel})
       : _channel = channel ?? const MethodChannel('com.quizradar.app/widget');
@@ -21,10 +23,10 @@ class AndroidWidgetService {
   static bool get isSupported =>
       Platform.isAndroid && !Platform.environment.containsKey('FLUTTER_TEST');
 
-  /// Pushes the latest widget summary when its visible fields changed.
+  /// Pushes the latest widget summary when visible fields change (3 upcoming items).
   Future<void> sync(AppState state, {DateTime? now}) async {
     if (!isSupported) return;
-    final payload = buildWidgetPayload(state, now ?? DateTime.now());
+    final payload = buildWidgetPayload(state, now ?? DateTime.now(), maxAssessments: 3);
     final comparable = Map<String, dynamic>.from(payload)..remove('updatedAt');
     final canonical = jsonEncode(comparable);
     if (canonical == _lastCanonicalJson) return;
@@ -37,10 +39,13 @@ class AndroidWidgetService {
   }
 
   /// Pure deterministic payload builder (tested across states & Honesty Doctrine).
+  /// Default [maxAssessments] is 2 for existing unit test compatibility; live
+  /// widget sync passes 3 (`UC-10.5`).
   static Map<String, dynamic> buildWidgetPayload(
     AppState state,
-    DateTime now,
-  ) {
+    DateTime now, {
+    int maxAssessments = 2,
+  }) {
     final configured = state.schedule.courses.isNotEmpty ||
         state.schedule.slots.isNotEmpty ||
         state.assessments.isNotEmpty ||
@@ -50,14 +55,21 @@ class AndroidWidgetService {
     if (!configured) {
       return {
         'state': 'unconfigured',
+        'semesterName': state.activeSemester?.name ?? kDefaultSemesterName,
+        'emptyMessage': 'Clear sky — nothing upcoming',
         'nextClass': null,
         'nextAssessments': const <Map<String, dynamic>>[],
         'updatedAt': now.toUtc().toIso8601String(),
       };
     }
 
-    final nextClass = _findNextClass(state.schedule, now);
-    final nextAssessments = _buildNextAssessments(state.assessments, now);
+    final nextClass = _findNextClass(state, now);
+    final nextAssessments = _buildNextAssessments(
+      state.assessments,
+      state.schedule,
+      now,
+      maxAssessments: maxAssessments,
+    );
 
     final widgetState = (nextClass == null && nextAssessments.isEmpty)
         ? 'empty_day'
@@ -65,58 +77,47 @@ class AndroidWidgetService {
 
     return {
       'state': widgetState,
+      'semesterName': state.activeSemester?.name ?? kDefaultSemesterName,
+      'emptyMessage': 'Clear sky — nothing upcoming',
       'nextClass': nextClass,
       'nextAssessments': nextAssessments,
       'updatedAt': now.toUtc().toIso8601String(),
     };
   }
 
-  static Map<String, dynamic>? _findNextClass(
-    ScheduleData schedule,
-    DateTime now,
-  ) {
-    if (schedule.slots.isEmpty) return null;
+  static Map<String, dynamic>? _findNextClass(AppState state, DateTime now) {
+    if (state.slots.isEmpty && state.scheduleExceptions.isEmpty) return null;
     final nowMins = now.hour * 60 + now.minute;
 
     for (var offset = 0; offset < 7; offset++) {
       final targetDate = DateTime(now.year, now.month, now.day + offset);
-      final dayIdx = targetDate.weekday % 7;
-      final parity = weekParityForDate(targetDate);
-      final daySlots = schedule.slots
-          .where(
-            (s) =>
-                s.dayIndex == dayIdx &&
-                (s.weekParity == WeekParity.every || s.weekParity == parity),
-          )
-          .where((s) {
-            if (offset > 0) return true;
-            final endMins = _parseMinutes(s.endTime) ?? _parseMinutes(s.startTime);
-            return endMins != null && endMins > nowMins;
-          })
-          .toList()
-        ..sort((a, b) {
-          final ma = _parseMinutes(a.startTime) ?? 0;
-          final mb = _parseMinutes(b.startTime) ?? 0;
-          return ma.compareTo(mb);
-        });
+      final sessions = ScheduleResolver.resolveForDate(
+        date: targetDate,
+        courses: state.courses,
+        slots: state.slots,
+        exceptions: state.scheduleExceptions,
+        semester: state.activeSemester,
+      ).where((s) {
+        if (s.isCancelled) return false;
+        if (offset > 0) return true;
+        return s.endMinutes > nowMins;
+      }).toList()
+        ..sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
 
-      if (daySlots.isNotEmpty) {
-        final slot = daySlots.first;
-        final course = schedule.findCourse(slot.courseId);
+      if (sessions.isNotEmpty) {
+        final s = sessions.first;
         final dayLabel = switch (offset) {
           0 => 'Today',
           1 => 'Tomorrow',
-          _ => _dayShort[dayIdx],
+          _ => _dayShort[targetDate.weekday % 7],
         };
-        final room = (slot.room?.trim().isNotEmpty ?? false)
-            ? slot.room!.trim()
-            : '—';
+        final room = (s.room?.trim().isNotEmpty ?? false) ? s.room!.trim() : kUnknownDisplay;
         return {
-          'courseName': course?.name ?? slot.courseId,
-          'timeRange': '${slot.startTime}–${slot.endTime}',
+          'courseName': s.courseName,
+          'timeRange': '${s.startTime}–${s.endTime}',
           'room': room,
           'dayLabel': dayLabel,
-          'colorHex': course?.colorHex ?? '#1D4ED8',
+          'colorHex': s.colorHex,
         };
       }
     }
@@ -125,16 +126,26 @@ class AndroidWidgetService {
 
   static List<Map<String, dynamic>> _buildNextAssessments(
     List<Assessment> assessments,
-    DateTime now,
-  ) {
+    ScheduleData schedule,
+    DateTime now, {
+    required int maxAssessments,
+  }) {
     final upcoming = sortForRadar(assessments, now).where((a) {
+      if (a.effectiveLifecycleState == AssessmentLifecycleState.dismissed ||
+          a.effectiveLifecycleState == AssessmentLifecycleState.archived ||
+          a.submissionStatus == SubmissionStatus.submitted ||
+          a.submissionStatus == SubmissionStatus.graded) {
+        return false;
+      }
       final d = a.daysUntil(now);
       return d == null || d >= 0;
-    }).take(2);
+    }).take(maxAssessments);
 
     return upcoming.map((a) {
       final d = a.daysUntil(now);
-      final dueLabel = _formatDueLabel(a, d);
+      final course = schedule.findCourse(a.courseId);
+      final subject = course?.displayName ??
+          (a.courseName?.trim().isNotEmpty == true ? a.courseName!.trim() : a.type.label);
       final urgency = switch (d) {
         null => 'accent',
         <= 1 => 'critical',
@@ -143,30 +154,21 @@ class AndroidWidgetService {
         _ => 'calm',
       };
       return {
+        'id': a.id,
+        'courseName': subject,
         'title': a.title,
-        'dueLabel': dueLabel,
+        'dueLabel': _formatDueLabel(a, d),
         'urgency': urgency,
       };
     }).toList();
   }
 
   static String _formatDueLabel(Assessment a, int? days) {
-    if (days == null) return '—';
-    if (days == 0) {
-      return a.startTime != null ? 'Today · ${a.startTime}' : 'Today';
-    }
+    if (days == null) return kUnknownDisplay;
+    if (days == 0) return a.startTime != null ? 'Today · ${a.startTime}' : 'Today';
     if (days == 1) return 'Tomorrow';
     final dt = DateTime.tryParse(a.dateIso ?? '');
     final dayPrefix = dt != null ? '${_dayShort[dt.weekday % 7]} · ' : '';
     return '$dayPrefix${days}d';
-  }
-
-  static int? _parseMinutes(String hhmm) {
-    final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(hhmm.trim());
-    if (m == null) return null;
-    final h = int.parse(m.group(1)!);
-    final min = int.parse(m.group(2)!);
-    if (h < 0 || h > 23 || min < 0 || min > 59) return null;
-    return h * 60 + min;
   }
 }

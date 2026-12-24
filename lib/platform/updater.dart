@@ -10,7 +10,6 @@ enum UpdateErrorCode { notFound, network, integrity }
 
 class UpdateException implements Exception {
   const UpdateException(this.code, this.message);
-
   final UpdateErrorCode code;
   final String message;
 
@@ -24,27 +23,32 @@ class ReleaseInfo {
     required this.notes,
     required this.downloadUrl,
     required this.sha256Hex,
+    this.isPreRelease = false,
+    this.releasePageUrl,
   });
 
   final String version;
   final String notes;
   final String downloadUrl;
   final String sha256Hex;
+  final bool isPreRelease;
+  final String? releasePageUrl;
 }
 
-/// Lightweight SHA-256 verified OTA updater backed by GitHub Releases
-/// `latest.json`. Strictly enforces HTTPS URLs, mandatory 64-char hex SHA-256
-/// digests, allowlisted package extensions, and sanitized filenames.
+/// SHA-256 verified OTA updater backed by GitHub Releases (`UC-11.5`, `UC-11.6`).
+/// Enforces HTTPS, 64-char SHA-256 digest, strict GitHub download host allowlist,
+/// strict semver + pre-release channel filtering, and allowlisted extensions.
 class AppUpdater {
   AppUpdater({
     Dio? dio,
     this.manifestUrl =
         'https://github.com/TheDragonSoft/QuizRadar/releases/latest/download/latest.json',
     this.downloadDirectory,
+    this.allowedDownloadHosts = defaultGitHubDownloadHosts,
   }) : _dio = dio ??
             Dio(
               BaseOptions(
-                connectTimeout: const Duration(seconds: 15),
+                connectTimeout: const Duration(seconds: 10),
                 receiveTimeout: const Duration(minutes: 3),
               ),
             );
@@ -53,19 +57,23 @@ class AppUpdater {
   static final _safeVersionRe = RegExp(r'[^0-9A-Za-z._-]');
   static const int maxDownloadBytes = 500 * 1024 * 1024;
   static const Set<String> allowedExtensions = {
-    'zip',
-    'exe',
-    'msix',
-    'apk',
-    'appimage',
-    'dmg',
+    'zip', 'exe', 'msix', 'apk', 'appimage', 'dmg',
+  };
+  static const Set<String> defaultGitHubDownloadHosts = {
+    'github.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com',
   };
 
   final Dio _dio;
   final String manifestUrl;
   final Directory? downloadDirectory;
+  final Set<String> allowedDownloadHosts;
 
-  Future<ReleaseInfo?> checkForUpdate(String currentVersion) async {
+  Future<ReleaseInfo?> checkForUpdate(
+    String currentVersion, {
+    bool includePreReleases = false,
+  }) async {
     _requireHttps(manifestUrl);
     final Response<String> res;
     try {
@@ -82,7 +90,7 @@ class AppUpdater {
       }
       throw const UpdateException(
         UpdateErrorCode.network,
-        'Could not check for updates. Check your internet connection and try again.',
+        "Couldn't reach GitHub Releases right now. Check again later.",
       );
     }
     final raw = res.data?.trim();
@@ -97,12 +105,13 @@ class AppUpdater {
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Release manifest root must be a JSON object.');
     }
-    final data = decoded;
 
-    final latestVersion = (data['version'] as String? ?? '').trim();
-    if (!_isNewer(latestVersion, currentVersion)) return null;
+    final latestVersion = (decoded['version'] as String? ?? '').trim();
+    final isPre = decoded['prerelease'] == true || latestVersion.contains('-');
+    if (isPre && !includePreReleases) return null;
+    if (!isNewerVersion(latestVersion, currentVersion)) return null;
 
-    final platforms = data['platforms'] as Map<String, dynamic>? ?? const {};
+    final platforms = decoded['platforms'] as Map<String, dynamic>? ?? const {};
     final key = Platform.isWindows
         ? 'windows-x86_64'
         : Platform.isAndroid
@@ -116,19 +125,35 @@ class AppUpdater {
 
     final downloadUrl = (entry['url'] as String? ?? '').trim();
     final sha256Hex = (entry['sha256'] as String? ?? '').trim().toLowerCase();
+    // Validate HTTPS & SHA-256 first before host allowlist (preserves security oracle contract).
     _requireHttps(downloadUrl);
     if (!_sha256Re.hasMatch(sha256Hex)) {
       throw const FormatException(
         'Release manifest is missing a valid 64-character SHA-256 checksum.',
       );
     }
+    validateReleaseDownloadHost(downloadUrl, allowedHosts: allowedDownloadHosts);
 
     return ReleaseInfo(
       version: latestVersion,
-      notes: (data['notes'] as String? ?? '').trim(),
+      notes: (decoded['notes'] as String? ?? '').trim(),
       downloadUrl: downloadUrl,
       sha256Hex: sha256Hex,
+      isPreRelease: isPre,
+      releasePageUrl: (decoded['html_url'] as String?)?.trim(),
     );
+  }
+
+  /// Validates that [rawUrl] targets an allowlisted GitHub release host (`UC-11.6`).
+  static void validateReleaseDownloadHost(
+    String rawUrl, {
+    Set<String> allowedHosts = defaultGitHubDownloadHosts,
+  }) {
+    _requireHttps(rawUrl);
+    final host = Uri.parse(rawUrl.trim()).host.toLowerCase();
+    if (!allowedHosts.contains(host)) {
+      throw ArgumentError('Untrusted update download host "$host".');
+    }
   }
 
   /// Derives and strictly validates the download file extension from [rawUrl].
@@ -159,6 +184,7 @@ class AppUpdater {
     if (!_sha256Re.hasMatch(release.sha256Hex)) {
       throw const FormatException('Refusing download without valid SHA-256.');
     }
+    validateReleaseDownloadHost(release.downloadUrl, allowedHosts: allowedDownloadHosts);
     final ext = resolveDownloadExtension(release.downloadUrl);
 
     final dir = targetDir ?? downloadDirectory ?? await getTemporaryDirectory();
@@ -183,9 +209,7 @@ class AppUpdater {
       );
     } on DioException catch (_) {
       if (file.existsSync()) {
-        try {
-          await file.delete();
-        } catch (_) {}
+        try { await file.delete(); } catch (_) {}
       }
       throw const UpdateException(
         UpdateErrorCode.network,
@@ -202,8 +226,7 @@ class AppUpdater {
     }
 
     final digest = await sha256.bind(file.openRead()).first;
-    final actualHash = digest.toString().toLowerCase();
-    if (actualHash != release.sha256Hex) {
+    if (digest.toString().toLowerCase() != release.sha256Hex) {
       await file.delete();
       throw const UpdateException(
         UpdateErrorCode.integrity,
@@ -213,6 +236,31 @@ class AppUpdater {
     return file;
   }
 
+  static bool isNewerVersion(String latest, String current) {
+    final a = _parseSemver(latest);
+    final b = _parseSemver(current);
+    for (var i = 0; i < 3; i++) {
+      if (a.nums[i] != b.nums[i]) return a.nums[i] > b.nums[i];
+    }
+    if (b.pre != null && a.pre == null) return true;
+    if (b.pre == null && a.pre != null) return false;
+    if (a.pre != null && b.pre != null) return _comparePreRelease(a.pre!, b.pre!) > 0;
+    return false;
+  }
+
+  static int _comparePreRelease(String a, String b) {
+    final ap = a.split('.');
+    final bp = b.split('.');
+    final len = ap.length < bp.length ? ap.length : bp.length;
+    for (var i = 0; i < len; i++) {
+      final ai = int.tryParse(ap[i]);
+      final bi = int.tryParse(bp[i]);
+      final cmp = (ai != null && bi != null) ? ai.compareTo(bi) : ap[i].compareTo(bp[i]);
+      if (cmp != 0) return cmp;
+    }
+    return ap.length.compareTo(bp.length);
+  }
+
   static void _requireHttps(String rawUrl) {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null || uri.scheme.toLowerCase() != 'https' || uri.host.isEmpty) {
@@ -220,21 +268,13 @@ class AppUpdater {
     }
   }
 
-  static bool _isNewer(String latest, String current) {
-    final a = _parseSemver(latest);
-    final b = _parseSemver(current);
-    for (var i = 0; i < 3; i++) {
-      if (a[i] != b[i]) return a[i] > b[i];
-    }
-    return false;
-  }
-
-  static List<int> _parseSemver(String v) {
-    final clean = v.replaceFirst(RegExp(r'^v'), '').split('+').first.split('-').first;
-    final parts = clean.split('.');
-    return List.generate(
-      3,
-      (i) => i < parts.length ? (int.tryParse(parts[i]) ?? 0) : 0,
-    );
+  static ({List<int> nums, String? pre}) _parseSemver(String v) {
+    final noPrefix = v.trim().replaceFirst(RegExp(r'^v'), '').split('+').first;
+    final dashIdx = noPrefix.indexOf('-');
+    final core = dashIdx == -1 ? noPrefix : noPrefix.substring(0, dashIdx);
+    final pre = dashIdx == -1 ? null : noPrefix.substring(dashIdx + 1);
+    final parts = core.split('.');
+    final nums = List.generate(3, (i) => i < parts.length ? (int.tryParse(parts[i]) ?? 0) : 0);
+    return (nums: nums, pre: pre);
   }
 }

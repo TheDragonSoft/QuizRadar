@@ -4,9 +4,11 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../backup/backup_payload.dart';
 import '../models/models.dart';
 import 'app_store.dart';
 import 'assessment_dao.dart';
+import 'backup_restore_ops.dart';
 import 'course_dao.dart';
 import 'schema_v2.dart';
 import 'semester_dao.dart';
@@ -248,4 +250,10 @@ class LocalStore implements AppStore {
   @override
   Future<void> deleteCustomEvent(String id) =>
       _assessments.deleteCustomEvent(id);
+
+  @override
+  Future<void> applyBackupRestoreAtomic(
+    BackupPayloadV2 payload, {
+    required bool replace,
+  }) => applyBackupRestoreSqlite(_db, payload, replace: replace);
 }

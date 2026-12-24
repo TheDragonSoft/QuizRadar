@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:dio/dio.dart';
 
+import '../../core/backup/backup_payload.dart';
 import '../../core/models/models.dart';
 
 /// Data-only personal backup payload synced via Google Drive `appDataFolder`
@@ -79,14 +80,18 @@ class DriveAppDataSync {
           );
 
   static const String backupFileName = 'quizradar_v6_personal.json';
+  static const String v2BackupFileName = 'quizradar_backup_v2.json';
   final Dio _dio;
 
-  Future<String?> _findFileId(String accessToken) async {
+  static String encodePrettyJson(Map<String, dynamic> map) =>
+      const JsonEncoder.withIndent('  ').convert(map);
+
+  Future<String?> _findFileId(String accessToken, {String fileName = backupFileName}) async {
     final res = await _dio.get<Map<String, dynamic>>(
       'https://www.googleapis.com/drive/v3/files',
       queryParameters: {
         'spaces': 'appDataFolder',
-        'q': "name = '$backupFileName' and trashed = false",
+        'q': "name = '$fileName' and trashed = false",
         'fields': 'files(id, modifiedTime)',
         'pageSize': 1,
       },
@@ -97,12 +102,47 @@ class DriveAppDataSync {
     return files.isEmpty ? null : files.first['id']?.toString();
   }
 
+  Future<void> pushV2({
+    required String accessToken,
+    required BackupPayloadV2 payload,
+  }) => _uploadJson(
+    accessToken: accessToken,
+    fileName: v2BackupFileName,
+    jsonMap: payload.toJson(),
+  );
+
+  Future<BackupPayloadV2?> pullV2({required String accessToken}) async {
+    final fileId = await _findFileId(accessToken, fileName: v2BackupFileName) ??
+        await _findFileId(accessToken, fileName: backupFileName);
+    if (fileId == null) return null;
+    final res = await _dio.get<dynamic>(
+      'https://www.googleapis.com/drive/v3/files/$fileId',
+      queryParameters: {'alt': 'media'},
+      options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+    );
+    final data = res.data is String
+        ? jsonDecode(res.data as String) as Map<String, dynamic>
+        : res.data as Map<String, dynamic>;
+    return BackupPayloadV2.fromJson(data);
+  }
+
   Future<void> push({
     required String accessToken,
     required PersonalBackupPayload payload,
+  }) => _uploadJson(
+    accessToken: accessToken,
+    fileName: backupFileName,
+    jsonMap: payload.toJson(),
+  );
+
+  Future<void> _uploadJson({
+    required String accessToken,
+    required String fileName,
+    required Map<String, dynamic> jsonMap,
   }) async {
-    final existingId = await _findFileId(accessToken);
-    final jsonBytes = utf8.encode(jsonEncode(payload.toJson()));
+    final existingId = await _findFileId(accessToken, fileName: fileName);
+    final encoded = jsonEncode(jsonMap);
+    final jsonBytes = utf8.encode(encoded);
 
     if (existingId != null) {
       await _dio.patch<void>(
@@ -122,9 +162,9 @@ class DriveAppDataSync {
 
     final rand = Random.secure();
     final nonce = List.generate(12, (_) => rand.nextInt(16).toRadixString(16)).join();
-    final boundary = 'quizradar_v6_$nonce';
+    final boundary = 'quizradar_v7_$nonce';
     final meta = jsonEncode({
-      'name': backupFileName,
+      'name': fileName,
       'parents': ['appDataFolder'],
     });
     final body = '--$boundary\r\n'
@@ -132,7 +172,7 @@ class DriveAppDataSync {
         '$meta\r\n'
         '--$boundary\r\n'
         'Content-Type: application/json; charset=UTF-8\r\n\r\n'
-        '${jsonEncode(payload.toJson())}\r\n'
+        '$encoded\r\n'
         '--$boundary--';
 
     await _dio.post<void>(

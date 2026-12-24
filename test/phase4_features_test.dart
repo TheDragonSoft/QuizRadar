@@ -537,17 +537,20 @@ Here is the extracted schedule:
         items,
         nowLocal: now,
       );
-      expect(scheduled.length, 3);
+      expect(scheduled.length, 4);
       // Sorted chronologically by fire time:
-      // 0: a1 (24h before Dec 23 14:00 = Dec 22 14:00)
-      // 1: a2 (24h before Dec 24 09:00 = Dec 23 09:00)
-      // 2: a1 (2h before Dec 23 14:00 = Dec 23 12:00)
+      // 0: a1 (48h before Dec 23 14:00 = Dec 21 14:00 — Midterm 48h tier)
+      // 1: a1 (24h before Dec 23 14:00 = Dec 22 14:00)
+      // 2: a2 (24h before Dec 24 09:00 = Dec 23 09:00)
+      // 3: a1 (2h before Dec 23 14:00 = Dec 23 12:00)
       expect(scheduled[0].assessmentId, 'a1');
-      expect(scheduled[0].body, 'Tomorrow at 14:00 · Room C203');
-      expect(scheduled[1].assessmentId, 'a2');
-      expect(scheduled[1].body, 'Tomorrow');
-      expect(scheduled[2].assessmentId, 'a1');
-      expect(scheduled[2].title, 'In 2 hours · CSE252');
+      expect(scheduled[0].body, 'In 2 days at 14:00 · Room C203');
+      expect(scheduled[1].assessmentId, 'a1');
+      expect(scheduled[1].body, 'Tomorrow at 14:00 · Room C203');
+      expect(scheduled[2].assessmentId, 'a2');
+      expect(scheduled[2].body, 'Tomorrow');
+      expect(scheduled[3].assessmentId, 'a1');
+      expect(scheduled[3].title, 'In 2 hours · CSE252');
       for (final r in scheduled) {
         expect(r.id, inInclusiveRange(10000, 19999));
       }
@@ -591,7 +594,7 @@ Here is the extracted schedule:
         ),
       ]);
       expect(many.$1, '3 new QuizRadar updates');
-      expect(many.$2, 'Grade posted · Deadline shifted (+1 more)');
+      expect(many.$2, '3 updates — 1 grade posted, 1 deadline update, 1 announcement');
     });
   });
 

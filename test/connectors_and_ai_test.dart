@@ -420,7 +420,7 @@ void main() {
       expect(createReq.options.queryParameters['uploadType'], 'multipart');
       expect(
         createReq.options.headers['Content-Type']?.toString(),
-        startsWith('multipart/related; boundary=quizradar_v6_'),
+        startsWith('multipart/related; boundary=quizradar_v7_'),
       );
       expect(createReq.bodyText, contains(DriveAppDataSync.backupFileName));
       expect(createReq.bodyText, contains('"parents":["appDataFolder"]'));

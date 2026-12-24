@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../connectors/drive_sync/drive_backup.dart';
+import '../connectors/drive_sync/drive_merge.dart';
+import '../core/backup/backup_service.dart';
 import '../core/db/app_store.dart';
 import '../core/models/models.dart';
 import '../core/util/async_mutex.dart';
@@ -16,47 +20,16 @@ import 'semester_notifier.dart';
 import 'settings_notifier.dart';
 import 'sync_health_policy.dart';
 import 'sync_source_runners.dart';
+import 'sync_state.dart';
 
-class SyncState {
-  const SyncState({
-    this.isSyncing = false,
-    this.lastSyncSummary,
-    this.syncErrors = const [],
-    this.recentRuns = const [],
-    this.moodleAuthExpired = false,
-    this.gmailAuthExpired = false,
-  });
+export 'sync_state.dart';
 
-  final bool isSyncing;
-  final String? lastSyncSummary;
-  final List<String> syncErrors;
-  final List<SyncRun> recentRuns;
-  final bool moodleAuthExpired;
-  final bool gmailAuthExpired;
-
-  SyncState copyWith({
-    bool? isSyncing,
-    String? lastSyncSummary,
-    List<String>? syncErrors,
-    List<SyncRun>? recentRuns,
-    bool? moodleAuthExpired,
-    bool? gmailAuthExpired,
-  }) => SyncState(
-    isSyncing: isSyncing ?? this.isSyncing,
-    lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
-    syncErrors: syncErrors ?? this.syncErrors,
-    recentRuns: recentRuns ?? this.recentRuns,
-    moodleAuthExpired: moodleAuthExpired ?? this.moodleAuthExpired,
-    gmailAuthExpired: gmailAuthExpired ?? this.gmailAuthExpired,
-  );
-}
-
-final syncNotifierProvider = AsyncNotifierProvider<SyncNotifier, SyncState>(
-  SyncNotifier.new,
-);
+final syncNotifierProvider = AsyncNotifierProvider<SyncNotifier, SyncState>(SyncNotifier.new);
 
 class SyncNotifier extends AsyncNotifier<SyncState> {
+  static const Duration sourceTimeout = Duration(seconds: 20);
   final _drive = DriveAppDataSync();
+  final _backup = const BackupService();
   bool _disposed = false;
   bool _syncInFlight = false;
 
@@ -81,149 +54,168 @@ class SyncNotifier extends AsyncNotifier<SyncState> {
     await SyncHealthPolicy(_db).clearAuthExpired(source);
     if (_disposed) return;
     final cur = state.valueOrNull ?? const SyncState();
-    state = AsyncData(
-      cur.copyWith(
-        moodleAuthExpired: source == 'moodle' ? false : cur.moodleAuthExpired,
-        gmailAuthExpired: source == 'gmail' ? false : cur.gmailAuthExpired,
-      ),
-    );
+    state = AsyncData(cur.copyWith(
+      moodleAuthExpired: source == 'moodle' ? false : cur.moodleAuthExpired,
+      gmailAuthExpired: source == 'gmail' ? false : cur.gmailAuthExpired,
+    ));
   }
 
-  Future<void> syncAllSources({bool manual = true}) async {
+  /// Runs a single-source retry (`'moodle'`, `'gmail'`, or `'ics'`) sharing the
+  /// exact same single-flight lock as [syncAllSources] (`UC-10.1`, `UC-10.2`).
+  Future<void> syncSingleSource(String source) =>
+      _runSync(manual: true, onlySource: source);
+
+  Future<void> syncAllSources({bool manual = true}) =>
+      _runSync(manual: manual, onlySource: null);
+
+  Future<void> _runSync({required bool manual, String? onlySource}) async {
     if (_syncInFlight || (state.valueOrNull?.isSyncing ?? false)) return;
     _syncInFlight = true;
     try {
       await _mutex.runExclusive(() async {
-      if (_disposed) return;
-      final epochAtStart = _mutex.mutationEpoch;
-      final activeSem = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
-      if (activeSem != null && activeSem.isArchived) return;
-      final activeSemId = activeSem?.id ?? kDefaultSemesterId;
-      final auth = ref.read(authNotifierProvider).valueOrNull ?? const AuthState();
-      final settings =
-          ref.read(settingsNotifierProvider).valueOrNull ?? const SettingsState();
-      final moodleClient = ref.read(moodleClientProvider);
-      final gmailClient = ref.read(gmailClientProvider);
-      final icsClient = ref.read(icsClientProvider);
-      final onlineCheck = ref.read(onlineCheckProvider);
-      final health = SyncHealthPolicy(_db);
-      final nowUtc = DateTime.now().toUtc();
+        if (_disposed) return;
+        final epochAtStart = _mutex.mutationEpoch;
+        final activeSem = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
+        if (activeSem != null && activeSem.isArchived) return;
+        final activeSemId = activeSem?.id ?? kDefaultSemesterId;
+        final auth = ref.read(authNotifierProvider).valueOrNull ?? const AuthState();
+        final settings = ref.read(settingsNotifierProvider).valueOrNull ?? const SettingsState();
+        final health = SyncHealthPolicy(_db);
+        final nowUtc = DateTime.now().toUtc();
 
-      final isOnline = await onlineCheck();
-      if (_disposed) return;
-      if (!isOnline) {
-        if (auth.moodleConnected) {
-          await health.recordSkippedOffline(source: 'moodle', nowUtc: nowUtc);
-        }
-        if (auth.gmailConnected) {
-          await health.recordSkippedOffline(source: 'gmail', nowUtc: nowUtc);
-        }
-        if (settings.icsSubscriptions.any((s) => s.enabled)) {
-          await health.recordSkippedOffline(source: 'ics', nowUtc: nowUtc);
-        }
-        final runs = await _db.loadSyncRuns(limit: 50);
-        if (!_disposed) {
-          state = AsyncData(
-            (state.valueOrNull ?? const SyncState()).copyWith(
-              isSyncing: false,
-              recentRuns: runs,
+        final isOnline = await ref.read(onlineCheckProvider)();
+        if (_disposed) return;
+        if (!isOnline) {
+          final active = <(String, bool)>[
+            ('moodle', auth.moodleConnected),
+            ('gmail', auth.gmailConnected),
+            ('ics', settings.icsSubscriptions.any((s) => s.enabled)),
+          ];
+          for (final (src, connected) in active) {
+            if ((onlySource == null || onlySource == src) && connected) {
+              await health.recordSkippedOffline(source: src, nowUtc: nowUtc);
+            }
+          }
+          final runs = await _db.loadSyncRuns(limit: 50);
+          if (!_disposed) {
+            state = AsyncData((state.valueOrNull ?? const SyncState()).copyWith(
+              isSyncing: false, clearActiveSource: true, recentRuns: runs,
               lastSyncSummary: 'Offline — showing saved schedule',
-            ),
-          );
+            ));
+          }
+          return;
         }
-        return;
-      }
 
-      if (!_disposed) {
-        state = AsyncData(
-          (state.valueOrNull ?? const SyncState()).copyWith(
-            isSyncing: true,
-            syncErrors: const [],
-          ),
-        );
-      }
-
-      final runners = SyncSourceRunners(
-        db: _db,
-        secrets: _secrets,
-        mutex: _mutex,
-        moodle: moodleClient,
-        gmail: gmailClient,
-        ics: icsClient,
-      );
-      final errors = <String>[];
-      final newChanges = <ChangeEvent>[];
-
-      try {
-        await runners.syncMoodle(
-          activeSemId: activeSemId, auth: auth,
-          isStillConnected: () => !_disposed && (ref.read(authNotifierProvider).valueOrNull?.moodleConnected ?? false),
-          nowUtc: nowUtc, epochAtStart: epochAtStart, manual: manual, errors: errors, newChanges: newChanges,
-        );
-        if (_disposed) return;
-        await runners.syncGmail(
-          activeSemId: activeSemId, auth: auth,
-          getAccessToken: () => _disposed ? Future.error(StateError('Disposed')) : ref.read(authNotifierProvider.notifier).requireGoogleAccessToken(),
-          isStillConnected: () => !_disposed && (ref.read(authNotifierProvider).valueOrNull?.gmailConnected ?? false),
-          nowUtc: nowUtc, epochAtStart: epochAtStart, manual: manual, errors: errors, newChanges: newChanges,
-        );
-        if (_disposed) return;
-        final updatedSubs = await runners.syncIcs(
-          activeSemId: activeSemId, subscriptions: settings.icsSubscriptions,
-          nowUtc: nowUtc, epochAtStart: epochAtStart, errors: errors, newChanges: newChanges,
-        );
-        if (!_disposed && _mutex.mutationEpoch == epochAtStart && updatedSubs.isNotEmpty) {
-          await ref.read(settingsNotifierProvider.notifier).saveIcsSubscriptionsMetadata(updatedSubs);
-        }
-        if (_mutex.mutationEpoch == epochAtStart && newChanges.isNotEmpty) await _db.addChangeEvents(newChanges);
-        if (_disposed) return;
-        await ref.read(coursesNotifierProvider.notifier).reload();
-        if (_disposed) return;
-        await ref.read(radarNotifierProvider.notifier).reload();
-
-        final nextAssessments = await _db.loadAssessments(semesterId: activeSemId);
-        final runs = await _db.loadSyncRuns(limit: 50);
-        final moodleExp = await health.isAuthExpired('moodle');
-        final gmailExp = await health.isAuthExpired('gmail');
         if (!_disposed) {
-          state = AsyncData(
-            (state.valueOrNull ?? const SyncState()).copyWith(
-              isSyncing: false,
-              syncErrors: errors,
-              recentRuns: runs,
-              moodleAuthExpired: moodleExp,
-              gmailAuthExpired: gmailExp,
+          state = AsyncData((state.valueOrNull ?? const SyncState()).copyWith(
+            isSyncing: true, activeSyncSource: onlySource ?? 'all', syncErrors: const [],
+          ));
+        }
+
+        final runners = SyncSourceRunners(
+          db: _db, secrets: _secrets, mutex: _mutex,
+          moodle: ref.read(moodleClientProvider),
+          gmail: ref.read(gmailClientProvider),
+          ics: ref.read(icsClientProvider),
+        );
+        final errors = <String>[];
+        final newChanges = <ChangeEvent>[];
+
+        Future<void> guarded(String src, Future<void> Function() fn) async {
+          try {
+            await fn().timeout(sourceTimeout);
+          } on TimeoutException {
+            errors.add('${src[0].toUpperCase()}${src.substring(1)} timed out after 20s.');
+            await health.recordTransientFailure(src, nowUtc);
+            await _db.recordSyncRun(SyncRun(
+              id: 'run_${src}_${DateTime.now().microsecondsSinceEpoch}',
+              source: src, status: SyncRunStatus.failedTransient,
+              startedAtIso: nowUtc.toIso8601String(),
+              finishedAtIso: DateTime.now().toUtc().toIso8601String(),
+              errorCode: 'timeout', errorMessage: 'Request timed out after 20 seconds',
+            ));
+          }
+        }
+
+        try {
+          if (onlySource == null || onlySource == 'moodle') {
+            await guarded('moodle', () => runners.syncMoodle(
+              activeSemId: activeSemId, auth: auth,
+              isStillConnected: () => !_disposed && (ref.read(authNotifierProvider).valueOrNull?.moodleConnected ?? false),
+              nowUtc: nowUtc, epochAtStart: epochAtStart, manual: manual, errors: errors, newChanges: newChanges,
+            ));
+          }
+          if (_disposed) return;
+          if (onlySource == null || onlySource == 'gmail') {
+            await guarded('gmail', () => runners.syncGmail(
+              activeSemId: activeSemId, auth: auth,
+              getAccessToken: () => _disposed
+                  ? Future.error(StateError('Disposed'))
+                  : ref.read(authNotifierProvider.notifier).requireGoogleAccessToken(),
+              isStillConnected: () => !_disposed && (ref.read(authNotifierProvider).valueOrNull?.gmailConnected ?? false),
+              nowUtc: nowUtc, epochAtStart: epochAtStart, manual: manual, errors: errors, newChanges: newChanges,
+            ));
+          }
+          if (_disposed) return;
+          if (onlySource == null || onlySource == 'ics') {
+            await guarded('ics', () async {
+              final updatedSubs = await runners.syncIcs(
+                activeSemId: activeSemId, subscriptions: settings.icsSubscriptions,
+                nowUtc: nowUtc, epochAtStart: epochAtStart, errors: errors, newChanges: newChanges,
+              );
+              if (!_disposed && _mutex.mutationEpoch == epochAtStart && updatedSubs.isNotEmpty) {
+                await ref.read(settingsNotifierProvider.notifier).saveIcsSubscriptionsMetadata(updatedSubs);
+              }
+            });
+          }
+
+          if (_mutex.mutationEpoch == epochAtStart && newChanges.isNotEmpty) {
+            await _db.addChangeEvents(newChanges);
+          }
+          if (_disposed) return;
+          await ref.read(coursesNotifierProvider.notifier).reload();
+          if (_disposed) return;
+          await ref.read(radarNotifierProvider.notifier).reload();
+
+          final nextAssessments = await _db.loadAssessments(semesterId: activeSemId);
+          final courses = await _db.loadCourses(semesterId: activeSemId);
+          final runs = await _db.loadSyncRuns(limit: 50);
+          final moodleExp = await health.isAuthExpired('moodle');
+          final gmailExp = await health.isAuthExpired('gmail');
+          if (!_disposed) {
+            final warnWord = errors.length == 1 ? 'warning' : 'warnings';
+            final updWord = newChanges.length == 1 ? 'new update' : 'new updates';
+            state = AsyncData((state.valueOrNull ?? const SyncState()).copyWith(
+              isSyncing: false, clearActiveSource: true,
+              syncErrors: errors, recentRuns: runs,
+              moodleAuthExpired: moodleExp, gmailAuthExpired: gmailExp,
               lastSyncSummary: errors.isEmpty
-                  ? 'Synced ${nextAssessments.length} items${newChanges.isNotEmpty ? ' · ${newChanges.length} new updates' : ''}'
-                  : 'Synced with ${errors.length} warning(s)',
-            ),
+                  ? 'Synced ${nextAssessments.length} items${newChanges.isNotEmpty ? ' · ${newChanges.length} $updWord' : ''}'
+                  : 'Synced with ${errors.length} $warnWord',
+            ));
+          }
+          await _notifications.syncExamReminders(
+            nextAssessments, enabled: settings.examRemindersEnabled,
+            config: settings.quietHours, courses: courses,
           );
-        }
-
-        await _notifications.syncExamReminders(
-          nextAssessments,
-          enabled: settings.examRemindersEnabled,
-        );
-        await _notifications.notifyNewChanges(
-          newChanges,
-          enabled: settings.changeAlertsEnabled,
-        );
-      } catch (e) {
-        final safe = SyncRun.sanitizeErrorMessage(e.toString()) ?? 'Unknown error';
-        if (!_disposed) {
-          state = AsyncData(
-            (state.valueOrNull ?? const SyncState()).copyWith(
-              isSyncing: false,
+          await _notifications.notifyNewChanges(
+            newChanges, enabled: settings.changeAlertsEnabled,
+            quietHours: settings.quietHours, courses: courses,
+          );
+        } catch (e) {
+          final safe = SyncRun.sanitizeErrorMessage(e.toString()) ?? 'Unknown error';
+          if (!_disposed) {
+            state = AsyncData((state.valueOrNull ?? const SyncState()).copyWith(
+              isSyncing: false, clearActiveSource: true,
               syncErrors: [...errors, 'Sync error: $safe'],
-            ),
-          );
+            ));
+          }
+        } finally {
+          final cur = state.valueOrNull;
+          if (!_disposed && cur != null && cur.isSyncing) {
+            state = AsyncData(cur.copyWith(isSyncing: false, clearActiveSource: true));
+          }
         }
-      } finally {
-        final cur = state.valueOrNull;
-        if (!_disposed && cur != null && cur.isSyncing) {
-          state = AsyncData(cur.copyWith(isSyncing: false));
-        }
-      }
       });
     } finally {
       _syncInFlight = false;
@@ -240,49 +232,65 @@ class SyncNotifier extends AsyncNotifier<SyncState> {
     return pullDriveBackup(token);
   }
 
-  Future<void> pushDriveBackup(String googleAccessToken) =>
-      _drive.push(accessToken: googleAccessToken, payload: _buildBackupPayload());
+  Future<void> pushDriveBackup(String googleAccessToken) async {
+    final payload = await _backup.buildPayload(_db, secrets: _secrets);
+    await _drive.pushV2(accessToken: googleAccessToken, payload: payload);
+  }
 
   Future<bool> pullDriveBackup(String googleAccessToken) async {
-    final payload = await _drive.pull(accessToken: googleAccessToken);
-    if (payload == null) return false;
-    await _applyBackupPayload(payload);
+    final remote = await _drive.pullV2(accessToken: googleAccessToken);
+    if (remote == null) return false;
+    final local = await _backup.buildPayload(_db, secrets: _secrets);
+    final plan = DriveBackupMerger.analyze(local: local, remote: remote);
+    await applyBackupRestore(plan.mergedPayload, mode: RestoreMode.merge);
     return true;
   }
 
-  String exportPersonalJson() =>
-      const JsonEncoder.withIndent('  ').convert(_buildBackupPayload().toJson());
-
-  Future<void> importPersonalJson(String rawJson) async {
-    final map = jsonDecode(rawJson) as Map<String, dynamic>;
-    await _applyBackupPayload(PersonalBackupPayload.fromJson(map));
+  Future<DriveMergePlan?> inspectDriveConflict() async {
+    final token = await ref.read(authNotifierProvider.notifier).requireGoogleAccessToken();
+    final remote = await _drive.pullV2(accessToken: token);
+    if (remote == null) return null;
+    final local = await _backup.buildPayload(_db, secrets: _secrets);
+    return DriveBackupMerger.analyze(local: local, remote: remote);
   }
 
-  PersonalBackupPayload _buildBackupPayload() {
+  Future<String> exportPersonalJsonAsync() => _backup.exportPlainJson(_db, secrets: _secrets);
+
+  String exportPersonalJson() {
     final c = ref.read(coursesNotifierProvider).valueOrNull;
     final r = ref.read(radarNotifierProvider).valueOrNull;
     final s = ref.read(settingsNotifierProvider).valueOrNull;
-    return PersonalBackupPayload(
-      schemaVersion: PersonalBackupPayload.currentSchema,
+    final payload = BackupPayloadV2(
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
-      schedule: c?.schedule ?? const ScheduleData(),
-      completedTopicKeys: (r?.completedTopics ?? const {}).toList(),
+      semesters: ref.read(semesterNotifierProvider).valueOrNull?.semesters ?? const [],
+      courses: c?.courses ?? const [],
+      slots: c?.slots ?? const [],
+      exceptions: c?.exceptions ?? const [],
       customEvents: r?.customEvents ?? const [],
+      completedTopicKeys: (r?.completedTopics ?? const {}).toList(),
       themeMode: s?.themeMode ?? AppThemeMode.obsidianNight,
+      quietHours: s?.quietHours ?? const QuietHoursConfig(),
     );
+    final jsonText = DriveAppDataSync.encodePrettyJson(payload.toJson());
+    PrivacyScrub.assertNoSecrets(jsonText);
+    return jsonText;
   }
 
-  Future<void> _applyBackupPayload(PersonalBackupPayload payload) async {
-    final semId = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester.id ?? kDefaultSemesterId;
-    await _db.saveCourses([for (final c in payload.schedule.courses) c.copyWith(semesterId: semId)]);
-    await _db.replaceAllSlots(payload.schedule.slots, semesterId: semId);
-    for (final k in payload.completedTopicKeys) {
-      await _db.setTopicDone(k, true);
-    }
-    for (final ev in payload.customEvents) {
-      await _db.saveCustomEvent(ev);
-    }
-    await _db.setConfig('theme_mode', payload.themeMode.name);
+  Future<Uint8List> exportEncryptedBackup(String passphrase) =>
+      _backup.exportEncrypted(_db, passphrase, secrets: _secrets);
+
+  Future<({BackupPayloadV2 payload, RestorePreview preview})> inspectBackupBytes(Uint8List bytes, {String? passphrase}) =>
+      _backup.inspectBytes(bytes, passphrase: passphrase);
+
+  Future<void> importPersonalJson(String rawJson) async {
+    final inspected = await _backup.inspectBytes(Uint8List.fromList(utf8.encode(rawJson)));
+    await applyBackupRestore(inspected.payload, mode: RestoreMode.merge);
+  }
+
+  Future<void> applyBackupRestore(BackupPayloadV2 payload, {RestoreMode mode = RestoreMode.merge}) async {
+    await _mutex.runExclusive(() => _backup.applyRestore(_db, payload, mode: mode), bumpsEpoch: true);
+    if (_disposed) return;
+    ref.invalidate(semesterNotifierProvider);
     ref.invalidate(settingsNotifierProvider);
     await ref.read(coursesNotifierProvider.notifier).reload();
     await ref.read(radarNotifierProvider.notifier).reload();

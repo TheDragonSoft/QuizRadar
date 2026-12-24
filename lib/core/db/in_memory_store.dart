@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import '../backup/backup_payload.dart';
 import '../models/models.dart';
 import 'app_store.dart';
 import 'in_memory_store_ops.dart';
@@ -244,4 +247,44 @@ class InMemoryStore implements AppStore {
   Future<void> saveCustomEvent(CustomCalendarEvent event) async => _t.events[event.id] = event;
   @override
   Future<void> deleteCustomEvent(String id) async => _t.events.remove(id);
+
+  @override
+  Future<void> applyBackupRestoreAtomic(
+    BackupPayloadV2 payload, {
+    required bool replace,
+  }) async {
+    if (replace) {
+      _t.semesters.clear();
+      _t.courses.clear();
+      _t.slots.clear();
+      _t.exceptions.clear();
+      _t.assessments.clear();
+      _t.evidence.clear();
+      _t.overrides.clear();
+      _t.checklist.clear();
+      _t.events.clear();
+      _t.topics.clear();
+    }
+    final activeSem = payload.semesters.firstWhere(
+      (s) => s.isActive && !s.isArchived,
+      orElse: () => payload.semesters.first,
+    );
+    for (final k in _t.semesters.keys.toList()) {
+      _t.semesters[k] = _t.semesters[k]!.copyWith(isActive: false);
+    }
+    for (final sem in payload.semesters) {
+      _t.semesters[sem.id] = sem.copyWith(isActive: sem.id == activeSem.id && !sem.isArchived);
+    }
+    for (final c in payload.courses) { _t.courses[c.id] = c; }
+    for (final s in payload.slots) { _t.slots[s.id] = s; }
+    for (final ex in payload.exceptions) { _t.exceptions[ex.id] = ex; }
+    for (final a in payload.assessments) { _t.assessments[a.id] = a; }
+    for (final ov in payload.overrides) { _t.overrides[ov.assessmentId] = ov; }
+    for (final item in payload.checklistItems) { _t.checklist[item.id] = item; }
+    for (final key in payload.completedTopicKeys) { _t.topics.add(key); }
+    for (final ev in payload.customEvents) { _t.events[ev.id] = ev; }
+    _t.kv['theme_mode'] = payload.themeMode.name;
+    _t.kv['quiet_hours_json'] = jsonEncode(payload.quietHours.toJson());
+    _t.kv['onboarding_done'] = '1';
+  }
 }

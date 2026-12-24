@@ -524,6 +524,39 @@ void main() {
 
       expect(await sync.pull(accessToken: 'drive-tok'), isNull);
     });
+
+    test('translates 403 accessNotConfigured and insufficientPermissions cleanly', () async {
+      for (final (reason, expectedText) in [
+        ('accessNotConfigured', 'Google Drive API is disabled'),
+        ('insufficientPermissions', 'Drive backup permission was not granted'),
+      ]) {
+        final dio = Dio()
+          ..httpClientAdapter = _MockAdapter(
+            (_, __) => _MockResponse(
+              statusCode: 403,
+              body: jsonEncode({
+                'error': {
+                  'code': 403,
+                  'message': 'Forbidden',
+                  'errors': [{'reason': reason}],
+                },
+              }),
+              contentType: 'application/json',
+            ),
+          );
+        final sync = DriveAppDataSync(dio: dio);
+        await expectLater(
+          () => sync.pull(accessToken: 'drive-tok'),
+          throwsA(
+            isA<DriveSyncException>().having(
+              (e) => e.message,
+              'message',
+              contains(expectedText),
+            ),
+          ),
+        );
+      }
+    });
   });
 
   group('IcsFeedClient', () {

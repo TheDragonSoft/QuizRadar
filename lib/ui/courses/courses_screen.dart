@@ -6,7 +6,9 @@ import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import 'course_detail_screen.dart';
 import 'course_editor_sheet.dart';
+import 'course_hub_card.dart';
 import 'course_merge_dialog.dart';
+import 'mobile_courses_view.dart';
 
 /// Subject-first Courses Hub (`UC-02.1`–`02.7`) with master-detail split on
 /// tablet/desktop (`>= 600px`) and clean push navigation on mobile.
@@ -51,6 +53,26 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (constraints.maxWidth < 600) {
+          return MobileCoursesView(
+            appState: appState,
+            isReadOnly: isReadOnly,
+            onAddCourse: () => showCourseEditorSheet(context),
+            onOpenCourse: (course) => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => CourseDetailScreen(
+                  courseId: course.id,
+                  onEdit: (crs) => showCourseEditorSheet(context, existing: crs),
+                  onSelectAssessment: widget.onSelectAssessment,
+                ),
+              ),
+            ),
+            onEditCourse: (course) => showCourseEditorSheet(context, existing: course),
+            onMergeCourse: (course) => showMergeCoursesDialog(context, ref, primary: course, candidates: appState.courses),
+            onDeleteCourse: (course) => showDeleteCourseDialog(context, ref, course),
+            onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
+          );
+        }
         final isSplit = constraints.maxWidth >= 600 && appState.courses.isNotEmpty;
         final masterWidth = constraints.maxWidth >= 1100 ? 350.0 : (constraints.maxWidth >= 900 ? 310.0 : 252.0);
 
@@ -131,7 +153,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                     final attItems = appState.grades.where((g) => g.courseId == course.id && g.isAttendance && g.computedPercent != null).toList();
                     final attPct = attItems.isEmpty ? null : attItems.first.computedPercent;
 
-                    return _CourseHubCard(
+                    return CourseHubCard(
                       course: course,
                       selected: selected,
                       upcomingCount: upcomingCount,
@@ -181,117 +203,6 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
           ],
         );
       },
-    );
-  }
-}
-
-class _CourseHubCard extends StatelessWidget {
-  const _CourseHubCard({
-    required this.course,
-    required this.selected,
-    required this.upcomingCount,
-    required this.attendancePct,
-    required this.isReadOnly,
-    required this.canMerge,
-    required this.onTap,
-    required this.onEdit,
-    required this.onMerge,
-    required this.onDelete,
-  });
-
-  final Course course;
-  final bool selected, isReadOnly, canMerge;
-  final int upcomingCount;
-  final double? attendancePct;
-  final VoidCallback onTap, onEdit, onMerge, onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.obs;
-    final accent = parseHexColor(course.colorHex);
-    final belowAtt = attendancePct != null && attendancePct! < course.attendanceTargetPercent;
-    final subtitleParts = [
-      if (!course.id.startsWith('course_')) course.id,
-      if (course.studentSection != null) course.studentSection!,
-      if (upcomingCount > 0) '$upcomingCount due',
-    ];
-
-    return Material(
-      color: selected ? c.surfaceElevated : c.surface,
-      borderRadius: ObservatoryRadius.card,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: ObservatoryRadius.card,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: ObservatoryRadius.card,
-            border: Border.all(color: selected ? c.accent : c.hairline, width: selected ? 1.5 : 1),
-          ),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  width: 4,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(11)),
-                  ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 11, 6, 11),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                course.displayName,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c.ink),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                subtitleParts.join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: ObservatoryType.mono(context, size: 11.5),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          attendancePct != null ? '${attendancePct!.toStringAsFixed(0)}%' : kUnknownDisplay,
-                          style: ObservatoryType.mono(context, size: 12, weight: FontWeight.w600, color: belowAtt ? c.high : c.inkMuted),
-                        ),
-                        if (!isReadOnly)
-                          PopupMenuButton<String>(
-                            tooltip: 'Options for ${course.displayName}',
-                            icon: Icon(Icons.more_vert_rounded, size: 18, color: c.inkMuted),
-                            onSelected: (v) {
-                              if (v == 'edit') onEdit();
-                              if (v == 'merge') onMerge();
-                              if (v == 'delete') onDelete();
-                            },
-                            itemBuilder: (_) => [
-                              const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                              if (canMerge) const PopupMenuItem(value: 'merge', child: Text('Merge duplicate…')),
-                              PopupMenuItem(value: 'delete', child: Text('Delete', style: TextStyle(color: c.critical))),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

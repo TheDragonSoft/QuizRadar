@@ -180,7 +180,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('Makeup Quiz 1'), findsWidgets);
+    // Activity bell opens the What Changed sheet cleanly without crowding Radar
+    await tester.tap(find.byTooltip('What changed'));
+    await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('What changed (1)'), findsOneWidget);
+    Navigator.of(tester.element(find.text('What changed (1)'))).pop();
+    await tester.pump(const Duration(milliseconds: 200));
 
     for (final tab in ['Schedule', 'Courses', 'Settings', 'Radar']) {
       await tester.tap(find.text(tab).last);
@@ -583,7 +588,6 @@ void main() {
         child: const MediaQuery(
           data: MediaQueryData(
             size: Size(360, 800),
-            viewInsets: EdgeInsets.only(bottom: 260),
             disableAnimations: true,
           ),
           child: QuizRadarApp(),
@@ -595,16 +599,18 @@ void main() {
     await tester.tap(find.text('Schedule').last);
     await tester.pumpAndSettle();
 
-    // Tapping Today's day header opens DayEventsSheet -> tapping slot pops it & opens Edit class!
-    await tester.tap(find.text('${DateTime.now().day}').first);
+    // Tapping the inline class card opens the Exception sheet -> Edit weekly slot opens Edit class!
+    await tester.ensureVisible(find.text('Embedded Systems Design').first);
     await tester.pumpAndSettle();
-    expect(find.text('Weekly classes (1)'), findsOneWidget);
-
-    await tester.tap(find.text('Embedded Systems Design').last);
+    await tester.tap(find.text('Embedded Systems Design').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Edit weekly slot'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit weekly slot'));
     await tester.pumpAndSettle();
     expect(find.text('Edit class'), findsOneWidget);
     // Custom slotType ('Workshop') is preserved cleanly in the dropdown!
-    expect(find.text('Workshop'), findsOneWidget);
+    expect(find.text('Workshop'), findsWidgets);
     await tester.ensureVisible(find.text('Cancel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));

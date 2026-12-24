@@ -15,6 +15,7 @@ import 'radar_changes_strip.dart';
 import 'radar_empty_and_alerts.dart';
 import 'radar_filter_bar.dart';
 import 'radar_filters_helper.dart';
+import 'radar_mobile_body.dart';
 
 /// Academic Radar master workspace (`UC-04.1`–`04.2`, `UC-08.6`, `UC-09.1`–`09.2`).
 class RadarScreen extends ConsumerStatefulWidget {
@@ -41,6 +42,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
   RadarTimeBucket _bucket = RadarTimeBucket.upcoming;
   RadarTypeFilter _typeFilter = RadarTypeFilter.all;
   String? _courseFilter;
+  bool _mobileSearchOpen = false;
   final _searchCtrl = TextEditingController();
   final _listFocusNode = FocusNode(debugLabel: 'radar_list');
 
@@ -52,12 +54,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
   }
 
   List<Assessment> _applyFilters(AppState appState, DateTime now) => filterRadarAssessments(
-    appState: appState,
-    now: now,
-    bucket: _bucket,
-    typeFilter: _typeFilter,
-    courseFilter: _courseFilter,
-    query: _searchCtrl.text,
+    appState: appState, now: now, bucket: _bucket, typeFilter: _typeFilter,
+    courseFilter: _courseFilter, query: _searchCtrl.text,
   );
 
   Future<void> _toggleDoneWithUndo(Assessment a) async {
@@ -68,12 +66,10 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(isDone ? 'Marked active: ${a.title}' : 'Marked done: ${a.title}'),
-          action: SnackBarAction(label: 'Undo', onPressed: () => radar.restoreAssessment(snap)),
-        ),
-      );
+      ..showSnackBar(SnackBar(
+        content: Text(isDone ? 'Marked active: ${a.title}' : 'Marked done: ${a.title}'),
+        action: SnackBarAction(label: 'Undo', onPressed: () => radar.restoreAssessment(snap)),
+      ));
   }
 
   Future<void> _dismissOrRestoreWithUndo(Assessment a) async {
@@ -85,12 +81,10 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(isDismissed ? 'Restored: ${a.title}' : 'Dismissed: ${a.title}'),
-          action: SnackBarAction(label: 'Undo', onPressed: () => radar.restoreAssessment(snap)),
-        ),
-      );
+      ..showSnackBar(SnackBar(
+        content: Text(isDismissed ? 'Restored: ${a.title}' : 'Dismissed: ${a.title}'),
+        action: SnackBarAction(label: 'Undo', onPressed: () => radar.restoreAssessment(snap)),
+      ));
   }
 
   void _stepSelection(List<Assessment> items, int delta) {
@@ -127,22 +121,46 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
         a.effectiveLifecycleState == AssessmentLifecycleState.conflicted ||
         a.effectiveConfidence == ConfidenceTier.conflicted).length;
     const detector = ConflictDetector();
-    final crunches = detector.detectCrunchClusters(
-      appState.assessments,
-      refDate: now,
-      courses: appState.courses,
-    );
+    final crunches = detector.detectCrunchClusters(appState.assessments, refDate: now, courses: appState.courses);
     final collisions = detector.detectClassCollisions(
-      assessments: appState.assessments,
-      schedule: appState.schedule,
-      exceptions: appState.scheduleExceptions,
-      refDate: now,
-      weekAAnchorIso: appState.viewingSemester?.weekAAnchorIso,
+      assessments: appState.assessments, schedule: appState.schedule,
+      exceptions: appState.scheduleExceptions, refDate: now, weekAAnchorIso: appState.viewingSemester?.weekAAnchorIso,
     );
     final unseenChanges = appState.changes.where((e) => !e.seen).toList();
     final visible = _applyFilters(appState, now);
 
-    final listView = ListView(
+    final Widget listView = isCompact
+        ? MobileRadarBody(
+            appState: appState, now: now, nextUp: nextUp, visible: visible,
+            unseenChanges: unseenChanges, conflictCount: conflictCount,
+            hasConnected: hasConnected, isReadOnly: isReadOnly,
+            bucket: _bucket, typeFilter: _typeFilter, courseFilter: _courseFilter,
+            searchOpen: _mobileSearchOpen, searchCtrl: _searchCtrl,
+            onToggleSearch: () => setState(() {
+              _mobileSearchOpen = !_mobileSearchOpen;
+              if (!_mobileSearchOpen) _searchCtrl.clear();
+            }),
+            onSearchChanged: (_) => setState(() {}),
+            onSelectBucket: (b) => setState(() => _bucket = b),
+            onToggleConflicts: () => setState(() => _typeFilter =
+                _typeFilter == RadarTypeFilter.conflicts ? RadarTypeFilter.all : RadarTypeFilter.conflicts),
+            onTypeChanged: (t) => setState(() => _typeFilter = t),
+            onCourseChanged: (cid) => setState(() => _courseFilter = cid),
+            onResetFilters: () => setState(() {
+              _bucket = RadarTimeBucket.upcoming; _typeFilter = RadarTypeFilter.all;
+              _courseFilter = null; _searchCtrl.clear();
+            }),
+            onSelectAssessment: widget.onSelectAssessment,
+            onSelectChange: widget.onSelectChange,
+            onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
+            onToggleDone: _toggleDoneWithUndo,
+            onDismissOrRestore: _dismissOrRestoreWithUndo,
+            onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
+            onOpenSettings: widget.onOpenSettings,
+            onImportTimetable: () => showTimetableImport(context),
+            onAddAssessment: () => showAssessmentFormSheet(context),
+          )
+        : ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(isCompact ? 14 : 22, 16, isCompact ? 14 : 22, 28),
       children: [
@@ -205,14 +223,9 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
         const SizedBox(height: 12),
         if (visible.isEmpty)
           RadarEmptyState(
-            hasAnyAssessments: appState.assessments.isNotEmpty,
-            hasConnectedSources: hasConnected,
-            isReadOnly: isReadOnly,
+            hasAnyAssessments: appState.assessments.isNotEmpty, hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
             onResetFilters: () => setState(() {
-              _bucket = RadarTimeBucket.upcoming;
-              _typeFilter = RadarTypeFilter.all;
-              _courseFilter = null;
-              _searchCtrl.clear();
+              _bucket = RadarTimeBucket.upcoming; _typeFilter = RadarTypeFilter.all; _courseFilter = null; _searchCtrl.clear();
             }),
             onOpenSettings: widget.onOpenSettings,
             onImportTimetable: () => showTimetableImport(context),

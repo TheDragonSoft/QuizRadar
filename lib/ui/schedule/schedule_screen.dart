@@ -7,6 +7,7 @@ import '../../state/app_controller.dart';
 import '../import/timetable_import_dialog.dart';
 import 'custom_event_sheet.dart';
 import 'day_events_sheet.dart';
+import 'mobile_schedule_view.dart';
 import 'schedule_exception_sheet.dart';
 import 'schedule_toolbar.dart';
 import 'schedule_week_grid.dart';
@@ -37,6 +38,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
   late DateTime _anchor = widget.initialDate ?? DateTime.now();
   bool _userPickedMode = false;
+  bool _mobileForceGrid = false;
 
   @override
   void didUpdateWidget(covariant ScheduleScreen oldWidget) {
@@ -148,6 +150,29 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     final sem = appState.viewingSemester;
     final parity = sem != null ? sem.parityFor(days.first) : weekParityForSemesterDate(days.first);
 
+    if (isCompact && !_mobileForceGrid) {
+      return MobileScheduleView(
+        appState: appState, selectedDate: _anchor,
+        weekDays: _visibleDays(CalendarViewMode.week),
+        weekParity: sem != null ? sem.parityFor(_anchor) : weekParityForSemesterDate(_anchor),
+        isReadOnly: isReadOnly,
+        onSelectDate: (d) => setState(() => _anchor = d),
+        onStepWeek: (dir) => setState(() => _anchor = _anchor.add(Duration(days: 7 * dir))),
+        onJumpToday: () => setState(() => _anchor = DateTime.now()),
+        onTapSession: (session) {
+          if (isReadOnly) return;
+          showScheduleExceptionSheet(context, session: session,
+            onEditRecurringSlot: session.baseSlot == null ? null : () => _openSlotEditor(appState, existing: session.baseSlot));
+        },
+        onTapAssessment: widget.onSelectAssessment,
+        onTapCustomEvent: (ev) { if (!isReadOnly) showCustomEventSheet(context, existing: ev); },
+        onImportTimetable: () => showTimetableImport(context),
+        onAddSlot: () => _openSlotEditor(appState),
+        onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
+        onSwitchToGrid: () => setState(() => _mobileForceGrid = true),
+      );
+    }
+
     final sessionsByDate = <String, List<ResolvedClassSession>>{};
     final assessByDate = <String, List<Assessment>>{};
     final eventsByDate = <String, List<CustomCalendarEvent>>{};
@@ -213,26 +238,14 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                       children: [
                         Text('No weekly classes yet', style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: 6),
-                        Text(
-                          'Import a screenshot of your university timetable or add your first class slot manually.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 16),
-                        if (!isReadOnly)
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              FilledButton(
-                                onPressed: () => showTimetableImport(context),
-                                child: const Text('Import timetable'),
-                              ),
-                              OutlinedButton(
-                                onPressed: () => _openSlotEditor(appState),
-                                child: const Text('Add class slot'),
-                              ),
-                            ],
-                          ),
+                        Text('Import a screenshot of your university timetable or add your first class slot manually.', style: Theme.of(context).textTheme.bodySmall),
+                        if (!isReadOnly) ...[
+                          const SizedBox(height: 16),
+                          Wrap(spacing: 8, runSpacing: 8, children: [
+                            FilledButton(onPressed: () => showTimetableImport(context), child: const Text('Import timetable')),
+                            OutlinedButton(onPressed: () => _openSlotEditor(appState), child: const Text('Add class slot')),
+                          ]),
+                        ],
                       ],
                     ),
                   ),

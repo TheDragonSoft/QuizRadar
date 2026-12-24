@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
@@ -20,9 +19,12 @@ import '../schedule/schedule_screen.dart';
 import '../settings/settings_screen.dart';
 import 'command_palette.dart';
 import 'desktop_sidebar.dart';
+import 'mobile_add_sheet.dart';
+import 'mobile_floating_dock.dart';
 import 'shell_inspector_sheets.dart';
 import 'shell_shortcuts.dart';
 import 'shell_status_banners.dart';
+import '../schedule/custom_event_sheet.dart';
 
 enum AppTab { radar, schedule, courses, settings }
 
@@ -238,10 +240,8 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
     return CallbackShortcuts(
       bindings: buildShellShortcuts(
-        onOpenPalette: () => _openPalette(appState, dockInspector),
-        onSync: _triggerManualSync,
-        onNewAssessment: () => _openNewAssessment(appState),
-        onSelectTab: (t) => setState(() => _tab = t),
+        onOpenPalette: () => _openPalette(appState, dockInspector), onSync: _triggerManualSync,
+        onNewAssessment: () => _openNewAssessment(appState), onSelectTab: (t) => setState(() => _tab = t),
         onEscape: () { if (_selectedAssessment != null || _selectedChange != null) setState(() { _selectedAssessment = null; _selectedChange = null; }); },
       ),
       child: Focus(
@@ -274,21 +274,25 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
                       Expanded(child: tabBody),
                       ...inspectorPane,
                     ]))
-                  : SafeArea(child: tabBody),
-          bottomNavigationBar: (isDesktop || isTablet) ? null : NavigationBar(
-            selectedIndex: _tab.index, height: 64,
-            onDestinationSelected: (idx) { HapticFeedback.selectionClick(); setState(() => _tab = AppTab.values[idx]); },
-            destinations: [
-              NavigationDestination(
-                icon: Badge(isLabelVisible: appState.unseenChangeCount > 0, label: Text('${appState.unseenChangeCount}'), child: const Icon(Icons.radar_outlined)),
-                selectedIcon: Badge(isLabelVisible: appState.unseenChangeCount > 0, label: Text('${appState.unseenChangeCount}'), child: const Icon(Icons.radar)),
-                label: 'Radar',
-              ),
-              const NavigationDestination(icon: Icon(Icons.calendar_view_week_outlined), selectedIcon: Icon(Icons.calendar_view_week), label: 'Schedule'),
-              const NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'Courses'),
-              const NavigationDestination(icon: Icon(Icons.tune_outlined), selectedIcon: Icon(Icons.tune), label: 'Settings'),
-            ],
-          ),
+                  : Stack(children: [
+                      Positioned.fill(child: tabBody),
+                      if (MediaQuery.viewInsetsOf(context).bottom < 100)
+                        Positioned(
+                          left: 0, right: 0, bottom: 0,
+                          child: MobileFloatingDock(
+                            activeTab: _tab, unseenCount: appState.unseenChangeCount,
+                            isReadOnly: appState.isViewingArchived,
+                            onSelectTab: (t) => setState(() => _tab = t),
+                            onTapFab: () => showMobileFabAddSheet(
+                              context, activeTab: _tab,
+                              onAddAssessment: () => _openNewAssessment(appState),
+                              onAddCourse: () => showCourseEditorSheet(context),
+                              onImportTimetable: () => showTimetableImport(context),
+                              onAddPersonalEvent: () => showCustomEventSheet(context),
+                            ),
+                          ),
+                        ),
+                    ]),
         ),
       ),
     );

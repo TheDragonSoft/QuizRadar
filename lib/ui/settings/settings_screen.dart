@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import 'mobile_settings_view.dart';
 import 'settings_ai_card.dart';
 import 'settings_appearance_card.dart';
 import 'settings_background_card.dart';
@@ -163,6 +164,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ],
+          );
+        }
+
+        if (isCompact) {
+          return MobileSettingsHub(
+            appState: appState,
+            statusBanner: statusBanner,
+            appearanceCard: appearanceCard,
+            semestersCard: semestersCard,
+            moodleCard: moodleCard,
+            googleCard: googleCard,
+            alertsCard: alertsCard,
+            backgroundCard: backgroundCard,
+            diagnosticsCard: diagnosticsCard,
+            icsCard: icsCard,
+            aiCard: aiCard,
+            updatesCard: updatesCard,
+            onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
           );
         }
 

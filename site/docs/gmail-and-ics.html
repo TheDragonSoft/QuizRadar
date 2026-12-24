@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Gmail &amp; ICS Feeds — QuizRadar Docs</title>
+  <meta name="description" content="Connect read-only Gmail announcement scanning, personal Google Drive backups, and HTTPS ICS calendar subscriptions.">
+  <link rel="canonical" href="https://thedragonsoft.github.io/QuizRadar/docs/gmail-and-ics.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Gmail &amp; ICS Feeds — QuizRadar Docs">
+  <meta property="og:description" content="Read-only Gmail OAuth PKCE scanning and RFC 5545 ICS calendar feed setup.">
+  <meta property="og:url" content="https://thedragonsoft.github.io/QuizRadar/docs/gmail-and-ics.html">
+  <meta property="og:image" content="https://thedragonsoft.github.io/QuizRadar/assets/brand/og-card.png">
+  <link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/brand/favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+  <script src="../scripts/theme-init.js"></script>
+  <link rel="stylesheet" href="../styles/tokens.css">
+  <link rel="stylesheet" href="../styles/layout.css">
+  <link rel="stylesheet" href="../styles/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
+        <img class="brand-wordmark only-dawn" src="../assets/brand/mark_wordmark_light.svg" alt="QuizRadar" width="158" height="36">
+        <img class="brand-wordmark only-night" src="../assets/brand/mark_wordmark_dark.svg" alt="QuizRadar" width="158" height="36">
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a class="nav-link" href="../index.html">Overview</a>
+        <a class="nav-link" href="../download/index.html">Download</a>
+        <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+        <a class="nav-link" href="../changelog/index.html">Changelog</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to Solar Dawn theme">Solar Dawn</button>
+        <details class="mobile-menu">
+          <summary>Menu</summary>
+          <nav class="mobile-menu-panel" aria-label="Mobile primary">
+            <a class="nav-link" href="../index.html">Overview</a>
+            <a class="nav-link" href="../download/index.html">Download</a>
+            <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+            <a class="nav-link" href="../changelog/index.html">Changelog</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="page-header">
+      <div class="container">
+        <h1>Gmail &amp; ICS feeds</h1>
+        <p>Catch last-minute professor emails and subscribe to Moodle, Outlook, or Google Calendar <span class="mono">.ics</span> feeds.</p>
+      </div>
+    </div>
+
+    <div class="container docs-layout">
+      <aside class="docs-sidebar" aria-label="Documentation">
+        <p class="docs-sidebar-title">Guides</p>
+        <ul class="docs-nav-list">
+          <li><a href="./index.html">Documentation hub</a></li>
+          <li><a href="./moodle-setup.html">Moodle setup</a></li>
+          <li><a href="./gmail-and-ics.html" aria-current="page">Gmail &amp; ICS feeds</a></li>
+          <li><a href="./timetable-ocr.html">Timetable OCR</a></li>
+          <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+          <li><a href="./troubleshooting.html">Troubleshooting</a></li>
+        </ul>
+      </aside>
+
+      <div>
+        <details class="docs-mobile-nav">
+          <summary>Browse documentation</summary>
+          <ul class="docs-nav-list">
+            <li><a href="./index.html">Documentation hub</a></li>
+            <li><a href="./moodle-setup.html">Moodle setup</a></li>
+            <li><a href="./gmail-and-ics.html" aria-current="page">Gmail &amp; ICS feeds</a></li>
+            <li><a href="./timetable-ocr.html">Timetable OCR</a></li>
+            <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+            <li><a href="./troubleshooting.html">Troubleshooting</a></li>
+          </ul>
+        </details>
+
+        <article class="prose">
+          <h2>Connecting Gmail (read-only OAuth 2.0 PKCE)</h2>
+          <p>QuizRadar signs in through your system browser using OAuth 2.0 with PKCE (<span class="mono">S256</span>). It requests strictly minimal scopes:</p>
+          <ul>
+            <li><span class="mono">gmail.readonly</span> — reads incoming university announcements without permission to send, modify, or delete mail.</li>
+            <li><span class="mono">drive.appdata</span> — stores your optional personal backup inside a hidden app-only Drive folder; QuizRadar cannot see any other Drive files.</li>
+          </ul>
+          <p>During parsing, QuizRadar automatically strips English and Arabic quoted reply chains so older dates in forwarded threads never overwrite a new deadline, and ignores promotional or social mail.</p>
+
+          <h2>Subscribing to ICS calendar feeds</h2>
+          <ol>
+            <li>Copy the calendar export URL from Moodle (Calendar &gt; Export calendar), Outlook, or Google Calendar.</li>
+            <li>In QuizRadar, open <strong>Settings</strong> and locate the <strong>Calendar feeds (.ics)</strong> card.</li>
+            <li>Paste the <span class="mono">https://</span> or <span class="mono">webcal://</span> link (QuizRadar normalizes <span class="mono">webcal://</span> to <span class="mono">https://</span> and rejects plaintext <span class="mono">http://</span>).</li>
+            <li>Give the feed a clear label and save. QuizRadar supports up to 10 active feeds with conditional <span class="mono">ETag</span> caching, RFC 5545 <span class="mono">TZID</span> timezones, <span class="mono">RRULE</span> expansion, and <span class="mono">STATUS:CANCELLED</span> handling.</li>
+          </ol>
+
+          <div class="callout">
+            <p>Query tokens embedded in private ICS URLs (such as <span class="mono">authtoken=</span>) are automatically redacted in the Settings UI, sync diagnostics, and exported backups.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>QuizRadar v7.0. Local-first academic radar for Windows and Android.</p>
+      <div class="footer-links">
+        <a href="../index.html">Overview</a>
+        <a href="../download/index.html">Download</a>
+        <a href="../changelog/index.html">Changelog</a>
+        <a href="https://github.com/TheDragonSoft/QuizRadar" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../scripts/site.js" defer></script>
+</body>
+</html>

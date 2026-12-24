@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Troubleshooting — QuizRadar Docs</title>
+  <meta name="description" content="Solutions for Moodle VPN or captive portal errors, Windows SmartScreen prompts, Android battery optimization, and sync diagnostics.">
+  <link rel="canonical" href="https://thedragonsoft.github.io/QuizRadar/docs/troubleshooting.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Troubleshooting — QuizRadar Docs">
+  <meta property="og:description" content="Common fixes for Moodle TLS/VPN, Windows SmartScreen, and Android notifications.">
+  <meta property="og:url" content="https://thedragonsoft.github.io/QuizRadar/docs/troubleshooting.html">
+  <meta property="og:image" content="https://thedragonsoft.github.io/QuizRadar/assets/brand/og-card.png">
+  <link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/brand/favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+  <script src="../scripts/theme-init.js"></script>
+  <link rel="stylesheet" href="../styles/tokens.css">
+  <link rel="stylesheet" href="../styles/layout.css">
+  <link rel="stylesheet" href="../styles/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
+        <img class="brand-wordmark only-dawn" src="../assets/brand/mark_wordmark_light.svg" alt="QuizRadar" width="158" height="36">
+        <img class="brand-wordmark only-night" src="../assets/brand/mark_wordmark_dark.svg" alt="QuizRadar" width="158" height="36">
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a class="nav-link" href="../index.html">Overview</a>
+        <a class="nav-link" href="../download/index.html">Download</a>
+        <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+        <a class="nav-link" href="../changelog/index.html">Changelog</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to Solar Dawn theme">Solar Dawn</button>
+        <details class="mobile-menu">
+          <summary>Menu</summary>
+          <nav class="mobile-menu-panel" aria-label="Mobile primary">
+            <a class="nav-link" href="../index.html">Overview</a>
+            <a class="nav-link" href="../download/index.html">Download</a>
+            <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+            <a class="nav-link" href="../changelog/index.html">Changelog</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="page-header">
+      <div class="container">
+        <h1>Troubleshooting</h1>
+        <p>Fast fixes for university networks, Windows SmartScreen, Android notifications, and timetable OCR.</p>
+      </div>
+    </div>
+
+    <div class="container docs-layout">
+      <aside class="docs-sidebar" aria-label="Documentation">
+        <p class="docs-sidebar-title">Guides</p>
+        <ul class="docs-nav-list">
+          <li><a href="./index.html">Documentation hub</a></li>
+          <li><a href="./moodle-setup.html">Moodle setup</a></li>
+          <li><a href="./gmail-and-ics.html">Gmail &amp; ICS feeds</a></li>
+          <li><a href="./timetable-ocr.html">Timetable OCR</a></li>
+          <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+          <li><a href="./troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+        </ul>
+      </aside>
+
+      <div>
+        <details class="docs-mobile-nav">
+          <summary>Browse documentation</summary>
+          <ul class="docs-nav-list">
+            <li><a href="./index.html">Documentation hub</a></li>
+            <li><a href="./moodle-setup.html">Moodle setup</a></li>
+            <li><a href="./gmail-and-ics.html">Gmail &amp; ICS feeds</a></li>
+            <li><a href="./timetable-ocr.html">Timetable OCR</a></li>
+            <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+            <li><a href="./troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+          </ul>
+        </details>
+
+        <article class="prose">
+          <h2>Moodle reports a captive portal or TLS error</h2>
+          <p>Campus Wi-Fi login pages often intercept HTTPS traffic and return an HTML sign-in page instead of Moodle JSON. Complete the campus Wi-Fi sign-in in your browser (or connect to your university VPN if Moodle is intranet-only), then open <strong>Settings &gt; Sync diagnostics</strong> and click <strong>Retry</strong> next to Moodle.</p>
+
+          <h2>Moodle or Google says "Session expired"</h2>
+          <p>Universities periodically rotate Moodle mobile keys and revoke OAuth tokens after password resets. QuizRadar pauses background retries automatically so your account is never locked out. Open <strong>Settings</strong> and reconnect the expired source to resume syncing.</p>
+
+          <h2>Windows SmartScreen warns "Windows protected your PC"</h2>
+          <p>Community-published builds are not signed with a commercial EV certificate. Always verify the zip file against <span class="mono">SHA256SUMS.txt</span> on the <a href="../download/index.html">Download page</a>, then click <strong>More info</strong> and <strong>Run anyway</strong> on first launch.</p>
+
+          <h2>Android reminders arrive late or not at all</h2>
+          <ol>
+            <li>Open <strong>Settings &gt; Alerts &amp; reminders</strong> in QuizRadar and check whether the system notification permission banner is shown.</li>
+            <li>In Android OS settings for QuizRadar, set <strong>Battery</strong> to <strong>Unrestricted</strong> so OEM battery managers do not defer scheduled exam alarms.</li>
+            <li>Check <strong>Quiet hours</strong> if overnight updates are being held for your Morning Digest.</li>
+          </ol>
+
+          <h2>Timetable OCR misses rooms or merges two columns</h2>
+          <p>Crop the screenshot tightly around the weekly grid without browser toolbars or side panels. If the table uses very low-contrast text, switch to On-Device Vision or a local vision model in <strong>Settings &gt; AI &amp; OCR</strong> and retry.</p>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>QuizRadar v7.0. Local-first academic radar for Windows and Android.</p>
+      <div class="footer-links">
+        <a href="../index.html">Overview</a>
+        <a href="../download/index.html">Download</a>
+        <a href="../changelog/index.html">Changelog</a>
+        <a href="https://github.com/TheDragonSoft/QuizRadar" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../scripts/site.js" defer></script>
+</body>
+</html>

@@ -31,7 +31,7 @@
 | `QG-LOC` | G6 | Automated CI script verifying 100% of `lib/**/*.dart` `<= 300 LOC` | M1–M5 | `Verified` (`./tool/check_loc.sh --strict` exits 0 across 100% of `lib/**/*.dart` in M5; 3/3 Approve) |
 | `QG-CORPUS` | G3 | 55+ Gold Corpus fixtures passing at ≥ 95% accuracy, 0% fabricated fields | M2–M3 | `Verified` (65/65 fixtures passing at 100%: 20 Announcements + 15 Emails + 10 Reconciliation + 10 ICS + 10 Timetable OCR, 0% fabricated) |
 | `QG-ICONS` | G5 | Master SVG + deterministic icon build (Windows, Android, Linux, Tray, Web) | M6 | `Verified` (`python3 tool/build_icons.py --check` + `m6_brand_and_icons_test.dart` + Win32 3-state tray + Android adaptive/monochrome + real-font OG card; 3/3 Approve) |
-| `QG-SITE` | G5 | Static `site/` showcase + downloads + docs live-ready & 3/3 Specialist approved | M7 | `Planned` |
+| `QG-SITE` | G5 | Static `site/` showcase + downloads + docs live-ready & 3/3 Specialist approved | M7 | `Verified` (9 static pages, self-hosted fonts/assets, strict CSP, `python3 tool/verify_site.py`, `.github/workflows/pages.yml`, 8 Chromium Dawn/Night Desktop+Mobile screenshots; 3/3 Approve) |
 | `QG-RELEASE` | G4, G6 | Real Windows PC staging QA + Android APK QA + `v7.0.0` Git tag | M8 | `Planned` |
 
 > **Per-UC Granular Sign-Off Log:** As each slice completes, append verified UC IDs directly beneath the corresponding subsystem or open a per-milestone checklist row so 78/78 atomic UCs are explicitly audited before `M8` (`v7.0.0` Tag).

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Timetable OCR — QuizRadar Docs</title>
+  <meta name="description" content="Scan weekly university timetables offline on Windows and Android with confidence flags, room editing, and Merge or Replace commits.">
+  <link rel="canonical" href="https://thedragonsoft.github.io/QuizRadar/docs/timetable-ocr.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Timetable OCR — QuizRadar Docs">
+  <meta property="og:description" content="Offline timetable screenshot scanning, confidence preview, and optional local/BYOK vision AI.">
+  <meta property="og:url" content="https://thedragonsoft.github.io/QuizRadar/docs/timetable-ocr.html">
+  <meta property="og:image" content="https://thedragonsoft.github.io/QuizRadar/assets/brand/og-card.png">
+  <link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/brand/favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+  <script src="../scripts/theme-init.js"></script>
+  <link rel="stylesheet" href="../styles/tokens.css">
+  <link rel="stylesheet" href="../styles/layout.css">
+  <link rel="stylesheet" href="../styles/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
+        <img class="brand-wordmark only-dawn" src="../assets/brand/mark_wordmark_light.svg" alt="QuizRadar" width="158" height="36">
+        <img class="brand-wordmark only-night" src="../assets/brand/mark_wordmark_dark.svg" alt="QuizRadar" width="158" height="36">
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a class="nav-link" href="../index.html">Overview</a>
+        <a class="nav-link" href="../download/index.html">Download</a>
+        <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+        <a class="nav-link" href="../changelog/index.html">Changelog</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to Solar Dawn theme">Solar Dawn</button>
+        <details class="mobile-menu">
+          <summary>Menu</summary>
+          <nav class="mobile-menu-panel" aria-label="Mobile primary">
+            <a class="nav-link" href="../index.html">Overview</a>
+            <a class="nav-link" href="../download/index.html">Download</a>
+            <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+            <a class="nav-link" href="../changelog/index.html">Changelog</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="page-header">
+      <div class="container">
+        <h1>Timetable OCR</h1>
+        <p>Turn a screenshot of your university portal schedule into structured weekly classes, completely offline.</p>
+      </div>
+    </div>
+
+    <div class="container docs-layout">
+      <aside class="docs-sidebar" aria-label="Documentation">
+        <p class="docs-sidebar-title">Guides</p>
+        <ul class="docs-nav-list">
+          <li><a href="./index.html">Documentation hub</a></li>
+          <li><a href="./moodle-setup.html">Moodle setup</a></li>
+          <li><a href="./gmail-and-ics.html">Gmail &amp; ICS feeds</a></li>
+          <li><a href="./timetable-ocr.html" aria-current="page">Timetable OCR</a></li>
+          <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+          <li><a href="./troubleshooting.html">Troubleshooting</a></li>
+        </ul>
+      </aside>
+
+      <div>
+        <details class="docs-mobile-nav">
+          <summary>Browse documentation</summary>
+          <ul class="docs-nav-list">
+            <li><a href="./index.html">Documentation hub</a></li>
+            <li><a href="./moodle-setup.html">Moodle setup</a></li>
+            <li><a href="./gmail-and-ics.html">Gmail &amp; ICS feeds</a></li>
+            <li><a href="./timetable-ocr.html" aria-current="page">Timetable OCR</a></li>
+            <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+            <li><a href="./troubleshooting.html">Troubleshooting</a></li>
+          </ul>
+        </details>
+
+        <article class="prose">
+          <h2>How to import a timetable</h2>
+          <ol>
+            <li><strong>Crop tightly:</strong> Capture your weekly grid clearly with day headers and time columns visible (PNG, JPG, or WebP up to 15 MB).</li>
+            <li><strong>Open the importer:</strong> On Windows, open <strong>Schedule</strong> and choose <strong>Import timetable</strong> (or paste a copied image file path with <span class="mono">Ctrl+V</span>). On Android, share the image straight from Gallery or WhatsApp to QuizRadar using the Share Sheet.</li>
+            <li><strong>Review confidence flags:</strong> Rows with missing rooms, unusual durations, or overlapping times are highlighted as <strong>Needs review</strong>. Edit any room inline or remove false rows before saving.</li>
+            <li><strong>Choose Merge or Replace:</strong> <strong>Merge</strong> adds new classes while deduplicating existing ones; <strong>Replace</strong> swaps the active semester's weekly slots cleanly while preserving your assessments, grades, and overrides.</li>
+          </ol>
+
+          <h2>Offline OCR vs optional AI backends</h2>
+          <ul>
+            <li><strong>Built-in Offline OCR (default):</strong> Uses native Windows OCR on desktop and Google ML Kit on Android. Zero network traffic and no API keys required.</li>
+            <li><strong>On-device Vision (LiteRT-LM):</strong> Runs a downloaded open-weight vision model locally for stylized or low-contrast screenshots.</li>
+            <li><strong>Local OpenAI-compatible server:</strong> Connects to your own loopback Ollama or LM Studio instance over <span class="mono">127.0.0.1</span> or HTTPS.</li>
+            <li><strong>Gemini BYOK (optional):</strong> Bring your own API key stored in OS secure storage for complex PDFs or multi-column tables.</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>QuizRadar v7.0. Local-first academic radar for Windows and Android.</p>
+      <div class="footer-links">
+        <a href="../index.html">Overview</a>
+        <a href="../download/index.html">Download</a>
+        <a href="../changelog/index.html">Changelog</a>
+        <a href="https://github.com/TheDragonSoft/QuizRadar" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../scripts/site.js" defer></script>
+</body>
+</html>

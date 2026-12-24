@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Changelog — QuizRadar</title>
+  <meta name="description" content="QuizRadar version history highlighting the v6 to v7.0 architectural and user-experience deepening.">
+  <link rel="canonical" href="https://thedragonsoft.github.io/QuizRadar/changelog/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="QuizRadar Changelog">
+  <meta property="og:description" content="Release history for QuizRadar on Windows and Android.">
+  <meta property="og:url" content="https://thedragonsoft.github.io/QuizRadar/changelog/">
+  <meta property="og:image" content="https://thedragonsoft.github.io/QuizRadar/assets/brand/og-card.png">
+  <link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/brand/favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+  <script src="../scripts/theme-init.js"></script>
+  <link rel="stylesheet" href="../styles/tokens.css">
+  <link rel="stylesheet" href="../styles/layout.css">
+  <link rel="stylesheet" href="../styles/sections.css">
+  <link rel="stylesheet" href="../styles/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
+        <img class="brand-wordmark only-dawn" src="../assets/brand/mark_wordmark_light.svg" alt="QuizRadar" width="158" height="36">
+        <img class="brand-wordmark only-night" src="../assets/brand/mark_wordmark_dark.svg" alt="QuizRadar" width="158" height="36">
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a class="nav-link" href="../index.html">Overview</a>
+        <a class="nav-link" href="../download/index.html">Download</a>
+        <a class="nav-link" href="../docs/index.html">Docs</a>
+        <a class="nav-link" href="./index.html" aria-current="page">Changelog</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to Solar Dawn theme">Solar Dawn</button>
+        <details class="mobile-menu">
+          <summary>Menu</summary>
+          <nav class="mobile-menu-panel" aria-label="Mobile primary">
+            <a class="nav-link" href="../index.html">Overview</a>
+            <a class="nav-link" href="../download/index.html">Download</a>
+            <a class="nav-link" href="../docs/index.html">Docs</a>
+            <a class="nav-link" href="./index.html" aria-current="page">Changelog</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="page-header">
+      <div class="container">
+        <h1>Changelog</h1>
+        <p>Complete release notes tracking QuizRadar from v6.0.0 to v7.0.0.</p>
+      </div>
+    </div>
+
+    <section class="section">
+      <div class="container">
+        <div class="prose">
+        <article class="release-entry">
+          <div class="release-head">
+            <h2 class="mono">v7.0.0</h2>
+            <span class="mono">Celestial Observatory Release</span>
+          </div>
+          <p>A ground-up engineering and UX deepening focused on multi-semester durability, honest reconciliation across sources, full schedule control, and native Windows and Android polish.</p>
+          <ul>
+            <li><strong>Multi-semester lifecycle &amp; lossless migration:</strong> SQLite schema v2 with automatic pre-migration backup (<span class="mono">quizradar_v6.bak.db</span>), named semesters, Week A/B parity anchors, read-only archived terms, and atomic course merge/delete cascades.</li>
+            <li><strong>Reconciliation &amp; conflict resolution:</strong> Corroborates matching assessments across Moodle, Gmail, and ICS feeds, detects N-way 48-hour crunches and class collisions, and lets you resolve conflicting dates side by side or split wrongly merged items.</li>
+            <li><strong>Schedule exceptions &amp; custom events:</strong> Cancel, reschedule, or add single-date class sessions without altering your weekly template, plus timed and all-day custom calendar events.</li>
+            <li><strong>Resilient connectors &amp; Sync Diagnostics:</strong> Captive-portal and partial-module tolerance for Moodle, reply-chain stripping for Gmail, RFC 5545 <span class="mono">TZID</span>/<span class="mono">RRULE</span>/<span class="mono">CANCELLED</span> support for ICS, per-source health diagnostics, and single-flight retry.</li>
+            <li><strong>Timetable OCR confidence review:</strong> Flags uncertain rooms and time overlaps before commit with Merge vs Replace modes, desktop clipboard paste (<span class="mono">Ctrl+V</span>), and Android Share Sheet intake.</li>
+            <li><strong>Quiet Hours, Morning Digest &amp; Android channels:</strong> Deterministic 48h/24h/2h exam reminders (never inventing times for undated items), overnight quiet hours with urgent 2h bypass, and separate Android notification channels.</li>
+            <li><strong>Encrypted backups &amp; Observatory icon kit:</strong> Passphrase-protected AES-256-GCM <span class="mono">.qradar</span> local archives, cross-device Drive conflict merge, strict GitHub host allowlist updater, custom Observatory Astrolabe icon suite, and 3-state Win32 system tray icons.</li>
+          </ul>
+        </article>
+
+        <article class="release-entry">
+          <div class="release-head">
+            <h2 class="mono">v6.0.0</h2>
+            <span class="mono">Single-Codebase Flutter Foundation</span>
+          </div>
+          <p>Unified Windows Desktop and Android into one local-first Flutter codebase backed by SQLite, OS secure storage, and Celestial Observatory themes.</p>
+          <ul>
+            <li>Core Moodle Web Services sync, Gmail OAuth 2.0 PKCE scanner, and HTTPS ICS feed parser.</li>
+            <li>Solar Dawn, Obsidian Night, and Pitch Black themes with bundled <span class="mono">PlusJakartaSans</span> and <span class="mono">JetBrainsMono</span> fonts.</li>
+            <li>Offline Windows OCR and Android ML Kit timetable scanning with optional on-device vision and BYOK Gemini fallback.</li>
+            <li>Desktop system tray, <span class="mono">Ctrl+K</span> command palette, Android home-screen widget, and SHA-256 verified release updater.</li>
+          </ul>
+        </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>QuizRadar v7.0. Local-first academic radar for Windows and Android.</p>
+      <div class="footer-links">
+        <a href="../index.html">Overview</a>
+        <a href="../download/index.html">Download</a>
+        <a href="../docs/index.html">Documentation</a>
+        <a href="https://github.com/TheDragonSoft/QuizRadar/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../scripts/site.js" defer></script>
+</body>
+</html>

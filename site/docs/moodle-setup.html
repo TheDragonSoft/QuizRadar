@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Moodle Setup — QuizRadar Docs</title>
+  <meta name="description" content="How to connect QuizRadar to your university Moodle LMS using a mobile security key or HTTPS sign-in.">
+  <link rel="canonical" href="https://thedragonsoft.github.io/QuizRadar/docs/moodle-setup.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Moodle Setup — QuizRadar Docs">
+  <meta property="og:description" content="Connect your university Moodle LMS safely using an HTTPS mobile security key.">
+  <meta property="og:url" content="https://thedragonsoft.github.io/QuizRadar/docs/moodle-setup.html">
+  <meta property="og:image" content="https://thedragonsoft.github.io/QuizRadar/assets/brand/og-card.png">
+  <link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/brand/favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+  <script src="../scripts/theme-init.js"></script>
+  <link rel="stylesheet" href="../styles/tokens.css">
+  <link rel="stylesheet" href="../styles/layout.css">
+  <link rel="stylesheet" href="../styles/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
+        <img class="brand-wordmark only-dawn" src="../assets/brand/mark_wordmark_light.svg" alt="QuizRadar" width="158" height="36">
+        <img class="brand-wordmark only-night" src="../assets/brand/mark_wordmark_dark.svg" alt="QuizRadar" width="158" height="36">
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a class="nav-link" href="../index.html">Overview</a>
+        <a class="nav-link" href="../download/index.html">Download</a>
+        <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+        <a class="nav-link" href="../changelog/index.html">Changelog</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to Solar Dawn theme">Solar Dawn</button>
+        <details class="mobile-menu">
+          <summary>Menu</summary>
+          <nav class="mobile-menu-panel" aria-label="Mobile primary">
+            <a class="nav-link" href="../index.html">Overview</a>
+            <a class="nav-link" href="../download/index.html">Download</a>
+            <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+            <a class="nav-link" href="../changelog/index.html">Changelog</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="page-header">
+      <div class="container">
+        <h1>Moodle setup</h1>
+        <p>Sync enrolled courses, assignments, quizzes, grades, attendance, and forum announcements directly from your university LMS.</p>
+      </div>
+    </div>
+
+    <div class="container docs-layout">
+      <aside class="docs-sidebar" aria-label="Documentation">
+        <p class="docs-sidebar-title">Guides</p>
+        <ul class="docs-nav-list">
+          <li><a href="./index.html">Documentation hub</a></li>
+          <li><a href="./moodle-setup.html" aria-current="page">Moodle setup</a></li>
+          <li><a href="./gmail-and-ics.html">Gmail &amp; ICS feeds</a></li>
+          <li><a href="./timetable-ocr.html">Timetable OCR</a></li>
+          <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+          <li><a href="./troubleshooting.html">Troubleshooting</a></li>
+        </ul>
+      </aside>
+
+      <div>
+        <details class="docs-mobile-nav">
+          <summary>Browse documentation</summary>
+          <ul class="docs-nav-list">
+            <li><a href="./index.html">Documentation hub</a></li>
+            <li><a href="./moodle-setup.html" aria-current="page">Moodle setup</a></li>
+            <li><a href="./gmail-and-ics.html">Gmail &amp; ICS feeds</a></li>
+            <li><a href="./timetable-ocr.html">Timetable OCR</a></li>
+            <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+            <li><a href="./troubleshooting.html">Troubleshooting</a></li>
+          </ul>
+        </details>
+
+        <article class="prose">
+          <h2>Method 1: Moodle mobile security key (recommended for SSO)</h2>
+          <p>Most universities use Microsoft Entra ID, Google Workspace, or SAML single sign-on. Use your personal Moodle mobile security key so you never type your SSO password into another app.</p>
+          <ol>
+            <li>Sign in to your university Moodle site in your browser.</li>
+            <li>Open your profile menu in the top-right corner and select <strong>Preferences</strong>.</li>
+            <li>Under <strong>User account</strong>, open <strong>Security keys</strong>.</li>
+            <li>Copy the key listed next to <strong>Moodle mobile web service</strong>.</li>
+            <li>In QuizRadar, open <strong>Settings</strong>, go to the <strong>Moodle LMS</strong> card, switch to the <strong>Security key</strong> tab, enter your <span class="mono">https://</span> Moodle URL, and paste the key.</li>
+          </ol>
+
+          <div class="callout">
+            <p>QuizRadar requires <span class="mono">https://</span> for all Moodle connections, sends your token strictly in the POST request body (never in URL query parameters), and stores it in Windows Credential Manager or Android Keystore.</p>
+          </div>
+
+          <h2>Method 2: Direct Moodle username and password</h2>
+          <p>If your university uses standard Moodle accounts without SSO, enter your Moodle URL, username, and password in the <strong>Sign in</strong> tab. QuizRadar exchanges your credentials once for a scoped mobile token and discards the password immediately.</p>
+
+          <h2>What Moodle sync reads</h2>
+          <ul>
+            <li>Enrolled courses (matched automatically to your existing timetable subjects).</li>
+            <li>Assignments, quizzes, submission statuses, and cut-off dates.</li>
+            <li>Published grades, attendance logs, and course announcement forum posts.</li>
+          </ul>
+
+          <h2>Disconnecting or rotating keys</h2>
+          <p>In <strong>Settings</strong>, disconnecting Moodle removes your stored token immediately. You can choose whether to keep synced items or delete Moodle-only items while keeping your manual edits, timetable slots, and corroborated events intact.</p>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>QuizRadar v7.0. Local-first academic radar for Windows and Android.</p>
+      <div class="footer-links">
+        <a href="../index.html">Overview</a>
+        <a href="../download/index.html">Download</a>
+        <a href="../changelog/index.html">Changelog</a>
+        <a href="https://github.com/TheDragonSoft/QuizRadar" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../scripts/site.js" defer></script>
+</body>
+</html>

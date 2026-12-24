@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Documentation — QuizRadar</title>
+  <meta name="description" content="Guides for connecting Moodle, Gmail, ICS feeds, offline timetable OCR, privacy guarantees, and troubleshooting in QuizRadar v7.0.">
+  <link rel="canonical" href="https://thedragonsoft.github.io/QuizRadar/docs/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="QuizRadar Documentation">
+  <meta property="og:description" content="Setup guides and privacy architecture for QuizRadar v7.0.">
+  <meta property="og:url" content="https://thedragonsoft.github.io/QuizRadar/docs/">
+  <meta property="og:image" content="https://thedragonsoft.github.io/QuizRadar/assets/brand/og-card.png">
+  <link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/brand/favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+  <script src="../scripts/theme-init.js"></script>
+  <link rel="stylesheet" href="../styles/tokens.css">
+  <link rel="stylesheet" href="../styles/layout.css">
+  <link rel="stylesheet" href="../styles/docs.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
+        <img class="brand-wordmark only-dawn" src="../assets/brand/mark_wordmark_light.svg" alt="QuizRadar" width="158" height="36">
+        <img class="brand-wordmark only-night" src="../assets/brand/mark_wordmark_dark.svg" alt="QuizRadar" width="158" height="36">
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a class="nav-link" href="../index.html">Overview</a>
+        <a class="nav-link" href="../download/index.html">Download</a>
+        <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+        <a class="nav-link" href="../changelog/index.html">Changelog</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to Solar Dawn theme">Solar Dawn</button>
+        <details class="mobile-menu">
+          <summary>Menu</summary>
+          <nav class="mobile-menu-panel" aria-label="Mobile primary">
+            <a class="nav-link" href="../index.html">Overview</a>
+            <a class="nav-link" href="../download/index.html">Download</a>
+            <a class="nav-link" href="./index.html" aria-current="page">Docs</a>
+            <a class="nav-link" href="../changelog/index.html">Changelog</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="page-header">
+      <div class="container">
+        <h1>Documentation</h1>
+        <p>Practical guides for connecting university sources, scanning timetables offline, and protecting your credentials.</p>
+      </div>
+    </div>
+
+    <div class="container docs-layout">
+      <aside class="docs-sidebar" aria-label="Documentation">
+        <p class="docs-sidebar-title">Guides</p>
+        <ul class="docs-nav-list">
+          <li><a href="./index.html" aria-current="page">Documentation hub</a></li>
+          <li><a href="./moodle-setup.html">Moodle setup</a></li>
+          <li><a href="./gmail-and-ics.html">Gmail &amp; ICS feeds</a></li>
+          <li><a href="./timetable-ocr.html">Timetable OCR</a></li>
+          <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+          <li><a href="./troubleshooting.html">Troubleshooting</a></li>
+        </ul>
+      </aside>
+
+      <div>
+        <details class="docs-mobile-nav">
+          <summary>Browse documentation</summary>
+          <ul class="docs-nav-list">
+            <li><a href="./index.html" aria-current="page">Documentation hub</a></li>
+            <li><a href="./moodle-setup.html">Moodle setup</a></li>
+            <li><a href="./gmail-and-ics.html">Gmail &amp; ICS feeds</a></li>
+            <li><a href="./timetable-ocr.html">Timetable OCR</a></li>
+            <li><a href="./privacy-honesty.html">Privacy &amp; Honesty</a></li>
+            <li><a href="./troubleshooting.html">Troubleshooting</a></li>
+          </ul>
+        </details>
+
+        <div class="prose">
+          <h2>Start here</h2>
+          <p>QuizRadar works completely offline out of the box. You can start by importing a timetable screenshot, adding courses manually, or connecting Moodle, Gmail, and ICS feeds in any order.</p>
+
+          <div class="doc-grid">
+            <a class="doc-card" href="./moodle-setup.html">
+              <h3>Moodle setup</h3>
+              <p>Connect with your Moodle mobile security key or username and password over HTTPS.</p>
+            </a>
+            <a class="doc-card" href="./gmail-and-ics.html">
+              <h3>Gmail &amp; ICS feeds</h3>
+              <p>Scan professor announcement emails read-only and subscribe to university calendar feeds.</p>
+            </a>
+            <a class="doc-card" href="./timetable-ocr.html">
+              <h3>Timetable OCR</h3>
+              <p>Scan weekly schedules offline on Windows and Android, review confidence flags, and merge safely.</p>
+            </a>
+            <a class="doc-card" href="./privacy-honesty.html">
+              <h3>Privacy &amp; Honesty Doctrine</h3>
+              <p>How OS secure storage, encrypted backups, and zero fabricated fields protect your data.</p>
+            </a>
+            <a class="doc-card" href="./troubleshooting.html">
+              <h3>Troubleshooting</h3>
+              <p>Fix university VPN/TLS errors, Windows SmartScreen prompts, and Android notification limits.</p>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>QuizRadar v7.0. Local-first academic radar for Windows and Android.</p>
+      <div class="footer-links">
+        <a href="../index.html">Overview</a>
+        <a href="../download/index.html">Download</a>
+        <a href="../changelog/index.html">Changelog</a>
+        <a href="https://github.com/TheDragonSoft/QuizRadar" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../scripts/site.js" defer></script>
+</body>
+</html>

@@ -5,11 +5,11 @@ import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import 'course_detail_screen.dart';
+import 'course_editor_sheet.dart';
+import 'course_merge_dialog.dart';
 
-/// Clean master-detail Courses screen:
-/// - Compact uniform course cards (never explodes inline across 3 screens!)
-/// - Mobile pushes [CourseDetailScreen] with Overview / Grades / Items tabs
-/// - Desktop shows side-by-side course list + [CourseDetailBody]
+/// Subject-first Courses Hub (`UC-02.1`–`02.7`) with master-detail split on
+/// tablet/desktop (`>= 600px`) and clean push navigation on mobile.
 class CoursesScreen extends ConsumerStatefulWidget {
   const CoursesScreen({
     super.key,
@@ -38,8 +38,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
   @override
   void didUpdateWidget(covariant CoursesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.focusedCourseId != null &&
-        widget.focusNonce != oldWidget.focusNonce) {
+    if (widget.focusedCourseId != null && widget.focusNonce != oldWidget.focusNonce) {
       _selectedCourseId = widget.focusedCourseId;
     }
   }
@@ -48,129 +47,135 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
   Widget build(BuildContext context) {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final c = context.obs;
+    final isReadOnly = appState.isViewingArchived;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final isSplit = constraints.maxWidth >= 600 && appState.courses.isNotEmpty;
-        final isCompact = constraints.maxWidth < 600;
-        final masterWidth = constraints.maxWidth >= 960 ? 330.0 : 268.0;
-        final isNarrowMaster = isSplit && masterWidth < 290;
+        final masterWidth = constraints.maxWidth >= 1100 ? 350.0 : (constraints.maxWidth >= 900 ? 310.0 : 252.0);
 
         Course? activeCourse;
         if (isSplit) {
           activeCourse = appState.courses.cast<Course?>().firstWhere(
-                (item) => item?.id == _selectedCourseId,
+                (x) => x?.id == _selectedCourseId,
                 orElse: () => appState.courses.first,
               );
         }
 
-        final listView = ListView(
-          padding: EdgeInsets.fromLTRB(
-            isCompact ? 16 : 22,
-            20,
-            isCompact ? 16 : 22,
-            40,
-          ),
+        final listPane = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Courses',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 16, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Courses', style: ObservatoryType.display(context, size: 22)),
                   ),
-                ),
-                const SizedBox(width: 8),
-                if (isNarrowMaster)
-                  FilledButton.icon(
-                    onPressed: () => _showCourseDialog(context, ref),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      visualDensity: VisualDensity.compact,
+                  if (!isReadOnly)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
+                      onPressed: () => showCourseEditorSheet(context),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add'),
                     ),
-                    icon: const Icon(Icons.add_rounded, size: 17),
-                    label: const Text('Add'),
-                  )
-                else
-                  FilledButton.icon(
-                    onPressed: () => _showCourseDialog(context, ref),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add course'),
-                  ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
             if (appState.courses.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'No courses yet. Connect Moodle to pull your enrolled courses, grades, and attendance automatically — or add a course manually.',
-                    style: TextStyle(fontSize: 14, color: c.inkMuted),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: Card(
+                      margin: const EdgeInsets.all(20),
+                      child: Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('No courses yet', style: Theme.of(context).textTheme.titleMedium),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Add a course manually, import a timetable screenshot, or connect Moodle in Settings.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            if (!isReadOnly) ...[
+                              const SizedBox(height: 14),
+                              FilledButton(
+                                onPressed: () => showCourseEditorSheet(context),
+                                child: const Text('Add first course'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               )
             else
-              for (final course in appState.courses)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _CourseSummaryCard(
-                    course: course,
-                    selected: isSplit && activeCourse?.id == course.id,
-                    grades: appState.grades
-                        .where((g) => g.courseId == course.id)
-                        .toList(),
-                    assessmentCount: appState.assessments
-                        .where((a) => a.courseId == course.id)
-                        .length,
-                    onTap: () {
-                      if (isSplit) {
-                        setState(() => _selectedCourseId = course.id);
-                      } else {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => CourseDetailScreen(
-                              courseId: course.id,
-                              onEdit: (edited) => _showCourseDialog(
-                                context,
-                                ref,
-                                existing: edited,
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  itemCount: appState.courses.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (_, idx) {
+                    final course = appState.courses[idx];
+                    final selected = isSplit && activeCourse?.id == course.id;
+                    final upcomingCount = appState.assessments.where((a) =>
+                        a.courseId == course.id &&
+                        a.effectiveLifecycleState != AssessmentLifecycleState.dismissed &&
+                        a.isUpcomingAt(DateTime.now())).length;
+                    final attItems = appState.grades.where((g) => g.courseId == course.id && g.isAttendance && g.computedPercent != null).toList();
+                    final attPct = attItems.isEmpty ? null : attItems.first.computedPercent;
+
+                    return _CourseHubCard(
+                      course: course,
+                      selected: selected,
+                      upcomingCount: upcomingCount,
+                      attendancePct: attPct,
+                      isReadOnly: isReadOnly,
+                      canMerge: appState.courses.length >= 2,
+                      onTap: () {
+                        if (isSplit) {
+                          setState(() => _selectedCourseId = course.id);
+                        } else {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => CourseDetailScreen(
+                                courseId: course.id,
+                                onEdit: (crs) => showCourseEditorSheet(context, existing: crs),
+                                onSelectAssessment: widget.onSelectAssessment,
                               ),
-                              onSelectAssessment: widget.onSelectAssessment,
                             ),
-                          ),
-                        );
-                      }
-                    },
-                  ),
+                          );
+                        }
+                      },
+                      onEdit: () => showCourseEditorSheet(context, existing: course),
+                      onMerge: () => showMergeCoursesDialog(context, ref, primary: course, candidates: appState.courses),
+                      onDelete: () => showDeleteCourseDialog(context, ref, course),
+                    );
+                  },
                 ),
+              ),
           ],
         );
 
-        if (!isSplit || activeCourse == null) return listView;
+        if (!isSplit || activeCourse == null) return listPane;
 
         return Row(
           children: [
-            SizedBox(width: masterWidth, child: listView),
+            SizedBox(width: masterWidth, child: listPane),
             VerticalDivider(width: 1, thickness: 1, color: c.hairline),
             Expanded(
               child: CourseDetailBody(
-                key: ValueKey(activeCourse.id),
                 course: activeCourse,
-                grades: appState.grades
-                    .where((g) => g.courseId == activeCourse!.id)
-                    .toList(),
-                assessments: appState.assessments
-                    .where((a) => a.courseId == activeCourse!.id)
-                    .toList(),
-                onEdit: () =>
-                    _showCourseDialog(context, ref, existing: activeCourse),
+                appState: appState,
+                onEdit: () => showCourseEditorSheet(context, existing: activeCourse),
                 onSelectAssessment: widget.onSelectAssessment,
+                onDeleted: () => setState(() => _selectedCourseId = null),
               ),
             ),
           ],
@@ -178,327 +183,112 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
       },
     );
   }
-
-  Future<void> _showCourseDialog(
-    BuildContext context,
-    WidgetRef ref, {
-    Course? existing,
-  }) async {
-    final codeCtrl = TextEditingController(text: existing?.id ?? '');
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final aliasesCtrl =
-        TextEditingController(text: existing?.aliases.join(', ') ?? '');
-    final creditsCtrl =
-        TextEditingController(text: existing?.credits?.toString() ?? '');
-    var selectedColorHex = existing?.colorHex ??
-        kCourseColorPalette[
-            (ref.read(appControllerProvider).value?.courses.length ?? 0) %
-                kCourseColorPalette.length];
-
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDialogState) => AlertDialog(
-            title: Text(
-              existing == null ? 'Add course' : 'Edit ${existing.name}',
-            ),
-            content: SingleChildScrollView(
-              child: SizedBox(
-                width: 360,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: codeCtrl,
-                      enabled: existing == null,
-                      decoration: const InputDecoration(
-                        labelText: 'Course code (e.g. CSE241)',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: const InputDecoration(labelText: 'Course title'),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: aliasesCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Alternate codes (comma-separated, e.g. CSE452)',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: creditsCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Credits (optional)'),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Subject color',
-                      style: Theme.of(ctx).textTheme.labelMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final hex in kCourseColorPalette)
-                          InkWell(
-                            borderRadius: BorderRadius.circular(99),
-                            onTap: () => setDialogState(
-                              () => selectedColorHex = hex,
-                            ),
-                            child: Container(
-                              width: 26,
-                              height: 26,
-                              decoration: BoxDecoration(
-                                color: parseHexColor(hex),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: selectedColorHex.toUpperCase() ==
-                                          hex.toUpperCase()
-                                      ? ctx.obs.ink
-                                      : Colors.transparent,
-                                  width: 2.2,
-                                ),
-                              ),
-                              child: selectedColorHex.toUpperCase() ==
-                                      hex.toUpperCase()
-                                  ? const Icon(
-                                      Icons.check_rounded,
-                                      size: 14,
-                                      color: Colors.white,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final id = codeCtrl.text.trim().toUpperCase();
-                  if (id.isEmpty) return;
-                  final aliases = aliasesCtrl.text
-                      .split(',')
-                      .map((s) => s.trim().toUpperCase())
-                      .where((s) => s.isNotEmpty)
-                      .toList();
-                  final course = Course(
-                    id: id,
-                    name: nameCtrl.text.trim().isEmpty ? id : nameCtrl.text.trim(),
-                    moodleId: existing?.moodleId,
-                    aliases: aliases,
-                    colorHex: selectedColorHex,
-                    credits: double.tryParse(creditsCtrl.text.trim()),
-                    instructorName: existing?.instructorName,
-                    instructorEmail: existing?.instructorEmail,
-                  );
-                  await ref.read(appControllerProvider.notifier).saveCourse(course);
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                },
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      codeCtrl.dispose();
-      nameCtrl.dispose();
-      aliasesCtrl.dispose();
-      creditsCtrl.dispose();
-    }
-  }
 }
 
-class _CourseSummaryCard extends StatelessWidget {
-  const _CourseSummaryCard({
+class _CourseHubCard extends StatelessWidget {
+  const _CourseHubCard({
     required this.course,
     required this.selected,
-    required this.grades,
-    required this.assessmentCount,
+    required this.upcomingCount,
+    required this.attendancePct,
+    required this.isReadOnly,
+    required this.canMerge,
     required this.onTap,
+    required this.onEdit,
+    required this.onMerge,
+    required this.onDelete,
   });
 
   final Course course;
-  final bool selected;
-  final List<GradeItem> grades;
-  final int assessmentCount;
-  final VoidCallback onTap;
+  final bool selected, isReadOnly, canMerge;
+  final int upcomingCount;
+  final double? attendancePct;
+  final VoidCallback onTap, onEdit, onMerge, onDelete;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final color = parseHexColor(course.colorHex);
-    final attendancePcts = grades
-        .where((g) => g.isAttendance)
-        .map((g) => g.computedPercent)
-        .whereType<double>()
-        .where((v) => v.isFinite)
-        .toList();
-    final minAttendance = attendancePcts.isEmpty
-        ? null
-        : attendancePcts.reduce((a, b) => a < b ? a : b);
-
-    final scoredPcts = grades
-        .where((g) => !g.isAttendance && g.rawScore != null)
-        .map((g) => g.computedPercent)
-        .whereType<double>()
-        .where((v) => v.isFinite)
-        .toList();
-    final avgPct = scoredPcts.isEmpty
-        ? null
-        : scoredPcts.fold<double>(0, (a, b) => a + b) / scoredPcts.length;
-
-    final attColor = minAttendance == null
-        ? c.inkMuted
-        : minAttendance >= 75
-            ? c.calm
-            : minAttendance >= 60
-                ? c.high
-                : c.critical;
+    final accent = parseHexColor(course.colorHex);
+    final belowAtt = attendancePct != null && attendancePct! < course.attendanceTargetPercent;
+    final subtitleParts = [
+      if (!course.id.startsWith('course_')) course.id,
+      if (course.studentSection != null) course.studentSection!,
+      if (upcomingCount > 0) '$upcomingCount due',
+    ];
 
     return Material(
-      color: selected ? c.accentSoft : c.surface,
-      borderRadius: BorderRadius.circular(14),
+      color: selected ? c.surfaceElevated : c.surface,
+      borderRadius: ObservatoryRadius.card,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: ObservatoryRadius.card,
         child: Container(
-          padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? c.accent : c.hairline,
-              width: selected ? 1.5 : 1,
-            ),
+            borderRadius: ObservatoryRadius.card,
+            border: Border.all(color: selected ? c.accent : c.hairline, width: selected ? 1.5 : 1),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 4,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(11)),
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 11, 6, 11),
+                    child: Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(
-                              color: color.withValues(alpha: 0.38),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: color,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
                               Text(
-                                course.id,
-                                style: ObservatoryType.mono(
-                                  context,
-                                  size: 11,
-                                  weight: FontWeight.w700,
-                                  color: c.ink,
-                                ),
+                                course.displayName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c.ink),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                subtitleParts.join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: ObservatoryType.mono(context, size: 11.5),
                               ),
                             ],
                           ),
                         ),
-                        if (assessmentCount > 0)
-                          Text(
-                            '$assessmentCount ${assessmentCount == 1 ? 'item' : 'items'}',
-                            style: TextStyle(fontSize: 11.5, color: c.inkMuted),
+                        const SizedBox(width: 8),
+                        Text(
+                          attendancePct != null ? '${attendancePct!.toStringAsFixed(0)}%' : kUnknownDisplay,
+                          style: ObservatoryType.mono(context, size: 12, weight: FontWeight.w600, color: belowAtt ? c.high : c.inkMuted),
+                        ),
+                        if (!isReadOnly)
+                          PopupMenuButton<String>(
+                            tooltip: 'Options for ${course.displayName}',
+                            icon: Icon(Icons.more_vert_rounded, size: 18, color: c.inkMuted),
+                            onSelected: (v) {
+                              if (v == 'edit') onEdit();
+                              if (v == 'merge') onMerge();
+                              if (v == 'delete') onDelete();
+                            },
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                              if (canMerge) const PopupMenuItem(value: 'merge', child: Text('Merge duplicate…')),
+                              PopupMenuItem(value: 'delete', child: Text('Delete', style: TextStyle(color: c.critical))),
+                            ],
                           ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      course.name,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.2,
-                        color: c.ink,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (minAttendance != null || avgPct != null) ...[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 4,
-                        children: [
-                          if (minAttendance != null)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: attColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    'Att. ${minAttendance.toStringAsFixed(0)}%',
-                                    style: ObservatoryType.mono(
-                                      context,
-                                      size: 11.5,
-                                      weight: FontWeight.w600,
-                                      color: attColor,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          if (avgPct != null)
-                            Text(
-                              'Avg ${avgPct.toStringAsFixed(1)}%',
-                              style: ObservatoryType.mono(context, size: 11.5),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Icon(Icons.chevron_right_rounded, size: 20, color: c.inkMuted),
-            ],
+              ],
+            ),
           ),
         ),
       ),

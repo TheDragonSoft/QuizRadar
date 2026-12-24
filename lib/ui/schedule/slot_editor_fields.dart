@@ -42,29 +42,19 @@ class SlotEditorFields extends StatelessWidget {
   ];
 
   final List<Course> courses;
-  final String selectedCourseId;
-  final bool creatingCourse;
-  final bool orphanedCourse;
+  final String selectedCourseId, slotType;
+  final bool creatingCourse, orphanedCourse, isEdit, busy;
   final int dayIndex;
-  final String slotType;
   final List<String> slotTypes;
   final WeekParity weekParity;
-  final TextEditingController newCourseCtrl;
-  final TextEditingController startCtrl;
-  final TextEditingController endCtrl;
-  final TextEditingController roomCtrl;
+  final TextEditingController newCourseCtrl, startCtrl, endCtrl, roomCtrl;
   final Color accentColor;
-  final bool isEdit;
-  final bool busy;
   final String? errorMessage;
-  final ValueChanged<String> onCourseChanged;
+  final ValueChanged<String> onCourseChanged, onTypeChanged, onStartChanged;
   final ValueChanged<int> onDayChanged;
-  final ValueChanged<String> onTypeChanged;
   final ValueChanged<WeekParity> onParityChanged;
-  final ValueChanged<String> onStartChanged;
   final ValueChanged<TextEditingController> onPickTime;
-  final VoidCallback onSubmit;
-  final VoidCallback onCancel;
+  final VoidCallback onSubmit, onCancel;
   final VoidCallback? onDelete;
 
   Widget _fieldLabel(BuildContext context, String text) => Padding(

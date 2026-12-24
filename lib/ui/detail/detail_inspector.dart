@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/models.dart';
-import '../../core/plan/planner.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../radar/assessment_form_sheet.dart';
+import '../shared/external_link_launcher.dart';
+import 'detail_checklist_notes.dart';
+import 'detail_provenance_conflict.dart';
 
+/// Live assessment detail inspector (`UC-04.4`–`04.10`, `UC-08.4`).
 class AssessmentInspector extends ConsumerWidget {
   const AssessmentInspector({
     super.key,
@@ -23,8 +26,18 @@ class AssessmentInspector extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final c = context.obs;
-    final course = appState.schedule.findCourse(assessment.courseId);
-    final courseColor = parseHexColor(course?.colorHex ?? '#2563EB');
+    final isReadOnly = appState.isViewingArchived;
+    final live = appState.assessments.cast<Assessment?>().firstWhere(
+          (a) => a?.id == assessment.id,
+          orElse: () => assessment,
+        ) ??
+        assessment;
+    final course = appState.schedule.findCourse(live.courseId);
+    final courseColor = parseHexColor(course?.colorHex ?? kDefaultCourseColorHex);
+    final lifecycle = live.effectiveLifecycleState;
+    final isDone = lifecycle == AssessmentLifecycleState.submitted ||
+        lifecycle == AssessmentLifecycleState.graded;
+    final isDismissed = lifecycle == AssessmentLifecycleState.dismissed;
 
     return ListView(
       controller: scrollController,
@@ -40,16 +53,8 @@ class AssessmentInspector extends ConsumerWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                course != null && course.name.trim().isNotEmpty
-                    ? course.name.trim()
-                    : assessment.courseName?.trim().isNotEmpty == true
-                        ? assessment.courseName!.trim()
-                        : assessment.type.label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: c.inkMuted,
-                ),
+                course?.displayName ?? live.courseName ?? live.type.label,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.inkMuted),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -61,148 +66,144 @@ class AssessmentInspector extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          assessment.title,
-          style: ObservatoryType.display(context, size: 26),
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 4),
+        Text(live.title, style: ObservatoryType.display(context, size: 22)),
+        const SizedBox(height: 12),
 
-        // Key facts table (honest "—" for every unknown field)
+        // Quick action bar (disabled cleanly on archived terms)
+        Semantics(
+          enabled: !isReadOnly,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: isReadOnly
+                    ? null
+                    : () => ref
+                        .read(radarNotifierProvider.notifier)
+                        .markSubmitted(live.id, submitted: !isDone),
+                icon: Icon(isDone ? Icons.undo_rounded : Icons.check_rounded, size: 17),
+                label: Text(isDone ? 'Mark active' : 'Mark done'),
+              ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: isReadOnly
+                    ? null
+                    : () => showAssessmentFormSheet(context, existing: live),
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Edit'),
+              ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: isReadOnly
+                    ? null
+                    : () => ref.read(radarNotifierProvider.notifier).togglePin(live.id),
+                icon: Icon(
+                  live.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                  size: 16,
+                  color: live.isPinned ? c.solarGold : null,
+                ),
+                label: Text(live.isPinned ? 'Pinned' : 'Pin'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Key facts card (strict Honesty Doctrine "—")
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: c.surfaceElevated,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: ObservatoryRadius.card,
             border: Border.all(color: c.hairline),
           ),
           child: Column(
             children: [
-              _FactRow('Date', assessment.dateIso ?? '—'),
+              _FactRow('Date', live.dateIso ?? kUnknownDisplay),
               _FactRow(
                 'Time',
-                assessment.startTime != null
-                    ? '${assessment.startTime}${assessment.endTime != null ? ' – ${assessment.endTime}' : ''}'
-                    : '—',
+                live.startTime != null
+                    ? '${live.startTime}${live.endTime != null ? ' – ${live.endTime}' : ''}'
+                    : kUnknownDisplay,
               ),
-              _FactRow('Room', assessment.room ?? '—'),
-              _FactRow('Instructor', assessment.instructor ?? '—'),
-              _FactRow('Status', assessment.submissionStatus.label),
-              if (assessment.cutoffIso != null)
-                _FactRow('Cut-off', assessment.cutoffIso!),
-              if (assessment.rawScore != null)
-                _FactRow(
-                  'Score',
-                  '${assessment.rawScore} / ${assessment.maxScore ?? '—'}',
-                ),
+              _FactRow('Room', live.room ?? kUnknownDisplay),
+              _FactRow('Instructor', live.instructor ?? kUnknownDisplay),
+              _FactRow('Status', live.submissionStatus.label),
+              if (live.weightPercent != null) _FactRow('Weight', '${live.weightPercent!.toStringAsFixed(0)}%'),
+              if (live.cutoffIso != null) _FactRow('Cut-off', live.cutoffIso!),
+              if (live.rawScore != null) _FactRow('Score', '${live.rawScore} / ${live.maxScore ?? kUnknownDisplay}'),
             ],
           ),
         ),
+        const SizedBox(height: 12),
 
-        if (assessment.provenanceNote != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            assessment.provenanceNote!,
-            style: TextStyle(fontSize: 12.5, color: c.inkMuted),
-          ),
-        ],
+        DetailProvenanceAndConflict(assessment: live, isReadOnly: isReadOnly),
 
-        if (assessment.warnings.isNotEmpty) ...[
+        if (live.feedback != null && live.feedback!.isNotEmpty) ...[
           const SizedBox(height: 14),
-          for (final w in assessment.warnings)
-            Container(
-              margin: const EdgeInsets.only(bottom: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: c.high.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: c.high.withValues(alpha: 0.35)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.priority_high_rounded, size: 16, color: c.high),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(w, style: TextStyle(fontSize: 13, color: c.ink))),
-                ],
-              ),
-            ),
-        ],
-
-        if (assessment.feedback != null && assessment.feedback!.isNotEmpty) ...[
-          const SizedBox(height: 18),
           Text('Instructor feedback', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: c.surfaceElevated,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: ObservatoryRadius.chip,
               border: Border.all(color: c.hairline),
             ),
-            child: Text(assessment.feedback!, style: TextStyle(fontSize: 13, color: c.ink)),
+            child: Text(live.feedback!, style: TextStyle(fontSize: 13, color: c.ink)),
           ),
         ],
 
-        if (assessment.topics.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Text('Topics checklist', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 6),
-          for (final topic in assessment.topics)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(topic, style: TextStyle(fontSize: 13.5, color: c.ink)),
-              value: appState.completedTopics.contains(
-                topicKeyFor(assessment.id, topic),
-              ),
-              onChanged: (_) => ref
-                  .read(appControllerProvider.notifier)
-                  .toggleTopic(assessment.id, topic),
-            ),
-        ],
+        const SizedBox(height: 16),
+        DetailChecklistAndNotes(assessment: live, isReadOnly: isReadOnly),
 
-        if (assessment.sourceSnippet != null &&
-            assessment.sourceSnippet!.isNotEmpty) ...[
-          const SizedBox(height: 18),
+        if (live.sourceSnippet != null && live.sourceSnippet!.isNotEmpty) ...[
+          const SizedBox(height: 16),
           Text('Source notice', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text(
-            assessment.sourceSnippet!,
-            style: TextStyle(fontSize: 13, height: 1.45, color: c.inkMuted),
-          ),
+          const SizedBox(height: 6),
+          Text(live.sourceSnippet!, style: TextStyle(fontSize: 13, height: 1.45, color: c.inkMuted)),
         ],
 
-        const SizedBox(height: 22),
-        Row(
+        const SizedBox(height: 20),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            if (assessment.sourceUrl != null)
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () {
-                    final uri = Uri.tryParse(assessment.sourceUrl!);
-                    if (uri != null &&
-                        (uri.scheme == 'https' || uri.scheme == 'http')) {
-                      launchUrl(uri, mode: LaunchMode.externalApplication);
-                    }
-                  },
-                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                  label: const Text('Open in LMS'),
-                ),
+            if (live.sourceUrl != null)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: () => launchSafeExternalUrl(context, live.sourceUrl),
+                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                label: Text('Open in ${live.source.label}'),
               ),
-            if (assessment.source == AssessmentSource.manual) ...[
-              if (assessment.sourceUrl != null) const SizedBox(width: 10),
+            if (!isReadOnly)
               OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: () async {
-                  await ref
-                      .read(appControllerProvider.notifier)
-                      .deleteAssessment(assessment.id);
+                  final radar = ref.read(radarNotifierProvider.notifier);
+                  if (isDismissed) {
+                    await radar.markSubmitted(live.id, submitted: false);
+                  } else {
+                    await radar.dismissAssessment(live.id);
+                    if (context.mounted) onClose();
+                  }
+                },
+                icon: Icon(isDismissed ? Icons.restore_rounded : Icons.visibility_off_outlined, size: 16),
+                label: Text(isDismissed ? 'Restore' : 'Dismiss'),
+              ),
+            if (!isReadOnly && live.source == AssessmentSource.manual)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: () async {
+                  await ref.read(appControllerProvider.notifier).deleteAssessment(live.id);
                   if (context.mounted) onClose();
                 },
                 icon: Icon(Icons.delete_outline_rounded, size: 16, color: c.critical),
                 label: Text('Delete', style: TextStyle(color: c.critical)),
               ),
-            ],
           ],
         ),
       ],
@@ -210,19 +211,22 @@ class AssessmentInspector extends ConsumerWidget {
   }
 }
 
-class ChangeInspector extends StatelessWidget {
-  const ChangeInspector({
-    super.key,
-    required this.event,
-    required this.onClose,
-  });
+class ChangeInspector extends ConsumerWidget {
+  const ChangeInspector({super.key, required this.event, required this.onClose});
 
   final ChangeEvent event;
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.obs;
+    final courses = ref.watch(coursesNotifierProvider).valueOrNull?.schedule;
+    final courseName = courses?.findCourse(event.courseId)?.displayName;
+    final headerLabel = courseName != null
+        ? '$courseName · ${event.kind.label}'
+        : (event.courseId != null && !event.courseId!.startsWith('course_')
+            ? '${event.courseId} · ${event.kind.label}'
+            : event.kind.label);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       child: Column(
@@ -233,37 +237,21 @@ class ChangeInspector extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  event.courseId != null
-                      ? '${event.courseId} · ${event.kind.label}'
-                      : event.kind.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: c.accent,
-                  ),
+                  headerLabel,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.accent),
                 ),
               ),
               IconButton(
+                tooltip: 'Close',
                 onPressed: onClose,
                 icon: const Icon(Icons.close_rounded, size: 18),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            event.title,
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.ink),
-          ),
+          Text(event.title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.ink)),
           const SizedBox(height: 10),
-          Text(
-            event.summary,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: c.ink,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
+          Text(event.summary, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.ink)),
           if (event.detail != null && event.detail!.isNotEmpty) ...[
             const SizedBox(height: 14),
             Container(
@@ -271,32 +259,20 @@ class ChangeInspector extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: c.surfaceElevated,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: ObservatoryRadius.card,
                 border: Border.all(color: c.hairline),
               ),
-              child: Text(
-                event.detail!,
-                style: TextStyle(fontSize: 13.5, height: 1.45, color: c.ink),
-              ),
+              child: Text(event.detail!, style: TextStyle(fontSize: 13.5, height: 1.45, color: c.ink)),
             ),
           ],
           const SizedBox(height: 12),
           Text(
-            'Detected ${_safeUtcStamp(event.detectedAtIso)}',
-            style: TextStyle(
-              fontSize: 12,
-              color: c.inkMuted,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            'Detected ${event.detectedAtIso.replaceFirst('T', ' ').substring(0, event.detectedAtIso.length >= 16 ? 16 : event.detectedAtIso.length)} UTC',
+            style: ObservatoryType.mono(context, size: 12),
           ),
         ],
       ),
     );
-  }
-
-  static String _safeUtcStamp(String raw) {
-    final clean = raw.replaceFirst('T', ' ');
-    return clean.length >= 16 ? '${clean.substring(0, 16)} UTC' : clean;
   }
 }
 
@@ -312,21 +288,8 @@ class _FactRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          SizedBox(
-            width: 88,
-            child: Text(label, style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: ObservatoryType.mono(
-                context,
-                size: 12.5,
-                weight: FontWeight.w500,
-                color: c.ink,
-              ),
-            ),
-          ),
+          SizedBox(width: 88, child: Text(label, style: TextStyle(fontSize: 12.5, color: c.inkMuted))),
+          Expanded(child: Text(value, style: ObservatoryType.mono(context, size: 12.5, color: c.ink))),
         ],
       ),
     );

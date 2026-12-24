@@ -111,7 +111,12 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
     } catch (_) {
       _fail('Could not save the downloaded update. Try again.');
     } finally {
-      if (mounted) setState(() { _downloadProgress = null; _verifying = false; });
+      if (mounted) {
+        setState(() {
+          _downloadProgress = null;
+          _verifying = false;
+        });
+      }
     }
   }
 
@@ -142,20 +147,17 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
   }
 
   String _verifiedGuidance(String path) => switch (p.extension(path).toLowerCase()) {
-        '.zip' => 'Verified (SHA-256). Extract the zip to update QuizRadar.',
-        '.exe' || '.msix' =>
-          'Verified (SHA-256). Run the installer to update QuizRadar.',
-        '.apk' =>
-          'Verified (SHA-256). Open the download link to save the APK to your Downloads folder and install.',
-        _ => 'Verified (SHA-256). Ready to install.',
-      };
+    '.zip' => 'Verified (SHA-256). Extract the zip to update QuizRadar.',
+    '.exe' || '.msix' => 'Verified (SHA-256). Run the installer to update QuizRadar.',
+    '.apk' => 'Verified (SHA-256). Open the download link to save the APK to your Downloads folder and install.',
+    _ => 'Verified (SHA-256). Ready to install.',
+  };
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
     final pct = ((_downloadProgress ?? 0) * 100).round().clamp(0, 100);
-    final isApk = _verifiedFile != null &&
-        p.extension(_verifiedFile!.path).toLowerCase() == '.apk';
+    final isApk = _verifiedFile != null && p.extension(_verifiedFile!.path).toLowerCase() == '.apk';
 
     return Card(
       child: Padding(
@@ -170,11 +172,9 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('QuizRadar v${widget.currentVersion}',
-                          style: Theme.of(context).textTheme.titleMedium),
+                      Text('QuizRadar v${widget.currentVersion}', style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 2),
-                      Text('Local-first · Verified updates',
-                          style: Theme.of(context).textTheme.bodySmall),
+                      Text('Local-first · Verified updates', style: Theme.of(context).textTheme.bodySmall),
                     ],
                   ),
                 ),
@@ -188,41 +188,27 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Semantics(
-                liveRegion: true,
-                child: Text(_error!,
-                    style: TextStyle(fontSize: 12.8, color: c.critical)),
-              ),
+              Semantics(liveRegion: true, child: Text(_error!, style: TextStyle(fontSize: 12.8, color: c.critical))),
             ],
             if (_available != null) ...[
               const SizedBox(height: 12),
               Divider(color: c.hairline),
               const SizedBox(height: 10),
-              Text('Release ${_available!.version}',
-                  style: TextStyle(
-                      fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink)),
+              Text('Release ${_available!.version}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink)),
               if (_available!.notes.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(_available!.notes,
-                    style: Theme.of(context).textTheme.bodySmall),
+                Text(_available!.notes, style: Theme.of(context).textTheme.bodySmall),
               ],
               const SizedBox(height: 12),
               if (_downloadProgress != null) ...[
                 Text(
                   _verifying ? 'Verifying SHA-256…' : 'Downloading… $pct%',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: c.ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  style: ObservatoryType.mono(context, size: 12.5, weight: FontWeight.w600, color: c.ink),
                 ),
                 const SizedBox(height: 6),
                 LinearProgressIndicator(
                   value: _verifying ? null : _downloadProgress,
-                  semanticsLabel: _verifying
-                      ? 'Verifying update integrity'
-                      : 'Downloading update',
+                  semanticsLabel: _verifying ? 'Verifying update integrity' : 'Downloading update',
                   semanticsValue: _verifying ? null : '$pct%',
                 ),
               ] else if (_verifiedFile == null)
@@ -242,7 +228,7 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: c.calm.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: ObservatoryRadius.chip,
                     border: Border.all(color: c.calm.withValues(alpha: 0.30)),
                   ),
                   child: Column(
@@ -257,15 +243,13 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
                               p.basename(_verifiedFile!.path),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Text(_verifiedGuidance(_verifiedFile!.path),
-                          style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
+                      Text(_verifiedGuidance(_verifiedFile!.path), style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,

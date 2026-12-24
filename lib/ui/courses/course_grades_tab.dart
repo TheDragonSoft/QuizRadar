@@ -1,0 +1,224 @@
+import 'package:flutter/material.dart';
+
+import '../../core/models/models.dart';
+import '../../theme/tokens.dart';
+import 'course_weights_sheet.dart';
+import 'course_what_if_card.dart';
+
+/// Honest Gradebook, Attendance threshold alert, TA feedback, Syllabus
+/// weights editor, and What-If calculator (`UC-02.8`, `02.9`, `02.10`).
+class CourseGradesTab extends StatelessWidget {
+  const CourseGradesTab({
+    super.key,
+    required this.course,
+    required this.grades,
+    required this.isReadOnly,
+  });
+
+  final Course course;
+  final List<GradeItem> grades;
+  final bool isReadOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    final attendance = grades.where((g) => g.isAttendance).toList();
+    final coursework = grades.where((g) => !g.isAttendance).toList();
+    final gradedCoursework =
+        coursework.where((g) => g.computedPercent != null).toList();
+    final hasWeights = course.syllabusWeights.isNotEmpty;
+    final unweightedAvg = gradedCoursework.isEmpty
+        ? null
+        : gradedCoursework.fold<double>(0, (s, g) => s + g.computedPercent!) /
+              gradedCoursework.length;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      children: [
+        // Attendance section (strictly separated from coursework!)
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Attendance',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            Text(
+              'Target ${course.attendanceTargetPercent.toStringAsFixed(0)}%',
+              style: ObservatoryType.mono(context, size: 12),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (attendance.isEmpty)
+          Text(
+            'No attendance records synced yet.',
+            style: TextStyle(fontSize: 13, color: c.inkMuted),
+          )
+        else
+          for (final a in attendance)
+            _AttendanceCard(
+              item: a,
+              targetPercent: course.attendanceTargetPercent,
+            ),
+
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Coursework',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            if (!isReadOnly)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: () => showCourseWeightsSheet(context, course),
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                label: const Text('Syllabus weights'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (unweightedAvg != null && !hasWeights)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Unweighted average (weights not set): ${unweightedAvg.toStringAsFixed(1)}%',
+              style: ObservatoryType.mono(context, size: 12.5, color: c.ink),
+            ),
+          ),
+        if (coursework.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'No grades posted yet.',
+              style: TextStyle(fontSize: 13, color: c.inkMuted),
+            ),
+          )
+        else
+          for (final g in coursework) _CourseworkTile(item: g),
+
+        const SizedBox(height: 14),
+        CourseWhatIfCard(course: course, courseworkGrades: coursework),
+      ],
+    );
+  }
+}
+
+class _AttendanceCard extends StatelessWidget {
+  const _AttendanceCard({required this.item, required this.targetPercent});
+  final GradeItem item;
+  final double targetPercent;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    final pct = item.computedPercent;
+    final below = pct != null && pct < targetPercent;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: c.ink,
+                    ),
+                  ),
+                  if (below)
+                    Text(
+                      '${pct.toStringAsFixed(1)}% — below ${targetPercent.toStringAsFixed(0)}% target',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: c.high,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Text(
+              pct != null ? '${pct.toStringAsFixed(1)}%' : kUnknownDisplay,
+              style: ObservatoryType.mono(
+                context,
+                size: 14,
+                weight: FontWeight.w700,
+                color: below ? c.high : c.calm,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CourseworkTile extends StatelessWidget {
+  const _CourseworkTile({required this.item});
+  final GradeItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    final scoreText = item.rawScore != null
+        ? '${item.rawScore} / ${item.maxScore ?? kUnknownDisplay}'
+        : kUnknownDisplay;
+    final pctText = item.computedPercent != null
+        ? '${item.computedPercent!.toStringAsFixed(1)}%'
+        : kUnknownDisplay;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    item.name,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: c.ink,
+                    ),
+                  ),
+                ),
+                Text(
+                  scoreText,
+                  style: ObservatoryType.mono(
+                    context,
+                    size: 13,
+                    weight: FontWeight.w600,
+                    color: c.ink,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(pctText, style: ObservatoryType.mono(context, size: 12)),
+              ],
+            ),
+            if (item.feedback != null && item.feedback!.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                item.feedback!.trim(),
+                style: TextStyle(fontSize: 12.5, color: c.inkMuted),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/schedule_resolver.dart';
+import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
 
-/// Clean bottom sheet showing every assessment & class slot on a tapped day.
+/// Clean bottom sheet showing every assessment & resolved class session on a tapped day.
 class DayEventsSheet extends StatelessWidget {
   const DayEventsSheet({
     super.key,
@@ -12,12 +14,14 @@ class DayEventsSheet extends StatelessWidget {
     required this.slots,
     required this.schedule,
     required this.onSelectAssessment,
+    this.resolvedSessions,
     this.onSelectSlot,
   });
 
   final DateTime date;
   final List<Assessment> assessments;
   final List<ScheduleSlot> slots;
+  final List<ResolvedClassSession>? resolvedSessions;
   final ScheduleData schedule;
   final ValueChanged<Assessment> onSelectAssessment;
   final ValueChanged<ScheduleSlot>? onSelectSlot;
@@ -81,53 +85,54 @@ class DayEventsSheet extends StatelessWidget {
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
               children: [
-                if (assessments.isEmpty && slots.isEmpty)
+                if (assessments.isEmpty && (resolvedSessions ?? const []).isEmpty && slots.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
-                      'No classes or deadlines on this day.',
-                      style: TextStyle(fontSize: 13.5, color: c.inkMuted),
-                    ),
+                    child: Text('No classes or deadlines on this day.', style: TextStyle(fontSize: 13.5, color: c.inkMuted)),
                   ),
                 if (assessments.isNotEmpty) ...[
-                  Text(
-                    'Deadlines & exams (${assessments.length})',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                  Text('Deadlines & exams (${assessments.length})', style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 10),
                   for (final a in assessments) ...[
                     _DayAssessmentTile(
                       assessment: a,
                       course: schedule.findCourse(a.courseId),
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        onSelectAssessment(a);
-                      },
+                      onTap: () { Navigator.of(context).pop(); onSelectAssessment(a); },
                     ),
                     const SizedBox(height: 8),
                   ],
                 ],
-                if (slots.isNotEmpty) ...[
-                  if (assessments.isNotEmpty) const SizedBox(height: 10),
-                  Text(
-                    'Weekly classes (${slots.length})',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 10),
-                  for (final s in slots) ...[
-                    _DaySlotTile(
-                      slot: s,
-                      course: schedule.findCourse(s.courseId),
-                      onTap: onSelectSlot == null
-                          ? null
-                          : () {
-                              Navigator.of(context).pop();
-                              onSelectSlot!(s);
-                            },
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ],
+                ...() {
+                  final list = resolvedSessions != null
+                      ? [
+                          for (final ses in resolvedSessions!)
+                            (
+                              ScheduleSlot(
+                                id: ses.id, courseId: ses.courseId, dayIndex: dayIdx,
+                                startTime: ses.startTime, endTime: ses.endTime, room: ses.room,
+                                slotType: ses.provenanceLabel ?? ses.slotType ?? (ses.isExtra ? 'Extra session' : null),
+                              ),
+                              ses.baseSlot,
+                            ),
+                        ]
+                      : [for (final s in slots) (s, s)];
+                  if (list.isEmpty) return const <Widget>[];
+                  return <Widget>[
+                    if (assessments.isNotEmpty) const SizedBox(height: 10),
+                    Text('Weekly classes (${list.length})', style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 10),
+                    for (final (displaySlot, editSlot) in list) ...[
+                      _DaySlotTile(
+                        slot: displaySlot,
+                        course: schedule.findCourse(displaySlot.courseId),
+                        onTap: (onSelectSlot == null || editSlot == null)
+                            ? null
+                            : () { Navigator.of(context).pop(); onSelectSlot!(editSlot); },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ];
+                }(),
               ],
             ),
           ),
@@ -196,7 +201,7 @@ class _DayAssessmentTile extends StatelessWidget {
                         if (subject != null) subject,
                         assessment.type.label,
                         if (assessment.room?.trim().isNotEmpty ?? false)
-                          'Room ${assessment.room!.trim()}',
+                          formatRoomLabel(assessment.room),
                       ].join(' · '),
                       style: TextStyle(fontSize: 12, color: c.inkMuted),
                     ),

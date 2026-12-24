@@ -109,6 +109,7 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
   }
 
   Future<void> markAllChangesSeen() async {
+    _guardWritable();
     final cur = await _currentState();
     await _db.markAllChangesSeen();
     if (!_disposed) {
@@ -265,6 +266,7 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
     await _resyncActiveReminders(examRemindersEnabled);
   }
 
+  Future<void> deleteChecklistItem(String id) async { _guardWritable(); await _db.deleteChecklistItem(id); await reload(); }
   Future<void> saveOverride(AssessmentOverride override) async { _guardWritable(); await _db.saveOverride(override); await reload(); }
   Future<void> saveCustomEvent(CustomCalendarEvent event) async { _guardWritable(); await _db.saveCustomEvent(event); await reload(); }
   Future<void> deleteCustomEvent(String id) async { _guardWritable(); await _db.deleteCustomEvent(id); await reload(); }

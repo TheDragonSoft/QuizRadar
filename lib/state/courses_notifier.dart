@@ -5,6 +5,7 @@ import '../core/db/app_store.dart';
 import '../core/models/models.dart';
 import '../core/util/async_mutex.dart';
 import '../platform/notifications.dart';
+import 'course_moodle_link.dart';
 import 'providers.dart';
 import 'radar_notifier.dart';
 import 'semester_notifier.dart';
@@ -54,12 +55,20 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
     }
     final slots = await _db.loadSlots(semesterId: semesterId);
     final slotIds = {for (final s in slots) s.id};
+    final courseIds = {for (final c in courses) c.id};
     final allEx = await _db.loadScheduleExceptions();
     return CoursesState(
       semesterId: semesterId,
       courses: courses,
       slots: slots,
-      exceptions: allEx.where((e) => slotIds.contains(e.slotId)).toList(),
+      exceptions: allEx.where((e) {
+        if (slotIds.contains(e.slotId)) return true;
+        if (e.kind == ScheduleExceptionKind.extraSession) {
+          final cid = e.slotId.startsWith('extra:') ? e.slotId.substring(6) : e.slotId;
+          return courseIds.contains(cid);
+        }
+        return false;
+      }).toList(),
     );
   }
 
@@ -166,12 +175,7 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
     return updated;
   }
 
-  Future<void> saveCourse(Course course) async {
-    _guardWritable();
-    final cur = await _currentState();
-    await _db.saveCourse(course.copyWith(semesterId: cur.semesterId));
-    await reload();
-  }
+  Future<void> saveCourse(Course course) async { _guardWritable(); final cur = await _currentState(); await _db.saveCourse(course.copyWith(semesterId: cur.semesterId)); await reload(); }
 
   Future<Course> saveSyllabusWeights({
     required String courseId,
@@ -235,23 +239,9 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
     await reload();
   }
 
-  Future<void> deleteSlot(String id) async {
-    _guardWritable();
-    await _db.deleteSlot(id);
-    await reload();
-  }
-
-  Future<void> saveException(ScheduleException exception) async {
-    _guardWritable();
-    await _db.saveScheduleException(exception);
-    await reload();
-  }
-
-  Future<void> deleteException(String id) async {
-    _guardWritable();
-    await _db.deleteScheduleException(id);
-    await reload();
-  }
+  Future<void> deleteSlot(String id) async { _guardWritable(); await _db.deleteSlot(id); await reload(); }
+  Future<void> saveException(ScheduleException ex) async { _guardWritable(); await _db.saveScheduleException(ex); await reload(); }
+  Future<void> deleteException(String id) async { _guardWritable(); await _db.deleteScheduleException(id); await reload(); }
 
   Future<void> applyExtractedSchedule(
     ScheduleData extracted, {
@@ -292,7 +282,18 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
     }, bumpsEpoch: true);
   }
 
+  Future<Course> linkCourseToMoodle(String courseId, int moodleId) async {
+    _guardWritable();
+    final u = await CourseMoodleLinkHelper.link(db: _db, semesterCourses: (await _currentState()).courses, courseId: courseId, moodleId: moodleId);
+    await reload();
+    return u;
+  }
+  Future<Course> unlinkCourseFromMoodle(String courseId) async {
+    _guardWritable();
+    final u = await CourseMoodleLinkHelper.unlink(db: _db, semesterCourses: (await _currentState()).courses, courseId: courseId);
+    await reload();
+    return u;
+  }
   static String? _cleanOpt(String? v) => (v == null || v.trim().isEmpty) ? null : v.trim();
-  static bool _colorsChanged(List<Course> a, List<Course> b) =>
-      a.length != b.length || List.generate(a.length, (i) => a[i].colorHex != b[i].colorHex).any((x) => x);
+  static bool _colorsChanged(List<Course> a, List<Course> b) => a.length != b.length || List.generate(a.length, (i) => a[i].colorHex != b[i].colorHex).any((x) => x);
 }

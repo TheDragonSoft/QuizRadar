@@ -14,12 +14,16 @@ class QuizRadarApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncState = ref.watch(appControllerProvider);
     final mode = asyncState.value?.themeMode ?? AppThemeMode.obsidianNight;
+    final disableAnim =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return MaterialApp(
       title: 'QuizRadar',
       debugShowCheckedModeBanner: false,
       theme: buildObservatoryTheme(mode),
-      themeAnimationDuration: const Duration(milliseconds: 150),
+      themeAnimationDuration: (disableAnim || !asyncState.hasValue)
+          ? Duration.zero
+          : const Duration(milliseconds: 150),
       home: asyncState.when(
         loading: () => Scaffold(
           backgroundColor: ObservatoryColors.forMode(mode).canvas,

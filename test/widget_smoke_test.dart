@@ -73,23 +73,27 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('Sign in to Moodle'), findsOneWidget);
+    expect(find.text('Name your current term'), findsOneWidget);
 
-    await tester.tap(find.text('Start blank without Moodle'));
+    await tester.tap(find.text('Skip for now'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('Radar'), findsWidgets);
-    expect(find.text('Your academic radar is ready'), findsOneWidget);
+    expect(find.text('No assessments tracked yet'), findsOneWidget);
 
     // Navigate to Schedule, Courses, Settings
     await tester.tap(find.text('Schedule'));
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('Week A').evaluate().isNotEmpty || find.text('Week B').evaluate().isNotEmpty, isTrue);
+    expect(
+      find.textContaining('Week A').evaluate().isNotEmpty ||
+          find.textContaining('Week B').evaluate().isNotEmpty,
+      isTrue,
+    );
 
     await tester.tap(find.text('Courses'));
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('Add course'), findsOneWidget);
+    expect(find.text('Add first course'), findsOneWidget);
 
     await tester.tap(find.text('Settings'));
     await tester.pump(const Duration(milliseconds: 200));
@@ -281,7 +285,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     // Open desktop ChangeInspector with long body at 960px (leaving 370px pane)
-    await tester.tap(find.text('Long professor update'));
+    await tester.tap(find.textContaining('Long professor update'));
     await tester.pump(const Duration(milliseconds: 200));
 
     // Switch to Schedule while inspector stays open at 960px
@@ -446,7 +450,7 @@ void main() {
     await tester.tap(find.text('Settings').first);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Appearance'), findsWidgets);
-    await tester.tap(find.text('Alerts'));
+    await tester.tap(find.text('Alerts & Sync'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('15 min'), findsOneWidget);
     await tester.tap(find.text('Timetable AI & Feeds'));
@@ -501,38 +505,48 @@ void main() {
     await tester.tap(find.text('Schedule').first);
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Tap the rendered class card to open Edit class dialog.
+    // Tap the rendered class card -> opens ScheduleExceptionSheet -> choose Edit weekly slot.
     await tester.tap(find.text('Embedded Systems Design').first);
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.ensureVisible(find.text('Edit weekly slot'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Edit weekly slot'));
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Edit class'), findsOneWidget);
 
     // Trigger inline validation: end time <= start time.
     await tester.enterText(find.widgetWithText(TextFormField, '10:30'), '08:00');
     await tester.tap(find.text('Save changes'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('End time must be after start time.'), findsOneWidget);
 
     // Fix end time and update room, then save.
     await tester.enterText(find.widgetWithText(TextFormField, '08:00'), '11:00');
     await tester.enterText(find.widgetWithText(TextFormField, 'D203 O'), 'C305');
     await tester.tap(find.text('Save changes'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 250));
 
-    expect(find.text('09:00–11:00'), findsOneWidget);
-    expect(find.text('Lecture · C305'), findsOneWidget);
+    expect(find.textContaining('09:00–11:00'), findsWidgets);
+    expect(find.textContaining('C305'), findsWidgets);
 
     // Re-open and delete -> immediate Undo SnackBar -> Undo restores slot.
     await tester.tap(find.text('Embedded Systems Design').first);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.ensureVisible(find.text('Edit weekly slot'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Edit weekly slot'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.ensureVisible(find.text('Delete class'));
     await tester.tap(find.text('Delete class'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.textContaining('Deleted Embedded Systems Design'), findsOneWidget);
-    expect(find.text('09:00–11:00'), findsNothing);
+    expect(find.textContaining('09:00–11:00'), findsNothing);
 
     await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-    expect(find.text('09:00–11:00'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.textContaining('09:00–11:00'), findsOneWidget);
   });
 
   testWidgets('360x800 mobile slot bottom sheet + keyboard inset + Windows SettingsBackgroundCard', (

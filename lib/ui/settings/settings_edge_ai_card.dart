@@ -5,9 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/ai/edge_ai_service.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import 'settings_ai_download_tile.dart';
 
-/// Google AI Edge Gallery-style on-device vision model manager embedded in
-/// Settings → Timetable AI import when `On-Device` mode is selected.
+/// On-device LiteRT-LM vision model manager embedded in Settings → Timetable AI
+/// import when `On-Device` mode is selected.
 class SettingsEdgeAiPanel extends ConsumerStatefulWidget {
   const SettingsEdgeAiPanel({super.key, required this.onStatus});
   final ValueChanged<String> onStatus;
@@ -19,13 +20,7 @@ class SettingsEdgeAiPanel extends ConsumerStatefulWidget {
 
 class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
   List<EdgeModelInstallState> _states = EdgeAiService.curatedModels
-      .map(
-        (m) => EdgeModelInstallState(
-          model: m,
-          installed: false,
-          active: false,
-        ),
-      )
+      .map((m) => EdgeModelInstallState(model: m, installed: false, active: false))
       .toList();
   List<EdgeLegacyInstallation> _legacy = const [];
   bool _loading = true;
@@ -150,7 +145,7 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: c.surfaceElevated,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: ObservatoryRadius.chip,
             border: Border.all(color: c.hairline),
           ),
           child: Row(
@@ -160,8 +155,7 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Runs 100% locally via LiteRT-LM (same runtime as Google AI Edge Gallery). '
-                  'Models are SHA-256 verified and stay private on your device — timetable screenshots never leave your phone or PC.',
+                  'Runs 100% locally via LiteRT-LM. Models are SHA-256 verified and stay private on your device — timetable screenshots never leave your phone or PC.',
                   style: TextStyle(fontSize: 12.2, color: c.inkMuted, height: 1.38),
                 ),
               ),
@@ -176,7 +170,7 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
           )
         else ...[
           for (final entry in _states) ...[
-            _EdgeModelTile(
+            SettingsAiDownloadTile(
               entry: entry,
               isActive: entry.installed &&
                   (_states.any((s) => s.installed && s.active)
@@ -197,7 +191,7 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: c.surfaceElevated,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: ObservatoryRadius.chip,
                 border: Border.all(color: c.hairline),
               ),
               child: Row(
@@ -241,163 +235,6 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
           ],
         ],
       ],
-    );
-  }
-}
-
-class _EdgeModelTile extends StatelessWidget {
-  const _EdgeModelTile({
-    required this.entry,
-    required this.isActive,
-    required this.isDownloading,
-    required this.anyDownloading,
-    required this.progressPercent,
-    required this.onDownload,
-    required this.onCancel,
-    required this.onUse,
-    required this.onDelete,
-  });
-
-  final EdgeModelInstallState entry;
-  final bool isActive;
-  final bool isDownloading;
-  final bool anyDownloading;
-  final int progressPercent;
-  final VoidCallback onDownload;
-  final VoidCallback onCancel;
-  final VoidCallback onUse;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.obs;
-    final model = entry.model;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isActive ? c.accentSoft : c.surfaceElevated,
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(
-          color: isActive ? c.accent.withValues(alpha: 0.55) : c.hairline,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  model.name,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: c.ink,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                decoration: BoxDecoration(
-                  color: (entry.installed ? c.calm : c.inkMuted)
-                      .withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  isActive
-                      ? 'Ready'
-                      : (entry.installed ? 'Installed' : model.sizeLabel),
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: entry.installed ? c.calm : c.inkMuted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          Text(
-            '${model.tag} · ${model.sizeLabel} · ${model.ramHint}',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              color: c.accent,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            model.summary,
-            style: TextStyle(fontSize: 12, color: c.inkMuted, height: 1.3),
-          ),
-          if (isDownloading) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: progressPercent > 0 ? progressPercent / 100 : null,
-                      minHeight: 6,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '$progressPercent%',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: c.ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                TextButton(
-                  onPressed: onCancel,
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  child: const Text('Cancel'),
-                ),
-              ],
-            ),
-          ] else ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                if (!entry.installed)
-                  FilledButton.tonalIcon(
-                    onPressed: anyDownloading ? null : onDownload,
-                    icon: const Icon(Icons.download_rounded, size: 16),
-                    label: Text('Download (${model.sizeLabel})'),
-                  )
-                else ...[
-                  if (!isActive)
-                    FilledButton.tonalIcon(
-                      onPressed: onUse,
-                      icon: const Icon(Icons.check_circle_outline, size: 16),
-                      label: const Text('Use model'),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: onDelete,
-                    icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                    label: const Text('Delete'),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

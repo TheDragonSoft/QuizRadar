@@ -1,7 +1,7 @@
 name: quizradar
 description: A calm, local-first academic radar with first-class Moodle & Gmail sync.
 publish_to: 'none'
-version: 7.1.0+1
+version: 7.2.0+2
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

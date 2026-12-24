@@ -527,6 +527,7 @@ void main() {
           theme: buildObservatoryTheme(AppThemeMode.solarDawn),
           home: Scaffold(
             body: SettingsUpdatesCard(
+              currentVersion: '7.0.0',
               updater: AppUpdater(dio: dio),
               isDesktopOverride: true,
               onStatus: (s) => lastStatus = s,

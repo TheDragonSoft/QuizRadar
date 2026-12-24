@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Changelog — QuizRadar</title>
-  <meta name="description" content="QuizRadar version history highlighting v7.1.0 Soul &amp; Starlight Revival, v7.0.0 Celestial Observatory, and v6.0.0.">
+  <meta name="description" content="QuizRadar version history highlighting v7.2.0 Mobile Observatory Redesign, v7.1.0 Soul &amp; Starlight Revival, v7.0.0 Celestial Observatory, and v6.0.0.">
   <link rel="canonical" href="https://thedragonsoft.github.io/QuizRadar/changelog/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="QuizRadar Changelog">
@@ -30,7 +30,7 @@
       <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
         <img class="brand-mark" src="../assets/brand/favicon.svg" alt="" width="32" height="32">
         <span>QuizRadar</span>
-        <span class="version-chip" data-release-version>v7.1.0</span>
+        <span class="version-chip" data-release-version>v7.2.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -66,13 +66,27 @@
     <div class="page-header">
       <div class="container">
         <h1>Changelog</h1>
-        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.1.0.</p>
+        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.2.0.</p>
       </div>
     </div>
 
     <section class="section">
       <div class="container">
         <div class="prose">
+          <article class="release-entry">
+            <div class="release-head">
+              <h2 class="mono">v7.2.0</h2>
+              <span class="mono">Mobile Observatory Redesign &amp; Pure-Black Night</span>
+            </div>
+            <p>Ground-up mobile interface overhaul paired with a focused 2-theme system (pure-black OLED Obsidian Night and Solar Dawn) across Flutter and the static site.</p>
+            <ul>
+              <li><strong>Pure-Black Obsidian Night &amp; Solar Dawn:</strong> Consolidated the 3-theme model into 2 crisp themes where Obsidian Night uses the pure <span class="mono">#000000</span> OLED backdrop and full 60-star ambient starfield (legacy Pitch Black configs migrate seamlessly).</li>
+              <li><strong>Redesigned Mobile Radar:</strong> Full-bleed constellation sky header with top-left Calendar-Radar mark, circular Activity/Search/Sync controls, understated Next-Up hero card, standalone rounded filter pills, uppercase mono dashed date splitters, and tactile <span class="mono">18px</span> assessment cards with colored subject pills and topic readiness dots.</li>
+              <li><strong>Mobile Schedule, Courses &amp; Settings Hubs:</strong> 7-day interactive day-strip with activity dots and crisp pure-surface timeline cards (with one-tap switch to hourly Grid or offline OCR import), metric course cards, categorized Settings hub with dedicated sub-screens, and a floating matte bottom navigation dock with matte alert badge and Cobalt quick-add FAB.</li>
+              <li><strong>Website Polish:</strong> Updated mobile showcase screenshots, 2-theme switcher parity, and a clean 3-stripe mobile hamburger menu icon across all 9 pages.</li>
+            </ul>
+          </article>
+
           <article class="release-entry">
             <div class="release-head">
               <h2 class="mono">v7.1.0</h2>

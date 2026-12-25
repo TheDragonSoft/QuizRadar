@@ -42,11 +42,7 @@ class GoogleSignInButton extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2, color: fg),
                 )
               else
-                const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CustomPaint(painter: _GoogleGPainter()),
-                ),
+                const GoogleGMark(size: 18),
               const SizedBox(width: 12),
               Text(
                 label,
@@ -63,6 +59,20 @@ class GoogleSignInButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Standalone 4-color Google "G" mark reusable in source cards and buttons.
+class GoogleGMark extends StatelessWidget {
+  const GoogleGMark({super.key, this.size = 18});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: const CustomPaint(painter: _GoogleGPainter()),
+      );
 }
 
 class _GoogleGPainter extends CustomPainter {

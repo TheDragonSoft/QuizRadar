@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import 'course_matcher.dart';
 import 'ics_format_utils.dart';
 import 'ics_timezone_rrule.dart';
 
@@ -85,7 +86,10 @@ class IcsParser {
       final summary = IcsFormatUtils.unescape(props['SUMMARY']?.value ?? '').trim();
       final description = IcsFormatUtils.unescape(props['DESCRIPTION']?.value ?? '').trim();
       final location = IcsFormatUtils.unescape(props['LOCATION']?.value ?? '').trim();
-      final uid = (props['UID']?.value ?? 'ics-$i').trim();
+      final rawUid = props['UID']?.value.trim() ?? '';
+      final uid = rawUid.isNotEmpty
+          ? rawUid
+          : _stableFallbackUid(summary, props['DTSTART']?.value ?? '', location);
       final url = (props['URL']?.value ?? '').trim();
       final isCancelled = (props['STATUS']?.value ?? '').trim().toUpperCase() == 'CANCELLED';
       final rrule = props['RRULE']?.value.trim();
@@ -225,8 +229,20 @@ class IcsParser {
   }
 
   String? _extractRawCode(String text) {
-    final m = _courseCodeRe.firstMatch(text.toUpperCase());
-    return m == null ? null : '${m.group(1)}${m.group(2)}';
+    for (final m in _courseCodeRe.allMatches(text.toUpperCase())) {
+      if (CourseMatcher.nonCourseCodePrefixes.contains(m.group(1))) continue;
+      return '${m.group(1)}${m.group(2)}';
+    }
+    return null;
+  }
+
+  static String _stableFallbackUid(String summary, String dtStart, String loc) {
+    var h = 2166136261;
+    for (final u in '$summary|$dtStart|$loc'.toLowerCase().codeUnits) {
+      h ^= u;
+      h = (h * 16777619) & 0x7fffffff;
+    }
+    return 'ics-${h.toRadixString(16)}';
   }
 
   String _inferSlotType(String text) {

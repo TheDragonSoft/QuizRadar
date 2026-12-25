@@ -118,6 +118,11 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       baseUrl: cleanUrl,
       token: cleanToken,
     );
+    final prevUrl = await _db.getConfig('moodle_url');
+    final prevUserId = await _db.getConfig('moodle_user_id');
+    if (prevUrl != cleanUrl || prevUserId != info.userId.toString()) {
+      await _db.deleteConfig('moodle_baseline_done');
+    }
     await _secrets.writeMoodleToken(cleanToken);
     await _db.setConfig('moodle_url', cleanUrl);
     await _db.setConfig('moodle_site_name', info.siteName);

@@ -56,8 +56,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     super.dispose();
   }
 
-  List<Assessment> _applyFilters(AppState appState, DateTime now) => filterRadarAssessments(
-    appState: appState, now: now, bucket: _bucket, typeFilter: _typeFilter,
+  List<Assessment> _applyFilters(AppState appState, DateTime now, RadarTypeFilter typeFilter) => filterRadarAssessments(
+    appState: appState, now: now, bucket: _bucket, typeFilter: typeFilter,
     courseFilter: _courseFilter, query: _searchCtrl.text,
   );
 
@@ -102,6 +102,10 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     _courseFilter = null; _searchCtrl.clear();
   });
 
+  void _inspectConflicts() => setState(() {
+    _typeFilter = RadarTypeFilter.conflicts; _courseFilter = null; _searchCtrl.clear();
+  });
+
   List<Widget> _buildAssessmentCards(AppState appState, List<Assessment> visible, DateTime now, bool isReadOnly) {
     final grouped = <Widget>[];
     String? lastGroup;
@@ -144,9 +148,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     final urgent48h = countUrgent48h(appState, now);
     final nextUp = findNextUpAssessment(appState, now);
     final hasConnected = appState.moodleConnected || appState.gmailConnected || appState.icsFeedUrls.isNotEmpty;
-    final conflictCount = appState.assessments.where((a) =>
-        a.effectiveLifecycleState == AssessmentLifecycleState.conflicted ||
-        a.effectiveConfidence == ConfidenceTier.conflicted).length;
+    final conflictCount = ConflictDetector.countActiveConflicts(appState.assessments, now);
+    final effectiveType = (_typeFilter == RadarTypeFilter.conflicts && conflictCount == 0) ? RadarTypeFilter.all : _typeFilter;
     const detector = ConflictDetector();
     final crunches = detector.detectCrunchClusters(appState.assessments, refDate: now, courses: appState.courses);
     final collisions = detector.detectClassCollisions(
@@ -154,24 +157,19 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
       exceptions: appState.scheduleExceptions, refDate: now, weekAAnchorIso: appState.viewingSemester?.weekAAnchorIso,
     );
     final unseenChanges = appState.changes.where((e) => !e.seen).toList();
-    final visible = _applyFilters(appState, now);
+    final visible = _applyFilters(appState, now, effectiveType);
+    void onTypeSelect(RadarTypeFilter t) => t == RadarTypeFilter.conflicts ? _inspectConflicts() : setState(() => _typeFilter = t);
 
     final Widget bodyView = isCompact
         ? MobileRadarBody(
             appState: appState, now: now, nextUp: nextUp, visible: visible,
             unseenChanges: unseenChanges, conflictCount: conflictCount, hasConnected: hasConnected,
-            isReadOnly: isReadOnly, bucket: _bucket, typeFilter: _typeFilter, courseFilter: _courseFilter,
+            isReadOnly: isReadOnly, bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
             searchOpen: _mobileSearchOpen, searchCtrl: _searchCtrl,
-            onToggleSearch: () => setState(() {
-              _mobileSearchOpen = !_mobileSearchOpen;
-              if (!_mobileSearchOpen) _searchCtrl.clear();
-            }),
-            onSearchChanged: (_) => setState(() {}),
-            onSelectBucket: (b) => setState(() => _bucket = b),
-            onToggleConflicts: () => setState(() => _typeFilter =
-                _typeFilter == RadarTypeFilter.conflicts ? RadarTypeFilter.all : RadarTypeFilter.conflicts),
-            onTypeChanged: (t) => setState(() => _typeFilter = t),
-            onCourseChanged: (cid) => setState(() => _courseFilter = cid),
+            onToggleSearch: () => setState(() { _mobileSearchOpen = !_mobileSearchOpen; if (!_mobileSearchOpen) _searchCtrl.clear(); }),
+            onSearchChanged: (_) => setState(() {}), onSelectBucket: (b) => setState(() => _bucket = b),
+            onToggleConflicts: () => effectiveType == RadarTypeFilter.conflicts ? setState(() => _typeFilter = RadarTypeFilter.all) : _inspectConflicts(),
+            onTypeChanged: onTypeSelect, onCourseChanged: (cid) => setState(() => _courseFilter = cid),
             onResetFilters: _resetFilters, onSelectAssessment: widget.onSelectAssessment,
             onSelectChange: widget.onSelectChange,
             onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
@@ -185,10 +183,10 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
             builder: (context, constraints) {
               final showPulseColumn = constraints.maxWidth >= 820;
               final filterBar = RadarFilterBar(
-                bucket: _bucket, typeFilter: _typeFilter, courseFilter: _courseFilter,
+                bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
                 courses: appState.courses, searchCtrl: _searchCtrl, conflictCount: conflictCount,
                 onBucketChanged: (b) => setState(() => _bucket = b),
-                onTypeChanged: (t) => setState(() => _typeFilter = t),
+                onTypeChanged: onTypeSelect,
                 onCourseChanged: (cid) => setState(() => _courseFilter = cid),
                 onSearchChanged: (_) => setState(() {}), onReset: _resetFilters,
               );
@@ -223,7 +221,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                             unseenChanges: unseenChanges, isReadOnly: isReadOnly,
                             onSelectAssessment: widget.onSelectAssessment,
                             onSelectChange: widget.onSelectChange,
-                            onInspectConflicts: () => setState(() => _typeFilter = RadarTypeFilter.conflicts),
+                            onInspectConflicts: _inspectConflicts,
                             onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
                             onOpenScheduleDate: (d) => (widget.onOpenScheduleDate ?? (_) => widget.onOpenSchedule())(d),
                             onOpenSchedule: widget.onOpenSchedule,
@@ -257,7 +255,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                             if (conflictCount > 0 || crunches.isNotEmpty || collisions.isNotEmpty) ...[
                               RadarConflictBanner(
                                 conflictCount: conflictCount, crunches: crunches, collisions: collisions,
-                                onInspectConflicts: conflictCount > 0 ? () => setState(() => _typeFilter = RadarTypeFilter.conflicts) : null,
+                                onInspectConflicts: conflictCount > 0 ? _inspectConflicts : null,
                               ),
                               const SizedBox(height: 10),
                             ],

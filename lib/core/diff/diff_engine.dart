@@ -99,16 +99,21 @@ class DiffEngine {
         continue;
       }
 
-      if (old.dateIso != a.dateIso || old.cutoffIso != a.cutoffIso) {
-        final prevStr = old.cutoffIso ?? old.dateIso ?? '—';
-        final nextStr = a.cutoffIso ?? a.dateIso ?? '—';
+      if (old.dateIso != a.dateIso ||
+          old.startTime != a.startTime ||
+          old.cutoffIso != a.cutoffIso) {
+        final cutoffOnly = old.dateIso == a.dateIso && old.startTime == a.startTime;
+        final prevStr = cutoffOnly ? (old.cutoffIso ?? '—') : _formatDeadline(old);
+        final nextStr = cutoffOnly ? (a.cutoffIso ?? '—') : _formatDeadline(a);
         events.add(
           ChangeEvent(
             id: 'chg:assign:due:${a.id}:${nowUtc.millisecondsSinceEpoch}',
             kind: ChangeKind.deadlineExtended,
             courseId: a.courseId,
             title: a.title,
-            summary: 'Deadline changed: $prevStr → $nextStr',
+            summary: cutoffOnly
+                ? 'Cut-off changed: $prevStr → $nextStr'
+                : 'Deadline changed: $prevStr → $nextStr',
             previousValue: prevStr,
             newValue: nextStr,
             entityId: a.id,
@@ -174,6 +179,13 @@ class DiffEngine {
       return g.formattedGrade!.trim();
     }
     return '—';
+  }
+
+  String _formatDeadline(Assessment a) {
+    if (a.dateIso != null) {
+      return a.startTime != null ? '${a.dateIso} ${a.startTime}' : a.dateIso!;
+    }
+    return a.cutoffIso ?? '—';
   }
 
   String _trimNum(double v) =>

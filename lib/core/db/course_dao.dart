@@ -86,8 +86,14 @@ class CourseDao {
   Future<void> replaceAllSlots(List<ScheduleSlot> slots, {String? semesterId}) async {
     await _db.transaction((txn) async {
       if (semesterId == null) {
+        await txn.delete('schedule_exceptions');
         await txn.delete('slots');
       } else {
+        await txn.rawDelete(
+          'DELETE FROM schedule_exceptions WHERE slot_id IN '
+          '(SELECT id FROM slots WHERE course_id IN (SELECT id FROM courses WHERE semester_id = ?))',
+          [semesterId],
+        );
         await txn.rawDelete(
           'DELETE FROM slots WHERE course_id IN (SELECT id FROM courses WHERE semester_id = ?)',
           [semesterId],

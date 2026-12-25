@@ -32,14 +32,16 @@ List<Assessment> filterRadarAssessments({
   return appState.radarAssessments(now).where((a) {
     final life = a.effectiveLifecycleState;
     final days = a.daysUntil(now);
-    final bucketOk = switch (bucket) {
-      RadarTimeBucket.upcoming => life != AssessmentLifecycleState.dismissed && a.isUpcomingAt(now),
-      RadarTimeBucket.next48h => life != AssessmentLifecycleState.dismissed && days != null && days >= 0 && days <= 2,
-      RadarTimeBucket.thisWeek => life != AssessmentLifecycleState.dismissed && days != null && days >= 0 && days <= 7,
-      RadarTimeBucket.undated => life != AssessmentLifecycleState.dismissed && a.dateIso == null,
-      RadarTimeBucket.past => life != AssessmentLifecycleState.dismissed && !a.isUpcomingAt(now) && a.dateIso != null,
-      RadarTimeBucket.dismissed => life == AssessmentLifecycleState.dismissed,
-    };
+    final bucketOk = typeFilter == RadarTypeFilter.conflicts
+        ? ConflictDetector.isActiveConflict(a, now)
+        : switch (bucket) {
+            RadarTimeBucket.upcoming => life != AssessmentLifecycleState.dismissed && a.isUpcomingAt(now),
+            RadarTimeBucket.next48h => life != AssessmentLifecycleState.dismissed && days != null && days >= 0 && days <= 2,
+            RadarTimeBucket.thisWeek => life != AssessmentLifecycleState.dismissed && days != null && days >= 0 && days <= 7,
+            RadarTimeBucket.undated => life != AssessmentLifecycleState.dismissed && a.dateIso == null,
+            RadarTimeBucket.past => life != AssessmentLifecycleState.dismissed && !a.isUpcomingAt(now) && a.dateIso != null,
+            RadarTimeBucket.dismissed => life == AssessmentLifecycleState.dismissed,
+          };
     if (!bucketOk) return false;
     if (courseFilter != null && a.courseId != courseFilter) return false;
 
@@ -49,8 +51,7 @@ List<Assessment> filterRadarAssessments({
       RadarTypeFilter.exams => a.type == AssessmentType.midtermExam || a.type == AssessmentType.finalExam,
       RadarTypeFilter.labs => a.type == AssessmentType.labAssessment,
       RadarTypeFilter.assignments => a.type == AssessmentType.assignment,
-      RadarTypeFilter.conflicts =>
-        life == AssessmentLifecycleState.conflicted || a.effectiveConfidence == ConfidenceTier.conflicted,
+      RadarTypeFilter.conflicts => ConflictDetector.isActiveConflict(a, now),
     };
     if (!typeOk) return false;
     if (q.isEmpty) return true;

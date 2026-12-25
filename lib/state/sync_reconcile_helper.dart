@@ -165,13 +165,16 @@ class SyncReconcileHelper {
   }
 
   static Future<Set<String>> _loadSplitExclusions(AppStore db) async {
-    final raw = await db.getConfig('split_exclusions');
-    if (raw == null || raw.isEmpty) return const {};
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) return decoded.map((e) => e.toString()).toSet();
-    } catch (_) {}
-    return const {};
+    final out = <String>{};
+    for (final key in const [kSplitExclusionsConfigKey, kLegacySplitExclusionsConfigKey]) {
+      final raw = await db.getConfig(key);
+      if (raw == null || raw.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) out.addAll(decoded.map((e) => e.toString()));
+      } catch (_) {}
+    }
+    return out;
   }
 
   static void _replaceOrAddAssessment(List<Assessment> list, Assessment item) {

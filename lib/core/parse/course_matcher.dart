@@ -77,8 +77,18 @@ class CourseMatcher {
     return (course: null, rawCode: raw);
   }
 
+  static const nonCourseCodePrefixes = {
+    'HALL', 'ROOM', 'LAB', 'BLDG', 'SEC', 'GROUP', 'WEEK', 'UNIT', 'PAGE',
+    'QUIZ', 'EXAM', 'FALL', 'SPRING', 'SUMMER', 'WINTER', 'TERM', 'YEAR',
+    'MOD', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP',
+    'SEPT', 'OCT', 'NOV', 'DEC',
+  };
+
   String? extractRawCode(String text) {
-    final m = _courseCodeRe.firstMatch(text.toUpperCase());
-    return m == null ? null : '${m.group(1)}${m.group(2)}';
+    for (final m in _courseCodeRe.allMatches(text.toUpperCase())) {
+      if (nonCourseCodePrefixes.contains(m.group(1))) continue;
+      return '${m.group(1)}${m.group(2)}';
+    }
+    return null;
   }
 }

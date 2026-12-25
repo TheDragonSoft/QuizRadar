@@ -141,17 +141,24 @@ Future<Course> runCourseMerge(
       credits: p.credits ?? d.credits,
       instructorName: p.instructorName ?? d.instructorName,
       instructorEmail: p.instructorEmail ?? d.instructorEmail,
+      syllabusWeights: p.syllabusWeights.isNotEmpty ? p.syllabusWeights : d.syllabusWeights,
     );
     await txn.update('courses', {'semester_id': merged.semesterId, 'json': jsonEncode(merged.toJson())}, where: 'id = ?', whereArgs: [p.id]);
 
     final pSlots = await _slotsFor(txn, p.id);
     final dSlots = await _slotsFor(txn, d.id);
-    final sigs = {for (final s in pSlots) s.dedupeSignature};
+    final sigToSurvivingId = {for (final s in pSlots) s.dedupeSignature: s.id};
     for (final s in dSlots) {
-      if (!sigs.add(s.dedupeSignature)) {
-        await txn.delete('schedule_exceptions', where: 'slot_id = ?', whereArgs: [s.id]);
+      final survivingId = sigToSurvivingId[s.dedupeSignature];
+      if (survivingId != null) {
+        for (final r in await txn.query('schedule_exceptions', where: 'slot_id = ?', whereArgs: [s.id])) {
+          final ex = ScheduleException.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
+          final reparented = ex.copyWith(slotId: survivingId);
+          await txn.update('schedule_exceptions', {'slot_id': survivingId, 'json': jsonEncode(reparented.toJson())}, where: 'id = ?', whereArgs: [ex.id]);
+        }
         await txn.delete('slots', where: 'id = ?', whereArgs: [s.id]);
       } else {
+        sigToSurvivingId[s.dedupeSignature] = s.id;
         final moved = s.copyWith(courseId: p.id);
         await txn.update('slots', {'course_id': p.id, 'day_index': moved.dayIndex, 'json': jsonEncode(moved.toJson())}, where: 'id = ?', whereArgs: [s.id]);
       }

@@ -43,17 +43,19 @@
 - **Main Success Scenario:**
   1. Searches active-semester assessments for the same `courseId` matching by:
      - Exact external ID (`moodleAssignId` / `moodleCmid` / `icsUid`), OR
-     - Canonical normalized key (`type` + sequence number e.g. `Quiz 2` + token similarity ≥ 0.70 + date proximity within ±14 days).
+     - Cross-source canonical match (`existing.source != incoming.source`, compatible type, sequence guard, normalized token similarity ≥ 0.70 without single-word generic false merges, and date proximity within ±14 days).
   2. **No match found:** Inserts new `Assessment` + initial `AssessmentEvidence`.
-  3. **Match found & sources agree (or one enriches `null` fields like `room` or `topics`):**
-     - Appends/updates `AssessmentEvidence` under the existing `Assessment`.
-     - Fills missing `null` fields from the new evidence (updating `provenanceNote`).
+  3. **Match found & same-source authoritative update (no overridden disagreeing field and no other disagreeing source):**
+     - Updates fields (`dateIso`, `startTime`, `endTime`, `room`, `cutoffIso`, `submissionStatus`, `gradingStatus`, `sourceUrl`, `sourceSnippet`) in place without creating a phantom conflict, clearing stale conflict flags when no multi-source disagreement remains.
+  4. **Match found & sources agree (or one enriches `null` fields like `room`, `topics`, or `submissionStatus`):**
+     - Appends/updates `AssessmentEvidence` under the existing `Assessment` using normalized comparison (`HH:mm`, trimmed dates, empty/`Room `-stripped rooms).
+     - Fills missing `null` fields from the new evidence (updating `provenanceNote`) and updates synced submission/grading metadata.
      - Upgrades `confidence` to `corroborated` when ≥ 2 distinct sources agree!
-  4. **Match found & sources disagree on `dateIso`, `startTime`, or `room`:**
+  5. **Match found & distinct sources disagree (or incoming update is newer than a user `AssessmentOverride`) on `dateIso`, `startTime`, or `room`:**
      - Preserves **both** `AssessmentEvidence` rows (`is_conflicting = true`).
      - Respects `AssessmentOverride` (`INV-04`): never overwrites a user-edited field; if incoming evidence is *newer* than the user's override, still marks `conflicted` so the student sees the update!
      - Transitions `lifecycleState = conflicted`, `confidence = conflicted`, and emits a high-priority `ChangeEvent`.
-  5. **Match found & assessment is `dismissed`:** Updates evidence silently in background without resurrecting the item to active Radar (`UC-04.8`).
+  6. **Match found & assessment is `dismissed`:** Updates evidence silently in background without resurrecting the item to active Radar (`UC-04.8`).
 - **Verification:** `test/corpus/reconciliation_corpus_test.dart` (10+ multi-source scenarios, 100% pass gate).
 
 ---
@@ -89,10 +91,10 @@
 - **Trigger / Entry Points:** Any assessment, slot, or schedule exception change.
 - **Main Success Scenario:**
   1. **N-Way 48h Assessment Crunch:** Builds connected clusters of all upcoming non-dismissed, non-submitted dated assessments within 48 hours of each other (catching 3-exam / 4-exam crunch weeks, not just adjacent pairs).
-  2. **Class-vs-Assessment Time Collision:** For every upcoming timed assessment (`dateIso != null && startTime != null`), checks active `ScheduleSlot`s on that exact date (applying `WeekParity` + `ScheduleException`s):
-     - Ignores overlaps with the assessment's **own** course slot (a quiz during its own lecture is expected!).
+  2. **Class-vs-Assessment Time Collision:** For every upcoming timed seated assessment (`dateIso != null && startTime != null`, excluding online `AssessmentType.assignment` submission deadlines and flexible multi-hour online quiz open windows), checks active `ScheduleSlot`s on that exact date (applying `WeekParity` + `ScheduleException`s):
+     - Ignores overlaps with the assessment's **own** course slot (resolved via `schedule.findCourse(...)` so Moodle IDs and timetable aliases match cleanly).
      - Flags any overlap with a **different** course's non-cancelled class slot (`"Software Engineering Quiz (Tue 10:00) overlaps Databases Lab (Tue 09:30–11:30)"`).
-  3. Surfaces concise conflict alerts in Radar and highlights colliding blocks on Schedule with 1-tap navigation to both items.
+  3. Surfaces concise conflict alerts in Radar (counting only active, upcoming/undated, non-dismissed, non-submitted conflicts consistently across Radar and Shell) and highlights colliding blocks on Schedule with 1-tap navigation to both items.
 - **Exception / Failure Paths:**
   - **E1 (Undated or timeless assessment):** Never falsely flagged for class-time collision (`INV-01`).
   - **E2 (Overlapping class cancelled via `UC-03.6`):** Collision clears automatically.

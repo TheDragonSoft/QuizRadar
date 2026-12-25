@@ -20,7 +20,7 @@ class AssessmentClassifier {
   );
 
   static final _promoDropRe = RegExp(
-    r'\b(unsubscribe|manage email preferences|discount|promo|free trial|claim your free|student offer|unlock .+ free|career fair|intern(ship)?|coding assessment invitation)\b',
+    r'\b(discount|promo|free trial|claim your free|student offer|unlock .+ free|career fair|intern(ship)?|coding assessment invitation)\b',
     caseSensitive: false,
   );
 

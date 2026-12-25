@@ -110,21 +110,28 @@ class ConflictAlert {
 
 /// Legacy pairwise 48h conflict detector (kept for compatibility alongside `ConflictDetector`).
 List<ConflictAlert> detectConflicts(List<Assessment> items, DateTime refDate) {
-  final dated = items
-      .where((a) => a.dateIso != null && (a.daysUntil(refDate) ?? -1) >= 0)
-      .toList()
-    ..sort((a, b) => a.dateIso!.compareTo(b.dateIso!));
+  final dated = <(Assessment, DateTime)>[];
+  for (final a in items) {
+    final st = a.effectiveLifecycleState;
+    if (st == AssessmentLifecycleState.dismissed ||
+        st == AssessmentLifecycleState.submitted ||
+        st == AssessmentLifecycleState.archived ||
+        a.lifecycleState == AssessmentLifecycleState.graded ||
+        a.submissionStatus == SubmissionStatus.submitted ||
+        a.submissionStatus == SubmissionStatus.graded) {
+      continue;
+    }
+    if ((a.daysUntil(refDate) ?? -1) < 0) continue;
+    final dt = _assessmentDateTime(a);
+    if (dt != null) dated.add((a, dt));
+  }
+  dated.sort((a, b) => a.$2.compareTo(b.$2));
 
   final alerts = <ConflictAlert>[];
   for (var i = 0; i < dated.length - 1; i++) {
-    final a = dated[i];
-    final b = dated[i + 1];
-    final dtA = _assessmentDateTime(a);
-    final dtB = _assessmentDateTime(b);
-    if (dtA == null || dtB == null) continue;
-    final gap = dtB.difference(dtA).inHours.abs();
+    final gap = dated[i + 1].$2.difference(dated[i].$2).inHours.abs();
     if (gap <= 48) {
-      alerts.add(ConflictAlert(first: a, second: b, gapHours: gap));
+      alerts.add(ConflictAlert(first: dated[i].$1, second: dated[i + 1].$1, gapHours: gap));
     }
   }
   return alerts;

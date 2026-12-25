@@ -128,10 +128,7 @@ class IcsTimezoneRrule {
     if (loc != null) {
       final zoned = tz.TZDateTime(loc, year, month, day, hour, minute, second);
       return ParsedIcsDateTime(
-        localDt: DateTime.fromMillisecondsSinceEpoch(
-          zoned.millisecondsSinceEpoch,
-          isUtc: true,
-        ).toLocal(),
+        localDt: DateTime.fromMillisecondsSinceEpoch(zoned.millisecondsSinceEpoch, isUtc: true).toLocal(),
         isDateOnly: false,
         tzid: loc.name,
       );
@@ -173,9 +170,10 @@ class IcsTimezoneRrule {
     final interval = rawInterval < 1 ? 1 : rawInterval;
     final countLimit = int.tryParse(parts['COUNT'] ?? '');
     final untilParsed = parseDateTime(parts['UNTIL']);
-    final effectiveEnd = (untilParsed != null && untilParsed.localDt.isBefore(windowEnd))
-        ? untilParsed.localDt
-        : windowEnd;
+    final untilBound = untilParsed == null ? null : (untilParsed.isDateOnly
+        ? DateTime(untilParsed.localDt.year, untilParsed.localDt.month, untilParsed.localDt.day, 23, 59, 59)
+        : untilParsed.localDt);
+    final effectiveEnd = (untilBound != null && untilBound.isBefore(windowEnd)) ? untilBound : windowEnd;
 
     final byDays = <int>[];
     if (parts['BYDAY'] != null && parts['BYDAY']!.isNotEmpty) {

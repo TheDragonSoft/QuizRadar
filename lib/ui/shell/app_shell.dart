@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/conflict_detector.dart';
 import '../../platform/android_share.dart';
 import '../../platform/android_widget.dart';
 import '../../platform/background_sync.dart';
@@ -97,7 +98,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     } else {
       _bgSync.updateInterval(s.autoSyncMinutes);
     }
-    final conflictedCount = s.assessments.where((a) => a.effectiveLifecycleState == AssessmentLifecycleState.conflicted).length;
+    final conflictedCount = ConflictDetector.countActiveConflicts(s.assessments, DateTime.now());
     final authExpired = s.moodleAuthExpired || s.gmailAuthExpired;
     final nextUp = buildTrayNextUpSummary(s);
     final snapshot = (s.minimizeToTray, s.isSyncing, s.unseenChangeCount, conflictedCount, authExpired, nextUp);

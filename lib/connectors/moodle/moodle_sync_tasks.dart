@@ -66,13 +66,15 @@ class MoodleSyncTasks {
             baseUrl: cleanBase, token: token,
             function: 'mod_assign_get_assignments', params: cParams,
             cancelToken: cancelToken,
-          ) as Map<String, dynamic>;
-          for (final cObj in (rawAssign['courses'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>()) {
-            final course = byMoodleId[(cObj['id'] as num?)?.toInt()];
-            if (course == null) continue;
-            for (final a in (cObj['assignments'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>()) {
-              final m = MoodleMappers.mapAssignment(raw: a, course: course, cleanBase: cleanBase, nowIso: nowIso);
-              if (m != null) baseAssignments.add(m);
+          );
+          if (rawAssign is Map<String, dynamic>) {
+            for (final cObj in (rawAssign['courses'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>()) {
+              final course = byMoodleId[(cObj['id'] as num?)?.toInt()];
+              if (course == null) continue;
+              for (final a in (cObj['assignments'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>()) {
+                final m = MoodleMappers.mapAssignment(raw: a, course: course, cleanBase: cleanBase, nowIso: nowIso);
+                if (m != null) baseAssignments.add(m);
+              }
             }
           }
         } on MoodleException catch (e) {
@@ -87,10 +89,12 @@ class MoodleSyncTasks {
             baseUrl: cleanBase, token: token,
             function: 'mod_quiz_get_quizzes_by_courses', params: cParams,
             cancelToken: cancelToken,
-          ) as Map<String, dynamic>;
-          quizzes.addAll(MoodleMappers.mapQuizzes(
-            rawQuizzes: rawQuizzes, byMoodleId: byMoodleId, cleanBase: cleanBase, nowIso: nowIso,
-          ));
+          );
+          if (rawQuizzes is Map<String, dynamic>) {
+            quizzes.addAll(MoodleMappers.mapQuizzes(
+              rawQuizzes: rawQuizzes, byMoodleId: byMoodleId, cleanBase: cleanBase, nowIso: nowIso,
+            ));
+          }
         } on MoodleException catch (e) {
           if (e.isAuthExpired) { authEx ??= e; }
           else if (e.isModuleDisabled) {
@@ -100,7 +104,7 @@ class MoodleSyncTasks {
           }
         } catch (e) {
           if (!isCancelled(e, cancelToken)) {
-            notes.add('Moodle quizzes are disabled on this server; assignments and grades synced.');
+            errors.add('Quizzes: $e');
           }
         }
       }(),
@@ -171,7 +175,12 @@ class MoodleSyncTasks {
         function: 'mod_assign_get_submission_status',
         params: {'assignid': assessment.moodleAssignId, 'userid': userId},
         cancelToken: cancelToken,
-      ) as Map<String, dynamic>;
+      );
+      if (raw is! Map<String, dynamic>) {
+        return previousStatus != null
+            ? assessment.copyWith(submissionStatus: previousStatus)
+            : assessment;
+      }
       return MoodleMappers.applySubmissionStatus(assessment, raw);
     } on MoodleException {
       rethrow;
@@ -192,7 +201,6 @@ class MoodleSyncTasks {
     required int userId,
     required Course course,
     required String nowIso,
-    required List<String> errors,
     CancelToken? cancelToken,
   }) async {
     final rawGrades = await callWs(
@@ -200,8 +208,14 @@ class MoodleSyncTasks {
       function: 'gradereport_user_get_grade_items',
       params: {'courseid': mCourseId, 'userid': userId},
       cancelToken: cancelToken,
-    ) as Map<String, dynamic>;
-    return MoodleGradeMapper.mapGrades(rawGrades: rawGrades, course: course, nowIso: nowIso);
+    );
+    if (rawGrades is! Map<String, dynamic>) return const [];
+    return MoodleGradeMapper.mapGrades(
+      rawGrades: rawGrades,
+      course: course,
+      nowIso: nowIso,
+      userId: userId,
+    );
   }
 
   static bool isCancelled(Object error, CancelToken? token) =>

@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
+import 'onboarding_cosmos.dart';
 import 'onboarding_mobile_tablet_chrome.dart';
 
-/// Adaptive 3-tier Onboarding chrome matching Desktop Lunar Observatory
-/// (`>= 960px`), Tablet Canopy Deck (`600..959px`), and Mobile Starry Sky (`< 600px`).
+/// Adaptive 3-tier Full-Screen Starry Observatory Onboarding chrome for
+/// Desktop (`>= 960px`), Tablet (`600..959px`), and Mobile (`< 600px`).
 class OnboardingScaffold extends StatelessWidget {
   const OnboardingScaffold({
     super.key,
@@ -25,17 +26,16 @@ class OnboardingScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.obs;
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 960;
     final isTablet = width >= 600 && !isDesktop;
 
     return Scaffold(
-      backgroundColor: c.canvas,
-      body: AmbientObservatoryBackdrop(
+      backgroundColor: context.obs.canvas,
+      body: ObservatoryCosmosBackdrop(
         mode: themeMode,
         child: isDesktop
-            ? _DesktopSplitChrome(
+            ? _DesktopCosmosStage(
                 step: step,
                 themeMode: themeMode,
                 termPreview: termPreview,
@@ -43,15 +43,26 @@ class OnboardingScaffold extends StatelessWidget {
                 child: child,
               )
             : isTablet
-                ? OnboardingTabletChrome(step: step, themeMode: themeMode, stepTitles: _stepTitles, child: child)
-                : OnboardingMobileChrome(step: step, themeMode: themeMode, child: child),
+                ? OnboardingTabletChrome(
+                    step: step,
+                    themeMode: themeMode,
+                    termPreview: termPreview,
+                    stepTitles: _stepTitles,
+                    child: child,
+                  )
+                : OnboardingMobileChrome(
+                    step: step,
+                    themeMode: themeMode,
+                    termPreview: termPreview,
+                    child: child,
+                  ),
       ),
     );
   }
 }
 
-class _DesktopSplitChrome extends StatelessWidget {
-  const _DesktopSplitChrome({
+class _DesktopCosmosStage extends StatelessWidget {
+  const _DesktopCosmosStage({
     required this.step,
     required this.themeMode,
     required this.termPreview,
@@ -69,143 +80,188 @@ class _DesktopSplitChrome extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final isDark = themeMode != AppThemeMode.solarDawn;
-    final term = termPreview.trim().isEmpty ? 'Current Semester' : termPreview.trim();
+    final term = termPreview.trim().isEmpty ? 'Spring 2027' : termPreview.trim();
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: 410,
-          child: CelestialSky(
-            mode: themeMode,
-            borderRadius: BorderRadius.zero,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(34, 34, 34, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        ObservatoryEmblem(mode: themeMode, size: 36, onDarkSky: true),
-                        const SizedBox(width: 12),
-                        Text('QuizRadar', style: ObservatoryType.display(context, size: 25, color: Colors.white)),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Every exam, class, and conflict — locked on your radar.',
-                      style: ObservatoryType.display(context, size: 22, color: Colors.white).copyWith(height: 1.25),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Reconciles Moodle, Gmail, ICS feeds, and offline timetable scans into one local SQLite database.',
-                      style: TextStyle(fontSize: 13.5, height: 1.5, color: Colors.white.withValues(alpha: 0.78)),
-                    ),
-                    const SizedBox(height: 28),
-                    for (var i = 0; i < stepTitles.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: _ConstellationStepRow(index: i, title: stepTitles[i], active: i == step, done: i < step),
-                      ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.24),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(width: 10, height: 10, decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle)),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(term, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white)),
-                                Text('${themeMode.label} · Local-first · Zero cloud', maxLines: 1, overflow: TextOverflow.ellipsis,
-                                    style: ObservatoryType.mono(context, size: 11, color: Colors.white.withValues(alpha: 0.72))),
-                              ],
-                            ),
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(36, 22, 36, 8),
+            child: Row(
+              children: [
+                ObservatoryEmblem(mode: themeMode, size: 32, onDarkSky: true),
+                const SizedBox(width: 11),
+                Text('QuizRadar', style: ObservatoryType.display(context, size: 22, color: Colors.white)),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.22),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < stepTitles.length; i++) ...[
+                        if (i > 0)
+                          Container(
+                            width: 24,
+                            height: 1.5,
+                            margin: const EdgeInsets.symmetric(horizontal: 10),
+                            color: Colors.white.withValues(alpha: i <= step ? 0.65 : 0.20),
                           ),
-                        ],
+                        OnboardingStepDot(index: i, label: stepTitles[i], active: i == step, done: i < step),
+                      ],
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+                  ),
+                  child: Text(
+                    'Step ${step + 1} of 3',
+                    style: ObservatoryType.mono(context, size: 11, weight: FontWeight.w700, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(44, 18, 44, 34),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1120),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        flex: 11,
+                        child: _EditorialStoryColumn(term: term, themeMode: themeMode),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 52),
+                      Expanded(
+                        flex: 12,
+                        child: Container(
+                          padding: const EdgeInsets.all(28),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xEB080C16) : c.surface.withValues(alpha: 0.96),
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: isDark ? const Color(0xFF1F2D48) : c.hairline,
+                              width: 1.1,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.10),
+                                blurRadius: 36,
+                                offset: const Offset(0, 18),
+                              ),
+                            ],
+                          ),
+                          child: child,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditorialStoryColumn extends StatelessWidget {
+  const _EditorialStoryColumn({required this.term, required this.themeMode});
+
+  final String term;
+  final AppThemeMode themeMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = themeMode != AppThemeMode.solarDawn;
+    const headColor = Colors.white;
+    final subColor = isDark ? const Color(0xFFCBD5E1) : Colors.white.withValues(alpha: 0.88);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            color: (isDark ? const Color(0xFF1E3A8A) : Colors.white).withValues(alpha: isDark ? 0.35 : 0.82),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: (isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB)).withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.auto_awesome_rounded, size: 13, color: Color(0xFFF59E0B)),
+              const SizedBox(width: 7),
+              Text(
+                'Celestial Observatory · Local-First',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: isDark ? const Color(0xFFBFDBFE) : const Color(0xFF1E3A8A)),
+              ),
+            ],
           ),
         ),
-        VerticalDivider(width: 1, thickness: 1, color: c.hairline),
-        Expanded(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 500),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: c.accentSoft,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: c.accent.withValues(alpha: 0.3)),
-                        ),
-                        child: Text('Step ${step + 1} of 3', style: ObservatoryType.mono(context, size: 11, weight: FontWeight.w700, color: c.accent)),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: c.hairline)),
-                      child: child,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        const SizedBox(height: 18),
+        Text(
+          'Every exam, class, and conflict — locked on your radar.',
+          style: ObservatoryType.display(context, size: 36, color: headColor).copyWith(height: 1.14, letterSpacing: -0.9),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Reconciles Moodle deadlines, professor Gmail updates, ICS feeds, and offline timetable scans into one calm local database.',
+          style: TextStyle(fontSize: 15, height: 1.55, color: subColor),
+        ),
+        const SizedBox(height: 26),
+        OnboardingLiveRadarPreview(term: term, themeMode: themeMode),
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _TrustChip(label: 'SQLite v2 local DB', isDark: isDark),
+            _TrustChip(label: 'OS Keystore secrets', isDark: isDark),
+            _TrustChip(label: 'Zero cloud account', isDark: isDark),
+          ],
         ),
       ],
     );
   }
 }
 
-class _ConstellationStepRow extends StatelessWidget {
-  const _ConstellationStepRow({required this.index, required this.title, required this.active, required this.done});
-
-  final int index;
-  final String title;
-  final bool active, done;
+class _TrustChip extends StatelessWidget {
+  const _TrustChip({required this.label, required this.isDark});
+  final String label;
+  final bool isDark;
 
   @override
-  Widget build(BuildContext context) {
-    final badgeBg = done ? const Color(0xFF10B981) : (active ? const Color(0xFFF59E0B) : Colors.white.withValues(alpha: 0.12));
-    return Row(
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+    decoration: BoxDecoration(
+      color: isDark ? const Color(0xCC0A0F1C) : Colors.white.withValues(alpha: 0.78),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: isDark ? const Color(0xFF1D2940) : const Color(0xFFCBD5E1)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 26,
-          height: 26,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: badgeBg, shape: BoxShape.circle),
-          child: done
-              ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
-              : Text('${index + 1}', style: ObservatoryType.mono(context, size: 11.5, weight: FontWeight.w800, color: active ? const Color(0xFF090D16) : Colors.white)),
-        ),
-        const SizedBox(width: 12),
-        Text(
-          title,
-          style: TextStyle(fontSize: 14, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active || done ? Colors.white : Colors.white.withValues(alpha: 0.62)),
-        ),
+        const Icon(Icons.verified_user_outlined, size: 13, color: Color(0xFF10B981)),
+        const SizedBox(width: 6),
+        Text(label, style: ObservatoryType.mono(context, size: 11, color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155))),
       ],
-    );
-  }
+    ),
+  );
 }

@@ -16,24 +16,34 @@ QuizRadar v7.0 follows **Spec-Driven XP inside a Bounded RUP-V Lifecycle** docum
 - **Zero AI slop:** Elevate the Celestial Observatory identity (`Solar Dawn`, `Obsidian Night`, `Pitch Black`). No SaaS KPI card filler, no ALL-CAPS eyebrows, no modal stacks.
 - **Git remote:** Push to `origin` (Forgejo) — auto-mirrors to GitHub.
 
-## Design Council (Before Any Feature Implementation)
-Before writing code for a new feature or redesign, draft a concrete implementation plan and spawn **3 Gemini Neon (Medium)** subagents to debate UI, UX, layout, copy, and backend via peer messaging until all three explicitly agree (`CONSENSUS REACHED`):
-1. **UX & Flutter:** Consult `~/.gemini/config/skills/ui-ux-pro-max/SKILL.md` (`--domain ux` and `--stack flutter`) for accessibility, WCAG AA contrast, touch/keyboard ergonomics, responsive layouts, and Flutter lifecycle safety.
-2. **Visual & Copy:** Consult `.agents/skills/frontend-design/SKILL.md` and `~/.gemini/config/skills/taste-copywriting/SKILL.md` for Celestial Observatory restraint and plain, honest UI/notification/error copy. *(Skip `design-taste-frontend` — web-only.)*
-3. **Backend & Architecture:** Enforce this `AGENTS.md` (`<= 300 LOC/file`, Honesty Doctrine, local-first privacy, Windows + Android parity, and CI/build safety).
+## Tiered Design Council (Before Major Features or Redesigns)
+Right-size pre-implementation planning to match scope instead of running a full 3-agent debate on every minor edit:
+- **New screens, major redesigns, or cross-cutting architecture:** Draft a concrete plan and spawn **3 Gemini Neon (Medium)** specialists to debate via peer messaging until `CONSENSUS REACHED`:
+  1. **UX & Flutter:** Consult `~/.gemini/config/skills/ui-ux-pro-max/SKILL.md` (`--domain ux` and `--stack flutter`) for accessibility, WCAG AA contrast, touch/keyboard ergonomics, responsive layouts, and Flutter lifecycle safety.
+  2. **Visual & Copy:** Consult `.agents/skills/frontend-design/SKILL.md` and `~/.gemini/config/skills/taste-copywriting/SKILL.md` for Celestial Observatory restraint and plain, honest UI/notification/error copy. *(Skip `design-taste-frontend` — web-only.)*
+  3. **Backend & Architecture:** Enforce this `AGENTS.md` (`<= 300 LOC/file`, Honesty Doctrine, local-first privacy, Windows + Android parity, and CI/build safety).
+- **Single-domain slices:** Consult **only the relevant 1–2 specialists** (skip Visual & Copy on pure DB/parser/CI slices; skip Backend & Architecture on pure copy/theme tweaks).
+- **Trivial bug fixes, copy edits, or workflow/config updates:** Skip the council and implement directly.
 
-Implement only the agreed consensus plan.
+Implement only the agreed plan.
 
-## Fresh 3-Specialist Review Loop (After Implementation)
-Never self-approve non-trivial changes. After `flutter analyze --fatal-infos` and `flutter test` pass:
-1. **Capture Screenshots:** Render real-font PNG screenshots (`PlusJakartaSans`, `JetBrainsMono`, `MaterialIcons`) covering affected desktop/mobile views and themes (`Solar Dawn`, `Obsidian Night`).
-2. **Dispatch 3 Fresh Reviewers:** Launch **3 fresh, unbiased read-only specialist reviewers** (`Gemini Neon (Medium)`, zero shared history) using the exact same three roles and skill sets above (**UX & Flutter**, **Visual & Copy**, **Backend & Architecture**), giving them the rendered screenshots and code diff.
-3. **Iterate to Unanimous Sign-Off:** Fix every Critical, High, and Medium finding (plus relevant Low polish), re-render screenshots for visual changes, and run fresh sign-off re-checks until **all 3 reviewers return `Verdict: Approve`**.
+## Fresh Review Loop (After Non-Trivial Implementation)
+Never self-approve non-trivial code changes. After `flutter analyze --fatal-infos` and `flutter test --concurrency=4` pass:
+1. **Capture Screenshots (UI changes only):** Render real-font PNG screenshots (`PlusJakartaSans`, `JetBrainsMono`, `MaterialIcons`) covering affected desktop/mobile views and themes (`Solar Dawn`, `Obsidian Night`).
+2. **Round 1 — Scoped Fresh Reviewers:** Launch fresh, unbiased read-only specialist reviewers (`Gemini Neon (Medium)`, zero shared history) **matching the affected domains** (1–3 roles from above), giving them the diff, rendered screenshots (if UI), and the parent's exact `flutter analyze` / `flutter test` results + commit SHA. **Read-only reviewers must not re-run `flutter test`.**
+3. **Round 2+ — Targeted Sign-Off:** Fix every Critical, High, and Medium finding (plus relevant Low polish) and re-render affected screenshots. **Do not spawn 3 brand-new zero-history reviewers to confirm small fixes** — follow up *only* with the reviewer(s) who requested changes (or use 1 lightweight diff verifier on `Low`/`Flash`) until all active reviewers return `Verdict: Approve`.
+
+## Compute & Context Hygiene
+- **Model Tiering:** Run the main driver on `Gemini Neon (Medium)` by default; escalate to `High` only for complex architecture or deep debugging. Use `Low`/`Medium`/`Flash` for mechanical tasks (release bumps, changelogs, test boilerplate, sign-off re-checks). **Never fan out parallel `XHigh` subagents**, and do not fail over mechanical release/push turns onto tight third-party quota buckets.
+- **Thread Context Cap:** Keep each thread scoped to **1 milestone (or <= 20–25 runs / ~300 items)**; start a fresh thread or run `/compact` before continuing long sessions.
+- **Fast Inner Test Loop:** Run targeted tests (`flutter test test/<affected>_test.dart`) while iterating; save full `flutter test --concurrency=4` strictly for the final pre-commit gate.
+- **Zero-Poll CI Monitoring:** Never wake an LLM thread repeatedly on timers just to poll `gh run view`. Wait on CI with a single background `gh run watch <run-id> --exit-status`.
 
 ## Verification & Windows Test Staging
 ```bash
 export PATH="$HOME/flutter/bin:$PATH"
 flutter analyze --fatal-infos
-flutter test
+flutter test --concurrency=4
 ```
+- Release binaries (`build-windows`, `build-android`) run automatically on `v*` tags and on demand via `gh workflow run ci-release.yml` (never duplicated on `main` + tag pushes).
 - Whenever a Windows CI build finishes for user testing, stage `quizradar-windows-x64` onto `DESKTOP-4OSJ6UT` at `C:\Users\ANXOMXR\Downloads\quizradar-windows-x64` (stop any running `quizradar.exe`, swap atomically, **do not launch**), then notify the user.

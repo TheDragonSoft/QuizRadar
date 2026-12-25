@@ -2,9 +2,25 @@ name: Release & Multi-OS Build
 
 on:
   push:
-    branches: [main, v6]
     tags: ['v*']
   pull_request:
+    branches: [main, v6]
+    paths-ignore:
+      - 'docs/**'
+      - 'site/**'
+      - '**.md'
+      - '.forgejo/**'
+  workflow_dispatch:
+    inputs:
+      build_binaries:
+        description: 'Build Windows installer/zip and Android APK artifacts'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: ci-release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
   test:
@@ -20,10 +36,13 @@ jobs:
       - run: python3 tool/verify_site.py
       - run: flutter pub get
       - run: flutter analyze --fatal-infos
-      - run: flutter test
+      - run: flutter test --concurrency=4
 
   build-windows:
     needs: test
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.build_binaries != false)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -76,6 +95,9 @@ jobs:
 
   build-android:
     needs: test
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.build_binaries != false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -83,6 +105,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -114,7 +139,7 @@ jobs:
             dist/QuizRadar-android-arm64.apk
 
   publish-release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [build-windows, build-android]
     runs-on: ubuntu-latest
     permissions:

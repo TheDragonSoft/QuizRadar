@@ -26,9 +26,9 @@ flowchart LR
         C2 --> C3["TDD: Write Tests & Fixtures"]
         C3 --> C4["Implement (<=300 LOC/file)"]
         C4 --> C5["Golden Screenshots"]
-        C5 --> C6["3-Specialist Review"]
+        C5 --> C6["Scoped Fresh Review"]
         C6 -->|"Fix findings"| C4
-        C6 -->|"3/3 Approve"| C7["Update Traceability Matrix"]
+        C6 -->|"Unanimous Approve"| C7["Update Traceability Matrix"]
         C7 -->|"Next Slice"| C1
     end
     subgraph P4["Phase 4: Transition"]
@@ -60,10 +60,10 @@ flowchart LR
   - Reads `00-INDEX.md` + the slice's exact 2–3 blueprint docs before touching code.
   - Executes the XP Vertical Slice Loop strictly in order.
   - Updates `07-TRACEABILITY-MATRIX.md` after every merged slice.
-- **Design Council (3 Parallel Specialists — Before Implementation):**
-  - Per [AGENTS.md](../../AGENTS.md): **UX & Flutter**, **Visual & Copy**, and **Backend & Architecture** debate the slice plan until `CONSENSUS REACHED`.
-- **Fresh 3-Specialist Review Panel (After Implementation):**
-  - Three fresh, zero-history read-only reviewers inspect code diff + test results + real-font PNG screenshots until unanimous `Verdict: Approve`.
+- **Tiered Design Council (Before Major Features or Redesigns):**
+  - Per [AGENTS.md](../../AGENTS.md): Full 3-specialist peer debate (**UX & Flutter**, **Visual & Copy**, **Backend & Architecture**) for new screens, major redesigns, or cross-cutting architecture; 1–2 relevant specialists for single-domain slices; skipped for trivial bug/config fixes.
+- **Fresh Review Panel (After Non-Trivial Implementation):**
+  - Round 1 uses fresh, zero-history read-only reviewers scoped to affected domains (receiving code diff, parent test results, and real-font PNG screenshots for UI changes — reviewers never re-run `flutter test`). Round 2+ follows up *only* with reviewer(s) who requested changes until unanimous `Verdict: Approve`.
 
 ---
 
@@ -74,15 +74,15 @@ Every Construction task implements **1 Use Case (or 1 cohesive refactor mileston
 ```mermaid
 stateDiagram-v2
     [*] --> ContextLoad: Read 00-INDEX + UC-XX + Domain/Design doc
-    ContextLoad --> Council: Draft slice plan & run 3-agent Design Council
+    ContextLoad --> Council: Draft slice plan & run Tiered Design Council
     Council --> RedTests: Write failing unit/fixture/widget tests (V-Model right side)
     RedTests --> Build: Implement clean modules (<=300 LOC/file)
-    Build --> Verify: flutter analyze --fatal-infos && flutter test
+    Build --> Verify: flutter analyze --fatal-infos && flutter test --concurrency=4
     Verify --> Build: Failure
-    Verify --> Screenshots: Render real-font PNGs (Desktop + Mobile, Dawn + Night)
-    Screenshots --> Review: Dispatch 3 fresh read-only specialist reviewers
+    Verify --> Screenshots: Render real-font PNGs (UI slices only)
+    Screenshots --> Review: Dispatch scoped fresh read-only reviewers
     Review --> Build: Any Critical/High/Medium finding
-    Review --> CloseSlice: 3/3 Verdict Approve
+    Review --> CloseSlice: Unanimous Verdict Approve
     CloseSlice --> [*]: Update 07-TRACEABILITY-MATRIX.md + commit to origin
 ```
 
@@ -104,14 +104,17 @@ stateDiagram-v2
 | `03-DOMAIN-AND-DATA.md` Schemas & Invariants | SQLite v1→v2 Migration Tests + State Machine Unit Tests | `flutter test` (in-memory FFI) |
 | `03-DOMAIN-AND-DATA.md` Gold Fixture Corpus | Automated Corpus Precision/Recall Benchmark Suite | `test/corpus/` benchmark tests |
 | `04-ARCHITECTURE.md` Module & LOC Rules | Static Analysis + LOC Guard Script (`<=300 LOC/file`) | `flutter analyze --fatal-infos` + CI script |
-| `05-DESIGN-AND-BRAND.md` Visual & A11y Rules | 3-Specialist Screenshot Review + Contrast/Typography Checks | Fresh 3-Specialist Panel |
+| `05-DESIGN-AND-BRAND.md` Visual & A11y Rules | Scoped Specialist Screenshot Review + Contrast/Typography Checks | Scoped Fresh Review Panel |
 
 ---
 
-## 5. Context Hygiene Rules for AI Sessions
+## 5. Context & Compute Hygiene Rules for AI Sessions
 
-To prevent context rot over a multi-week v7.0 build:
+To prevent context rot and quota exhaustion over multi-milestone builds:
 - Keep every blueprint file **focused and modular** (target <= 300 lines; split by Use Case).
+- **1 thread per milestone (or <= 20–25 runs / ~300 items):** Never stack multiple milestones (`M1–M8`) into a single thread. Start a fresh thread or run `/compact` before context grows large.
 - Start each new session by reading **only** `00-INDEX.md` and `08-ROADMAP.md` to pick the next slice, then open the slice's specific `UC-XX` file.
+- **Model tiering:** Use `Gemini Neon (Medium)` by default; reserve `High` for complex architecture/debugging; use `Low`/`Medium`/`Flash` for mechanical tasks and targeted sign-offs; never fan out parallel `XHigh` subagents.
+- **Fast inner loop:** Run targeted `flutter test test/<affected>_test.dart` during iteration and reserve full `flutter test --concurrency=4` for the final pre-commit gate. Monitor remote CI with a single background `gh run watch <run-id> --exit-status` instead of periodic LLM polling.
 - Store architectural decisions that change during implementation directly in the owning blueprint doc (never leave decisions buried only in chat transcripts).
 - Push small, clean, green commits to `origin` (Forgejo) after every verified slice.

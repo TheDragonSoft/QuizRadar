@@ -18,4 +18,4 @@ jobs:
           python3 tool/verify_site.py
           flutter pub get
           flutter analyze --fatal-infos
-          flutter test
+          flutter test --concurrency=4

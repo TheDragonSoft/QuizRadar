@@ -13,6 +13,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
+import os
 import sys
 from pathlib import Path
 
@@ -217,18 +219,44 @@ def _write_or_check(path: Path, data: bytes, check: bool, diffs: list[str]) -> N
     path.write_bytes(data)
 
 
+def _render_job(job: tuple[int, str]) -> tuple[tuple[int, str], bytes]:
+    size, variant = job
+    return job, render_rgba(size, variant)
+
+
+def _render_all_jobs(jobs: list[tuple[int, str]]) -> dict[tuple[int, str], bytes]:
+    # Schedule largest canvases first (LPT) so multi-core workers finish evenly.
+    ordered = sorted(jobs, key=lambda item: item[0], reverse=True)
+    workers = min(os.cpu_count() or 1, 8, len(ordered))
+    if workers > 1:
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                return dict(pool.map(_render_job, ordered))
+        except (OSError, PermissionError):
+            pass
+    return {job: render_rgba(job[0], job[1]) for job in ordered}
+
+
 def build_all(check: bool = False) -> list[str]:
     diffs: list[str] = []
 
     app_sizes = [16, 24, 32, 48, 64, 72, 96, 128, 144, 180, 192, 256, 512]
-    app_rgba = {s: render_rgba(s, "app") for s in app_sizes}
+    tray_states = ("idle", "syncing", "attention")
+    tray_sizes = (16, 24, 32, 48)
+    jobs: list[tuple[int, str]] = [(s, "app") for s in app_sizes]
+    for state in tray_states:
+        jobs.extend((s, f"tray_{state}") for s in tray_sizes)
+    jobs.extend([(24, "monochrome"), (192, "adaptive_fg")])
+
+    rendered = _render_all_jobs(jobs)
+    app_rgba = {s: rendered[(s, "app")] for s in app_sizes}
 
     win_ico = encode_ico([(s, app_rgba[s]) for s in (16, 24, 32, 48, 64, 128, 256)])
     _write_or_check(ROOT / "windows/runner/resources/app_icon.ico", win_ico, check, diffs)
     _write_or_check(ROOT / "assets/brand/generated/windows/app_icon.ico", win_ico, check, diffs)
 
-    for state in ("idle", "syncing", "attention"):
-        frames = [(s, render_rgba(s, f"tray_{state}")) for s in (16, 24, 32, 48)]
+    for state in tray_states:
+        frames = [(s, rendered[(s, f"tray_{state}")]) for s in tray_sizes]
         tray_ico = encode_ico(frames)
         _write_or_check(ROOT / f"assets/brand/tray/tray_{state}.ico", tray_ico, check, diffs)
         _write_or_check(ROOT / f"windows/runner/resources/tray_{state}.ico", tray_ico, check, diffs)
@@ -266,8 +294,8 @@ def build_all(check: bool = False) -> list[str]:
     _write_or_check(ROOT / "assets/brand/generated/linux/quizradar.png", linux_png, check, diffs)
     for sz in (16, 24, 32, 48, 192):
         _write_or_check(ROOT / f"assets/brand/generated/previews/mark_{sz}.png", encode_png(sz, sz, app_rgba[sz]), check, diffs)
-    _write_or_check(ROOT / "assets/brand/generated/previews/stat_24.png", encode_png(24, 24, render_rgba(24, "monochrome")), check, diffs)
-    _write_or_check(ROOT / "assets/brand/generated/previews/adaptive_fg_192.png", encode_png(192, 192, render_rgba(192, "adaptive_fg")), check, diffs)
+    _write_or_check(ROOT / "assets/brand/generated/previews/stat_24.png", encode_png(24, 24, rendered[(24, "monochrome")]), check, diffs)
+    _write_or_check(ROOT / "assets/brand/generated/previews/adaptive_fg_192.png", encode_png(192, 192, rendered[(192, "adaptive_fg")]), check, diffs)
 
     web_ico = encode_ico([(s, app_rgba[s]) for s in (16, 32, 48)])
     apple_png = encode_png(180, 180, app_rgba[180])

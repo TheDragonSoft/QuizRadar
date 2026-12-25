@@ -7,8 +7,6 @@ on:
       - 'site/**'
       - 'tool/verify_site.py'
       - '.github/workflows/pages.yml'
-    tags:
-      - 'v*'
   pull_request:
     paths:
       - 'site/**'

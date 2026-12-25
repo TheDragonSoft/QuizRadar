@@ -5,6 +5,10 @@ on:
     branches: [main, v6]
   pull_request:
 
+concurrency:
+  group: devbox-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze-and-test:
     runs-on: devbox-host
@@ -12,10 +16,31 @@ jobs:
       - uses: actions/checkout@v4
       - name: Quality Gates, Analyze & Test
         run: |
+          set -euo pipefail
           export PATH="$HOME/flutter/bin:$PATH"
-          ./tool/check_loc.sh --strict
-          python3 tool/build_icons.py --check
-          python3 tool/verify_site.py
+
+          # Reuse warm sqlite3 native-asset cache on devbox-host to avoid GitHub IPv6 timeouts.
+          SQLITE_CACHE="$HOME/.cache/quizradar-ci/sqlite3-hooks"
+          mkdir -p "$SQLITE_CACHE" .dart_tool/hooks_runner/shared
+          flock -s "$SQLITE_CACHE/.lock" bash -c '
+            if [ -d "$1/sqlite3" ] && [ ! -d .dart_tool/hooks_runner/shared/sqlite3 ]; then
+              cp -a "$1/sqlite3" .dart_tool/hooks_runner/shared/sqlite3
+            fi
+          ' _ "$SQLITE_CACHE"
+
           flutter pub get
-          flutter analyze --fatal-infos
-          flutter test --concurrency=4
+          ./tool/fast_check.sh
+
+          if [ -d .dart_tool/hooks_runner/shared/sqlite3 ]; then
+            flock -x "$SQLITE_CACHE/.lock" bash -c '
+              tmp="$(mktemp -d "$1/sqlite3.tmp.XXXXXX")"
+              trap "rm -rf \"$tmp\"" EXIT
+              cp -a .dart_tool/hooks_runner/shared/sqlite3 "$tmp/sqlite3"
+              rm -rf "$1/sqlite3.old"
+              if [ -d "$1/sqlite3" ]; then
+                mv "$1/sqlite3" "$1/sqlite3.old"
+              fi
+              mv "$tmp/sqlite3" "$1/sqlite3"
+              rm -rf "$1/sqlite3.old"
+            ' _ "$SQLITE_CACHE"
+          fi

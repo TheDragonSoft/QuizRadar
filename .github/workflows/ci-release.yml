@@ -32,14 +32,14 @@ jobs:
           channel: stable
           cache: true
       - run: ./tool/check_loc.sh --strict
+      - run: python3 tool/check_test_shards.py
       - run: python3 tool/build_icons.py --check
       - run: python3 tool/verify_site.py
       - run: flutter pub get
       - run: flutter analyze --fatal-infos
-      - run: flutter test --concurrency=4
+      - run: flutter test --no-pub --concurrency=4
 
   build-windows:
-    needs: test
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && inputs.build_binaries != false)
@@ -52,7 +52,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: >-
-          flutter build windows --release
+          flutter build windows --release --no-pub
           --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.QUIZRADAR_GOOGLE_CLIENT_SECRET }}
       - name: Package portable Windows zip & Inno Setup installer
         shell: pwsh
@@ -94,7 +94,6 @@ jobs:
             dist/QuizRadar-windows-x64-setup.exe
 
   build-android:
-    needs: test
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && inputs.build_binaries != false)
@@ -126,7 +125,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.QUIZRADAR_ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.QUIZRADAR_ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.QUIZRADAR_ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --no-pub --target-platform android-arm64
       - name: Stage named Android APK
         run: |
           mkdir -p dist
@@ -140,7 +139,7 @@ jobs:
 
   publish-release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [build-windows, build-android]
+    needs: [test, build-windows, build-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

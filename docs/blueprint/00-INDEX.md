@@ -18,6 +18,7 @@
 | [06-WEBSITE-AND-RELEASE.md](06-WEBSITE-AND-RELEASE.md) | Static showcase + downloads + docs website (`site/` on GitHub Pages — zero Web/PWA app), packaging (Windows MSIX/ZIP, Android APK), release pipeline. | Building `site/`, icons/screenshots for release, or `.github/workflows/`. |
 | [07-TRACEABILITY-MATRIX.md](07-TRACEABILITY-MATRIX.md) | Live V-Model matrix: `Goal → Use Case → Modules → Unit/Fixture Tests → Golden Screenshots → Status`. | Starting a slice, finishing a slice (must update status), or auditing v7.0 exit criteria. |
 | [08-ROADMAP.md](08-ROADMAP.md) | Bounded **Start-to-End Milestones (`M0` → `M8`)** with explicit entry criteria, deliverables, and exit gates. | Choosing the next slice to execute or tracking overall v7.0 progress. |
+| [09-REVIEW-CHECKLIST.md](09-REVIEW-CHECKLIST.md) | Compact specialist review checklist (UX/Flutter, Visual/Copy, Backend/Privacy). | Running routine scoped Round 1/2 reviews without re-reading full skill guides. |
 | [use-cases/UC-00-CATALOG.md](use-cases/UC-00-CATALOG.md) | Master catalog of all **78 atomic Use Cases** grouped into 11 modular subsystem files (`01` through `11`) with exact inputs, flows, exceptions, and tests. | Selecting or implementing any user-facing or background capability. |
 
 ---
@@ -40,4 +41,4 @@
 3. **Subject Names First:** Full course/subject names are always the primary label; raw course codes are secondary metadata.
 4. **Local-First Privacy:** SQLite on-device; tokens/secrets strictly in OS secure storage (`flutter_secure_storage`), never in DB, logs, exports, or backups. Zero cloud backend.
 5. **Small, Clean Modules:** Hard target `<= 300 LOC/file`. Every v6 god-file is explicitly scheduled for decomposition in `04-ARCHITECTURE.md`.
-6. **Unanimous Quality Gate:** No non-trivial code ships without TDD tests, Design Council consensus, real-font golden screenshots, and unanimous `Approve` from 3 fresh specialist reviewers.
+6. **Unanimous Quality Gate:** No non-trivial code ships without TDD tests, Tiered Design Council consensus (for major features/redesigns), real-font golden screenshots (for UI changes), and unanimous `Approve` from scoped fresh specialist reviewers.

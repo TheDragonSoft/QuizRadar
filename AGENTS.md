@@ -30,20 +30,18 @@ Implement only the agreed plan.
 ## Fresh Review Loop (After Non-Trivial Implementation)
 Never self-approve non-trivial code changes. After `flutter analyze --fatal-infos` and `flutter test --concurrency=4` pass:
 1. **Capture Screenshots (UI changes only):** Render real-font PNG screenshots (`PlusJakartaSans`, `JetBrainsMono`, `MaterialIcons`) covering affected desktop/mobile views and themes (`Solar Dawn`, `Obsidian Night`).
-2. **Round 1 — Scoped Fresh Reviewers:** Launch fresh, unbiased read-only specialist reviewers (`Gemini Neon (Medium)`, zero shared history) **matching the affected domains** (1–3 roles from above), giving them the diff, rendered screenshots (if UI), and the parent's exact `flutter analyze` / `flutter test` results + commit SHA. **Read-only reviewers must not re-run `flutter test`.**
+2. **Round 1 — Scoped Fresh Reviewers:** Launch fresh, unbiased read-only specialist reviewers (`Gemini Neon (Medium)`, zero shared history) **matching the affected domains** (1–3 roles from above), giving them the diff, rendered screenshots (if UI), `docs/blueprint/09-REVIEW-CHECKLIST.md`, and the parent's exact `flutter analyze` / `flutter test` results + commit SHA. **Read-only reviewers must not re-run `flutter test`**, and should use `09-REVIEW-CHECKLIST.md` instead of re-reading full `SKILL.md` guides on routine slices.
 3. **Round 2+ — Targeted Sign-Off:** Fix every Critical, High, and Medium finding (plus relevant Low polish) and re-render affected screenshots. **Do not spawn 3 brand-new zero-history reviewers to confirm small fixes** — follow up *only* with the reviewer(s) who requested changes (or use 1 lightweight diff verifier on `Low`/`Flash`) until all active reviewers return `Verdict: Approve`.
 
 ## Compute & Context Hygiene
 - **Model Tiering:** Run the main driver on `Gemini Neon (Medium)` by default; escalate to `High` only for complex architecture or deep debugging. Use `Low`/`Medium`/`Flash` for mechanical tasks (release bumps, changelogs, test boilerplate, sign-off re-checks). **Never fan out parallel `XHigh` subagents**, and do not fail over mechanical release/push turns onto tight third-party quota buckets.
 - **Thread Context Cap:** Keep each thread scoped to **1 milestone (or <= 20–25 runs / ~300 items)**; start a fresh thread or run `/compact` before continuing long sessions.
-- **Fast Inner Test Loop:** Run targeted tests (`flutter test test/<affected>_test.dart`) while iterating; save full `flutter test --concurrency=4` strictly for the final pre-commit gate.
+- **Fast Inner Test Loop:** All test suites live under `test/suites/**/*_suite.dart` and run via 4 balanced shard entrypoints (`test/shard_*_test.dart`, verified by `python3 tool/check_test_shards.py`). Run targeted suites (`flutter test --no-pub test/suites/<affected>_suite.dart`) while iterating, and run `./tool/fast_check.sh` for the full parallel pre-commit gate. Capture UI screenshots in the same pass (`CAPTURE_M4_SCREENSHOTS=1 flutter test --no-pub test/shard_ui_test.dart`) instead of running tests twice.
 - **Zero-Poll CI Monitoring:** Never wake an LLM thread repeatedly on timers just to poll `gh run view`. Wait on CI with a single background `gh run watch <run-id> --exit-status`.
 
 ## Verification & Windows Test Staging
 ```bash
-export PATH="$HOME/flutter/bin:$PATH"
-flutter analyze --fatal-infos
-flutter test --concurrency=4
+./tool/fast_check.sh   # parallel quality gates + analyze + sharded `flutter test --no-pub --concurrency=4`
 ```
-- Release binaries (`build-windows`, `build-android`) run automatically on `v*` tags and on demand via `gh workflow run ci-release.yml` (never duplicated on `main` + tag pushes).
+- Release binaries (`build-windows`, `build-android`) run in parallel with `test` on `v*` tags (with `publish-release` gated on all three) and on demand via `gh workflow run ci-release.yml`.
 - Whenever a Windows CI build finishes for user testing, stage `quizradar-windows-x64` onto `DESKTOP-4OSJ6UT` at `C:\Users\ANXOMXR\Downloads\quizradar-windows-x64` (stop any running `quizradar.exe`, swap atomically, **do not launch**), then notify the user.

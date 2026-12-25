@@ -168,6 +168,14 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
                     width: 260,
                     child: TextField(
                       controller: _localUrlCtrl,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textCapitalization: TextCapitalization.none,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.url],
+                      smartDashesType: SmartDashesType.disabled,
+                      smartQuotesType: SmartQuotesType.disabled,
                       decoration: const InputDecoration(
                         labelText: 'Local endpoint (Ollama / OpenAI)',
                       ),

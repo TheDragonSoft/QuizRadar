@@ -67,6 +67,20 @@ void main() {
     expect(find.text('Import timetable screenshot'), findsOneWidget);
     expect(find.text('Start manually (offline)'), findsOneWidget);
 
+    // Expanding Moodle form exposes a true URL keyboard field (no Android dot-space autocorrect)
+    await tester.tap(find.text('Connect Moodle'));
+    await tester.pump(const Duration(milliseconds: 250));
+    final onboardingMoodleUrl = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Moodle URL'),
+    );
+    expect(onboardingMoodleUrl.keyboardType, TextInputType.url);
+    expect(onboardingMoodleUrl.autocorrect, isFalse);
+    expect(onboardingMoodleUrl.enableSuggestions, isFalse);
+    expect(onboardingMoodleUrl.textCapitalization, TextCapitalization.none);
+    expect(onboardingMoodleUrl.autofillHints, contains(AutofillHints.url));
+
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.text('Continue'));
     await tester.pump(const Duration(milliseconds: 250));
 
@@ -151,6 +165,20 @@ void main() {
     await tester.tap(find.text('Security Key (SSO)'));
     await tester.pumpAndSettle();
     expect(find.text('Moodle Mobile Security Key'), findsOneWidget);
+
+    final settingsMoodleUrl = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Moodle URL'),
+    );
+    expect(settingsMoodleUrl.keyboardType, TextInputType.url);
+    expect(settingsMoodleUrl.autocorrect, isFalse);
+    expect(settingsMoodleUrl.enableSuggestions, isFalse);
+
+    final icsFeedUrl = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Feed URL'),
+    );
+    expect(icsFeedUrl.keyboardType, TextInputType.url);
+    expect(icsFeedUrl.autocorrect, isFalse);
+    expect(icsFeedUrl.enableSuggestions, isFalse);
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Feed URL'),

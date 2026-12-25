@@ -66,6 +66,14 @@ class _SettingsIcsFeedsCardState extends ConsumerState<SettingsIcsFeedsCard> {
             const SizedBox(height: 12),
             TextField(
               controller: _urlCtrl,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              enableSuggestions: false,
+              textCapitalization: TextCapitalization.none,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.url],
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
               decoration: const InputDecoration(
                 labelText: 'Feed URL',
                 hintText: 'https://…/export.ics or webcal://…',

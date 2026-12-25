@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/inline_error_banner.dart';
 
 export 'onboarding_sources_step.dart';
 
@@ -92,7 +93,7 @@ class OnboardingTermStep extends StatelessWidget {
         ),
         if (error != null) ...[
           const SizedBox(height: 12),
-          Text(error!, style: TextStyle(fontSize: 13, color: c.critical)),
+          InlineErrorBanner(message: error!),
         ],
         const SizedBox(height: 20),
         FilledButton(

@@ -117,7 +117,7 @@ class MoodleApiTransport {
       final isAuth = code == 'invalidlogin' || code == 'invalidtoken';
       throw MoodleException(
         isAuth
-            ? 'Moodle rejected those sign-in details. Check your username and password.'
+            ? 'Incorrect username or password. Check your Moodle login and try again.'
             : (SyncRun.sanitizeErrorMessage(data['error'].toString()) ?? 'Moodle login failed.'),
         kind: isAuth ? ConnectorErrorKind.invalidToken : ConnectorErrorKind.transient,
         errorCode: code,

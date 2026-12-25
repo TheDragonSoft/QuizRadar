@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/moodle_credentials_fields.dart';
 
 /// Moodle connector card (`UC-05.1`, `05.2`, `05.5`) supporting Password +
 /// Security Key login, `AuthExpired` recovery, disconnect cleanup options,
@@ -16,10 +17,7 @@ class SettingsMoodleCard extends ConsumerStatefulWidget {
 }
 
 class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
-  final _urlCtrl = TextEditingController();
-  final _userCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
-  final _tokenCtrl = TextEditingController();
+  final _moodle = MoodleSignInController();
   bool _useToken = false;
   bool _busy = false;
   bool _seededUrl = false;
@@ -33,10 +31,7 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
 
   @override
   void dispose() {
-    _urlCtrl.dispose();
-    _userCtrl.dispose();
-    _passCtrl.dispose();
-    _tokenCtrl.dispose();
+    _moodle.dispose();
     super.dispose();
   }
 
@@ -46,27 +41,29 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
   }
 
   Future<void> _connect() async {
+    if (_busy || !_moodle.validate(useToken: _useToken)) return;
     setState(() => _busy = true);
     try {
       if (_useToken) {
         await ref.read(appControllerProvider.notifier).connectMoodleWithToken(
-          baseUrl: _urlCtrl.text,
-          token: _tokenCtrl.text,
+          baseUrl: _moodle.urlCtrl.text,
+          token: _moodle.tokenCtrl.text,
         );
         if (!mounted) return;
-        _tokenCtrl.clear();
+        _moodle.tokenCtrl.clear();
       } else {
         await ref.read(appControllerProvider.notifier).connectMoodle(
-          baseUrl: _urlCtrl.text,
-          username: _userCtrl.text,
-          password: _passCtrl.text,
+          baseUrl: _moodle.urlCtrl.text,
+          username: _moodle.userCtrl.text,
+          password: _moodle.passCtrl.text,
         );
         if (!mounted) return;
-        _passCtrl.clear();
+        _moodle.passCtrl.clear();
       }
+      _moodle.clearErrors();
       widget.onStatus('Connected and synced Moodle.');
     } catch (e) {
-      if (mounted) widget.onStatus('Moodle error: $e');
+      if (mounted) _moodle.applyError(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -121,7 +118,7 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final c = context.obs;
     if (!_seededUrl && appState.moodleUrl != null && appState.moodleUrl!.isNotEmpty) {
-      _urlCtrl.text = appState.moodleUrl!;
+      _moodle.urlCtrl.text = appState.moodleUrl!;
       _seededUrl = true;
     }
 
@@ -183,66 +180,37 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
                 ],
               )
             else ...[
-              if (needsReconnect)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    'Your Moodle session expired. Re-enter credentials or paste a fresh Security Key.',
-                    style: TextStyle(fontSize: 12.5, color: c.critical),
-                  ),
-                ),
               SegmentedButton<bool>(
                 segments: const [
                   ButtonSegment(value: false, label: Text('Password')),
                   ButtonSegment(value: true, label: Text('Security Key (SSO)')),
                 ],
                 selected: {_useToken},
-                onSelectionChanged: (s) => setState(() => _useToken = s.first),
+                onSelectionChanged: _busy
+                    ? null
+                    : (s) => setState(() {
+                        _useToken = s.first;
+                        _moodle.clearErrors();
+                      }),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _urlCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Moodle URL',
-                  hintText: 'https://e-learning.youruni.edu',
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (_useToken)
-                TextField(
-                  controller: _tokenCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Moodle Mobile Security Key',
-                    hintText: 'From Moodle Preferences → Security keys',
-                  ),
-                )
-              else
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    SizedBox(
-                      width: 220,
-                      child: TextField(
-                        controller: _userCtrl,
-                        decoration: const InputDecoration(labelText: 'Username'),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 220,
-                      child: TextField(
-                        controller: _passCtrl,
-                        obscureText: true,
-                        decoration: const InputDecoration(labelText: 'Password'),
-                      ),
-                    ),
-                  ],
-                ),
               const SizedBox(height: 12),
-              Row(
+              MoodleCredentialsFields(
+                controller: _moodle,
+                useToken: _useToken,
+                allowSideBySide: true,
+                enabled: !_busy,
+                fallbackBanner: needsReconnect
+                    ? 'Your Moodle session expired. Re-enter credentials or paste a fresh Security Key.'
+                    : null,
+                onSubmit: _connect,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                     onPressed: _busy ? null : _connect,
                     child: Text(
                       _busy
@@ -250,13 +218,12 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
                           : (needsReconnect ? 'Reconnect Moodle' : 'Connect Moodle'),
                     ),
                   ),
-                  if (needsReconnect) ...[
-                    const SizedBox(width: 8),
+                  if (needsReconnect)
                     OutlinedButton(
-                      onPressed: _disconnect,
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                      onPressed: _busy ? null : _disconnect,
                       child: const Text('Disconnect'),
                     ),
-                  ],
                 ],
               ),
             ],

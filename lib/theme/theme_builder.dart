@@ -113,6 +113,15 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
         borderRadius: ObservatoryRadius.chip,
         borderSide: BorderSide(color: c.accent, width: 2),
       ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: ObservatoryRadius.chip,
+        borderSide: BorderSide(color: c.critical, width: 1.2),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: ObservatoryRadius.chip,
+        borderSide: BorderSide(color: c.critical, width: 2),
+      ),
+      errorStyle: TextStyle(fontSize: 12, color: c.critical, height: 1.3),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

@@ -11,16 +11,17 @@
 - **Trigger / Entry Points:** Onboarding Step 2 (`UC-01.1`) or Settings → Sources → **Connect Moodle**.
 - **Inputs & Validation:**
   - `baseUrl`: required; trims whitespace and trailing slashes; prepends `https://` if scheme omitted (allows `http://` only for `localhost` / private LAN).
-  - `token`: required non-empty Moodle mobile webservice security key (input masked with reveal toggle).
+  - Password login: non-empty `username` and `password` (masked with an accessible reveal toggle).
+  - Security Key (SSO) login: required non-empty Moodle mobile webservice security key (masked with an accessible reveal toggle).
 - **Main Success Scenario:**
-  1. Student enters Moodle URL and token (with concise inline guide link `"How to find your Moodle security key"`).
-  2. System sends `core_webservice_get_site_info` (15s timeout, token sent in POST body — never logged in debug output or URL query strings where avoidable).
+  1. Student enters Moodle URL and credentials (or Security Key), with local pre-flight field validation before network requests.
+  2. System exchanges password via `/login/token.php` (when using password login) and validates via `core_webservice_get_site_info` (15s timeout, token sent in POST body — never logged in debug output or URL query strings where avoidable).
   3. On valid JSON response, System writes `token` exclusively to OS `SecureStore` (`flutter_secure_storage`), saves non-secret `moodleUrl`, `moodleSiteName`, and `moodleUserId` in SQLite `kv`.
   4. Immediately triggers Baseline Sync (`UC-05.3`).
 - **Exception / Failure Paths:**
-  - **E1 (Moodle returns `errorcode: "invalidtoken"`):** Shows plain-English error `"Moodle rejected this security key. Generate a fresh key under Moodle Preferences → Security keys."` Does not save invalid token.
-  - **E2 (Server returns HTML login/SSO/captive portal instead of JSON):** Detects non-JSON content-type/body; reports `"Moodle returned a web page instead of API data — check the base URL or sign into university Wi-Fi / VPN."`
-  - **E3 (TLS certificate error or network timeout):** Reports exact actionable cause without stack traces; never wipes existing local courses.
+  - **E1 (Moodle rejects credentials or security key):** Renders a plain-language inline error banner at the top of the Moodle form card (both in Onboarding Step 2 and Settings, including mobile subpages) with zero raw exception prefixes (`"Incorrect username or password. Check your Moodle login and try again."` / `"Moodle rejected this security key. Generate a fresh key under Moodle Preferences → Security keys."`), highlights the credential inputs, clears automatically on edit, and does not save invalid tokens.
+  - **E2 (Server returns HTML login/SSO/captive portal instead of JSON):** Detects non-JSON content-type/body; reports `"Moodle returned a web page instead of course data. Check your Moodle web address, or sign into university Wi-Fi or VPN."`
+  - **E3 (TLS certificate error or network timeout):** Reports exact actionable cause inline without stack traces; never wipes existing local courses.
 - **Postconditions & Invariants:** Token exists **only** in OS `SecureStore`, never in SQLite, backups, logs, or widget state.
 - **Verification:** `test/connectors/moodle_auth_and_errors_test.dart`.
 

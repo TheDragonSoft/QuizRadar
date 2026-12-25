@@ -27,6 +27,7 @@
 - **Exception / Failure Paths:**
   - **E1 (Offline during Step 2):** Network source buttons display inline `"Offline — you can connect anytime in Settings"`; manual/local ICS/offline OCR remain fully usable.
   - **E2 (App closed mid-onboarding after Step 1):** Next launch resumes cleanly at Step 2 without duplicating the created `Semester`.
+  - **E3 (Invalid credentials or sign-in failure on Step 2):** Moodle validation and sign-in errors render inline at the top of the Moodle sign-in card (and Gmail errors directly beneath the Gmail tile) in plain language with zero technical exception prefixes, highlighting affected inputs and clearing automatically when edited.
 - **Postconditions & Invariants:** Exactly 1 active `Semester` exists; `onboardingDone = true`; 0 login walls; 0 fabricated dates (`INV-01`).
 - **Verification:** `test/ui/onboarding_flow_test.dart` + Desktop/Mobile golden screenshots.
 

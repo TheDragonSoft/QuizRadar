@@ -34,6 +34,7 @@ class TabletCompactRail extends StatelessWidget {
         appState.icsFeedUrls.isNotEmpty;
     final canSync = !appState.isSyncing && !appState.isViewingArchived;
     final isDark = appState.themeMode != AppThemeMode.solarDawn;
+    final badgeFg = ObservatoryColors.solarDawn.surface;
 
     return NavigationRail(
       backgroundColor: c.rail,
@@ -43,7 +44,7 @@ class TabletCompactRail extends StatelessWidget {
       groupAlignment: -0.92,
       indicatorColor: c.accentSoft,
       indicatorShape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: ObservatoryRadius.card,
         side: BorderSide(color: c.accent.withValues(alpha: 0.3)),
       ),
       selectedIconTheme: IconThemeData(color: c.accent, size: 21),
@@ -62,8 +63,9 @@ class TabletCompactRail extends StatelessWidget {
               style: IconButton.styleFrom(
                 minimumSize: const Size(44, 44),
                 backgroundColor: c.surface,
+                hoverColor: c.surfaceHover,
                 side: BorderSide(color: c.hairline),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                shape: const RoundedRectangleBorder(borderRadius: ObservatoryRadius.card),
               ),
               icon: Icon(Icons.search_rounded, size: 18, color: c.inkMuted),
             ),
@@ -85,8 +87,9 @@ class TabletCompactRail extends StatelessWidget {
                     style: IconButton.styleFrom(
                       minimumSize: const Size(44, 44),
                       backgroundColor: c.surface,
+                      hoverColor: c.surfaceHover,
                       side: BorderSide(color: c.hairline),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                      shape: const RoundedRectangleBorder(borderRadius: ObservatoryRadius.card),
                     ),
                     icon: appState.isSyncing
                         ? ObservatorySpinner(size: 16, color: c.accent)
@@ -99,7 +102,8 @@ class TabletCompactRail extends StatelessWidget {
                   onPressed: onToggleTheme,
                   style: IconButton.styleFrom(
                     minimumSize: const Size(44, 44),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                    hoverColor: c.surfaceHover,
+                    shape: const RoundedRectangleBorder(borderRadius: ObservatoryRadius.card),
                   ),
                   icon: Icon(
                     isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
@@ -117,15 +121,15 @@ class TabletCompactRail extends StatelessWidget {
         NavigationRailDestination(
           icon: Badge(
             isLabelVisible: appState.unseenChangeCount > 0,
-            backgroundColor: const Color(0xFFDC2626),
-            textColor: Colors.white,
+            backgroundColor: c.badgeCritical,
+            textColor: badgeFg,
             label: Text('${appState.unseenChangeCount}'),
             child: const Icon(Icons.radar_outlined),
           ),
           selectedIcon: Badge(
             isLabelVisible: appState.unseenChangeCount > 0,
-            backgroundColor: const Color(0xFFDC2626),
-            textColor: Colors.white,
+            backgroundColor: c.badgeCritical,
+            textColor: badgeFg,
             label: Text('${appState.unseenChangeCount}'),
             child: const Icon(Icons.radar_rounded),
           ),

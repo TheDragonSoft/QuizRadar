@@ -5,6 +5,7 @@ import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../radar/assessment_form_sheet.dart';
+import '../shared/observatory_ui.dart';
 import 'course_grades_tab.dart';
 import 'course_merge_dialog.dart';
 import 'course_overview_tab.dart';
@@ -26,39 +27,31 @@ class CourseDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final course = appState.courses.cast<Course?>().firstWhere(
-          (c) => c?.id == courseId,
+          (crs) => crs?.id == courseId,
           orElse: () => null,
         );
-    final c = context.obs;
 
     if (course == null) {
-      return Scaffold(
-        backgroundColor: c.canvas,
-        appBar: AppBar(title: const Text('Course')),
-        body: const Center(child: Text('Course not found.')),
+      return const ObservatorySubpageScaffold(
+        title: 'Course',
+        body: Center(child: Text('Course not found.')),
       );
     }
 
-    return Scaffold(
-      backgroundColor: c.canvas,
-      appBar: AppBar(
-        backgroundColor: c.rail,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          course.displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          if (!appState.isViewingArchived)
-            IconButton(
+    return ObservatorySubpageScaffold(
+      title: course.displayName,
+      actions: [
+        if (!appState.isViewingArchived)
+          SizedBox(
+            width: ObservatoryTouch.mobileMin,
+            height: ObservatoryTouch.mobileMin,
+            child: IconButton(
               tooltip: 'Edit course',
               onPressed: () => onEdit(course),
-              icon: const Icon(Icons.edit_outlined, size: 20),
+              icon: const Icon(Icons.edit_rounded, size: 20),
             ),
-        ],
-      ),
+          ),
+      ],
       body: CourseDetailBody(
         course: course,
         appState: appState,
@@ -91,7 +84,6 @@ class CourseDetailBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.obs;
     final accent = parseHexColor(course.colorHex);
     final isReadOnly = appState.isViewingArchived;
     final courseAssessments = appState.assessments
@@ -128,7 +120,7 @@ class CourseDetailBody extends ConsumerWidget {
                   ),
                 ),
                 if (!isReadOnly)
-                  PopupMenuButton<String>(
+                  ObservatoryPopupMenuButton<String>(
                     tooltip: 'Course options',
                     onSelected: (val) async {
                       if (val == 'edit') {
@@ -140,13 +132,16 @@ class CourseDetailBody extends ConsumerWidget {
                         if (deleted && onDeleted != null) onDeleted!();
                       }
                     },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'edit', child: Text('Edit course')),
+                    actions: [
+                      const ObservatoryMenuAction(value: 'edit', label: 'Edit course', icon: Icons.edit_rounded),
                       if (appState.courses.length >= 2)
-                        const PopupMenuItem(value: 'merge', child: Text('Merge with duplicate…')),
-                      PopupMenuItem(
+                        const ObservatoryMenuAction(value: 'merge', label: 'Merge with duplicate…', icon: Icons.merge_rounded),
+                      const ObservatoryMenuAction(
                         value: 'delete',
-                        child: Text('Delete course', style: TextStyle(color: c.critical)),
+                        label: 'Delete course',
+                        icon: Icons.delete_outline_rounded,
+                        destructive: true,
+                        dividerBefore: true,
                       ),
                     ],
                   ),
@@ -219,16 +214,32 @@ class _CourseAssessmentsTab extends StatelessWidget {
           Text('No assessments for this course yet.', style: TextStyle(fontSize: 13, color: c.inkMuted))
         else
           for (final a in assessments)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ObservatoryInteractiveCard(
+                borderRadius: ObservatoryRadius.card,
+                haptic: true,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 onTap: () => onSelectAssessment(a),
-                title: Text(a.title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink)),
-                subtitle: Text(
-                  '${a.type.label} · ${a.dateIso ?? kUnknownDisplay}${a.startTime != null ? ' · ${a.startTime}' : ''}',
-                  style: ObservatoryType.mono(context, size: 11.5),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(a.title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink)),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${a.type.label} · ${a.dateIso ?? kUnknownDisplay}${a.startTime != null ? ' · ${a.startTime}' : ''}',
+                            style: ObservatoryType.mono(context, size: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
+                  ],
                 ),
-                trailing: Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
               ),
             ),
       ],

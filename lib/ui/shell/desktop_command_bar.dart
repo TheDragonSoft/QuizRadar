@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import 'sidebar_week_preview.dart';
 
 /// Concept 3 Lunar Observatory top command strip (`>= 600px` Desktop & Tablet).
@@ -32,8 +33,6 @@ class DesktopCommandBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final barBg = isDark ? const Color(0xFF03050A) : c.rail;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -44,7 +43,7 @@ class DesktopCommandBar extends StatelessWidget {
           height: 60,
           padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 22),
           decoration: BoxDecoration(
-            color: barBg,
+            color: c.commandBar,
             border: Border(bottom: BorderSide(color: c.hairline)),
           ),
           child: Row(
@@ -73,7 +72,7 @@ class DesktopCommandBar extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: c.surface,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: ObservatoryRadius.pill,
                           border: Border.all(color: c.hairline),
                         ),
                         child: Text(
@@ -97,15 +96,17 @@ class DesktopCommandBar extends StatelessWidget {
               ],
               if (trailingWidget != null) trailingWidget!,
               if (primaryLabel != null && onPrimaryAction != null)
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-                    shape: const StadiumBorder(),
+                ObservatoryPressScale(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: onPrimaryAction,
+                    icon: const Icon(Icons.add_rounded, size: 17),
+                    label: Text(primaryLabel!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                   ),
-                  onPressed: onPrimaryAction,
-                  icon: const Icon(Icons.add_rounded, size: 17),
-                  label: Text(primaryLabel!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                 ),
             ],
           ),
@@ -115,64 +116,88 @@ class DesktopCommandBar extends StatelessWidget {
   }
 }
 
-class _CommandSearchPill extends StatelessWidget {
+class _CommandSearchPill extends StatefulWidget {
   const _CommandSearchPill({required this.width, required this.onTap});
 
   final double? width;
   final VoidCallback onTap;
 
   @override
+  State<_CommandSearchPill> createState() => _CommandSearchPillState();
+}
+
+class _CommandSearchPillState extends State<_CommandSearchPill> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    if (width == null) {
+    if (widget.width == null) {
       return IconButton(
         tooltip: 'Jump to… (Ctrl+K)',
-        onPressed: onTap,
+        onPressed: widget.onTap,
         style: IconButton.styleFrom(
           minimumSize: const Size(38, 38),
           backgroundColor: c.surface,
+          hoverColor: c.surfaceHover,
           side: BorderSide(color: c.hairline),
           shape: const CircleBorder(),
         ),
         icon: Icon(Icons.search_rounded, size: 17, color: c.inkMuted),
       );
     }
-    return Material(
-      color: c.surface,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          width: width,
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: c.hairline),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.search_rounded, size: 15, color: c.inkMuted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Jump to…',
-                  style: TextStyle(fontSize: 12.5, color: c.inkMuted),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    final border = _focused
+        ? Border.all(color: c.accent, width: 2)
+        : Border.all(color: _hovered ? c.hairlineStrong : c.hairline);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: ObservatoryRadius.pill,
+        child: InkWell(
+          onTap: widget.onTap,
+          hoverColor: Colors.transparent,
+          focusColor: Colors.transparent,
+          onFocusChange: (v) => _focused == v ? null : setState(() => _focused = v),
+          borderRadius: ObservatoryRadius.pill,
+          child: AnimatedContainer(
+            duration: ObservatoryMotion.resolve(context, ObservatoryMotion.micro),
+            curve: ObservatoryMotion.enterCurve,
+            width: widget.width,
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 13),
+            decoration: BoxDecoration(
+              color: _hovered ? c.surfaceHover : c.surface,
+              borderRadius: ObservatoryRadius.pill,
+              border: border,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.search_rounded, size: 15, color: _hovered ? c.ink : c.inkMuted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Jump to…',
+                    style: TextStyle(fontSize: 12.5, color: _hovered ? c.inkSecondary : c.inkMuted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: c.surfaceElevated,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: c.hairline),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: c.surfaceElevated,
+                    borderRadius: ObservatoryRadius.chip,
+                    border: Border.all(color: c.hairline),
+                  ),
+                  child: Text('Ctrl+K', style: ObservatoryType.mono(context, size: 10)),
                 ),
-                child: Text('Ctrl+K', style: ObservatoryType.mono(context, size: 10)),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

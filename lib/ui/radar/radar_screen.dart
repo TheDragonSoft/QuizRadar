@@ -8,6 +8,7 @@ import '../../core/plan/schedule_resolver.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
+import '../shared/observatory_ui.dart';
 import '../shell/desktop_command_bar.dart';
 import 'assessment_form_sheet.dart';
 import 'radar_assessment_card.dart';
@@ -67,27 +68,17 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     final radar = ref.read(radarNotifierProvider.notifier);
     final snap = await radar.markSubmitted(a.id, submitted: !isDone);
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(
-        content: Text(isDone ? 'Marked active: ${a.title}' : 'Marked done: ${a.title}'),
-        action: SnackBarAction(label: 'Undo', onPressed: () => radar.restoreAssessment(snap)),
-      ));
+    showObservatoryToast(context, isDone ? 'Marked active: ${a.title}' : 'Marked done: ${a.title}',
+        actionLabel: 'Undo', onAction: () => radar.restoreAssessment(snap));
   }
 
   Future<void> _dismissOrRestoreWithUndo(Assessment a) async {
     final isDismissed = a.effectiveLifecycleState == AssessmentLifecycleState.dismissed;
     final radar = ref.read(radarNotifierProvider.notifier);
-    final snap = isDismissed
-        ? await radar.markSubmitted(a.id, submitted: false)
-        : await radar.dismissAssessment(a.id);
+    final snap = isDismissed ? await radar.markSubmitted(a.id, submitted: false) : await radar.dismissAssessment(a.id);
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(
-        content: Text(isDismissed ? 'Restored: ${a.title}' : 'Dismissed: ${a.title}'),
-        action: SnackBarAction(label: 'Undo', onPressed: () => radar.restoreAssessment(snap)),
-      ));
+    showObservatoryToast(context, isDismissed ? 'Restored: ${a.title}' : 'Dismissed: ${a.title}',
+        actionLabel: 'Undo', onAction: () => radar.restoreAssessment(snap));
   }
 
   void _stepSelection(List<Assessment> items, int delta) {
@@ -191,14 +182,20 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                 onSearchChanged: (_) => setState(() {}), onReset: _resetFilters,
               );
               final streamItems = visible.isEmpty
-                  ? [RadarEmptyState(
-                      hasAnyAssessments: appState.assessments.isNotEmpty,
-                      hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
-                      isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
-                      onResetFilters: _resetFilters, onOpenSettings: widget.onOpenSettings,
-                      onImportTimetable: () => showTimetableImport(context),
-                      onAddAssessment: () => showAssessmentFormSheet(context),
-                    )]
+                  ? [appState.assessments.isEmpty && appState.isSyncing
+                      ? RadarListSkeleton(
+                          count: 4,
+                          statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
+                          statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
+                        )
+                      : RadarEmptyState(
+                          hasAnyAssessments: appState.assessments.isNotEmpty,
+                          hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
+                          isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
+                          onResetFilters: _resetFilters, onOpenSettings: widget.onOpenSettings,
+                          onImportTimetable: () => showTimetableImport(context),
+                          onAddAssessment: () => showAssessmentFormSheet(context),
+                        )]
                   : _buildAssessmentCards(appState, visible, now, isReadOnly);
               final errLine = appState.syncErrors.isEmpty
                   ? const <Widget>[]
@@ -286,7 +283,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
       child: (hasConnected && !isReadOnly)
           ? RefreshIndicator(
               onRefresh: () async {
-                await HapticFeedback.lightImpact();
+                observatoryHaptic(impact: true);
                 await ref.read(syncNotifierProvider.notifier).syncAllSources(manual: true);
               },
               child: bodyView,

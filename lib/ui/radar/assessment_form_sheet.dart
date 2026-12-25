@@ -4,33 +4,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 
 /// Opens the Add / Edit Assessment modal sheet (`UC-04.3`, `UC-04.4`).
 Future<void> showAssessmentFormSheet(
   BuildContext context, {
   Assessment? existing,
   String? preselectedCourseId,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  backgroundColor: Colors.transparent,
-  builder: (ctx) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-    child: Container(
-      decoration: BoxDecoration(
-        color: ctx.obs.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        border: Border.all(color: ctx.obs.hairline),
-      ),
+}) {
+  final isEdit = existing != null;
+  final isSynced = isEdit && existing.source != AssessmentSource.manual;
+  return showObservatorySheet<void>(
+    context,
+    builder: (ctx) => ObservatorySheetFrame(
+      title: isEdit ? 'Edit assessment' : 'Add assessment',
+      subtitle: isSynced
+          ? 'Edited fields are saved as your personal override and will not be overwritten by future syncs.'
+          : null,
+      showCloseButton: true,
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: _AssessmentFormBody(
         existing: existing,
         preselectedCourseId: preselectedCourseId,
       ),
     ),
-  ),
-);
+  );
+}
 
 class _AssessmentFormBody extends ConsumerStatefulWidget {
   const _AssessmentFormBody({this.existing, this.preselectedCourseId});
@@ -160,24 +159,12 @@ class _AssessmentFormBodyState extends ConsumerState<_AssessmentFormBody> {
   Widget build(BuildContext context) {
     final courses = ref.watch(coursesNotifierProvider).valueOrNull?.courses ?? const <Course>[];
     final c = context.obs;
-    final isEdit = widget.existing != null;
-    final isSynced = isEdit && widget.existing!.source != AssessmentSource.manual;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(isEdit ? 'Edit assessment' : 'Add assessment', style: Theme.of(context).textTheme.titleLarge),
-          if (isSynced) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Edited fields are saved as your personal override and will not be overwritten by future syncs.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-          const SizedBox(height: 14),
           TextField(
             controller: _titleCtrl,
             decoration: const InputDecoration(labelText: 'Title', hintText: 'e.g. Quiz 2 — Normalization'),
@@ -189,6 +176,9 @@ class _AssessmentFormBodyState extends ConsumerState<_AssessmentFormBody> {
                 child: DropdownButtonFormField<AssessmentType>(
                   isExpanded: true,
                   initialValue: _type,
+                  dropdownColor: c.surface,
+                  borderRadius: ObservatoryRadius.card,
+                  icon: Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: c.inkMuted),
                   decoration: const InputDecoration(labelText: 'Type'),
                   items: [
                     for (final t in AssessmentType.values)
@@ -203,6 +193,9 @@ class _AssessmentFormBodyState extends ConsumerState<_AssessmentFormBody> {
                   child: DropdownButtonFormField<String?>(
                     isExpanded: true,
                     initialValue: courses.any((x) => x.id == _courseId) ? _courseId : null,
+                    dropdownColor: c.surface,
+                    borderRadius: ObservatoryRadius.card,
+                    icon: Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: c.inkMuted),
                     decoration: const InputDecoration(labelText: 'Course'),
                     items: [
                       const DropdownMenuItem<String?>(value: null, child: Text('None')),

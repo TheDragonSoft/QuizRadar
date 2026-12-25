@@ -115,17 +115,14 @@ class _RestoreBackupSheetBodyState
   Widget build(BuildContext context) {
     final c = context.obs;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Restore backup', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
             onPressed: _busy ? null : _pickFile,
-            icon: const Icon(Icons.upload_file_outlined, size: 17),
+            icon: const Icon(Icons.upload_file_rounded, size: 17),
             label: Text(_fileName ?? 'Choose .qradar or .json file'),
           ),
           if (_needsPassphrase && _preview == null) ...[
@@ -140,7 +137,7 @@ class _RestoreBackupSheetBodyState
                 suffixIcon: IconButton(
                   tooltip: _obscure ? 'Show passphrase' : 'Hide passphrase',
                   onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
+                  icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded, size: 18),
                 ),
               ),
             ),

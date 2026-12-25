@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import 'radar_mobile_filters.dart';
 
 enum RadarTimeBucket {
@@ -69,75 +70,17 @@ class RadarFilterBar extends StatelessWidget {
   int get _secondaryFilterCount =>
       (typeFilter != RadarTypeFilter.all ? 1 : 0) + (courseFilter != null ? 1 : 0);
 
-  void _openMobileFiltersSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) {
-        final c = ctx.obs;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text('Filter assessments', style: Theme.of(ctx).textTheme.titleMedium),
-                    const Spacer(),
-                    if (hasActiveFilters)
-                      TextButton(
-                        onPressed: () { onReset(); Navigator.pop(ctx); },
-                        child: const Text('Reset'),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text('Type', style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final t in RadarTypeFilter.values)
-                      if (t != RadarTypeFilter.conflicts || conflictCount > 0)
-                        ChoiceChip(
-                          label: Text(t == RadarTypeFilter.conflicts ? 'Conflicts ($conflictCount)' : t.label),
-                          selected: typeFilter == t,
-                          onSelected: (_) { onTypeChanged(t); Navigator.pop(ctx); },
-                        ),
-                  ],
-                ),
-                if (courses.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  Text('Course', style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('All courses'),
-                        selected: courseFilter == null,
-                        onSelected: (_) { onCourseChanged(null); Navigator.pop(ctx); },
-                      ),
-                      for (final course in courses)
-                        ChoiceChip(
-                          label: Text(course.displayName, overflow: TextOverflow.ellipsis),
-                          selected: courseFilter == course.id,
-                          onSelected: (_) { onCourseChanged(course.id); Navigator.pop(ctx); },
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+  void _openMobileFiltersSheet(BuildContext context) => showRadarFiltersSheet(
+    context,
+    typeFilter: typeFilter,
+    courseFilter: courseFilter,
+    courses: courses,
+    conflictCount: conflictCount,
+    showReset: hasActiveFilters,
+    onReset: onReset,
+    onTypeChanged: onTypeChanged,
+    onCourseChanged: onCourseChanged,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -207,22 +150,21 @@ class RadarFilterBar extends StatelessWidget {
             final safeTypeValue = (typeFilter == RadarTypeFilter.conflicts && conflictCount == 0)
                 ? RadarTypeFilter.all
                 : typeFilter;
-            final typeDropdown = _PickerBox(
-              child: DropdownButton<RadarTypeFilter>(
-                value: safeTypeValue,
-                items: [
-                  for (final t in RadarTypeFilter.values)
-                    if (t != RadarTypeFilter.conflicts || conflictCount > 0)
-                      DropdownMenuItem(
-                        value: t,
-                        child: Text(
-                          t == RadarTypeFilter.conflicts ? 'Conflicts ($conflictCount)' : t.label,
-                          style: const TextStyle(fontSize: 13),
-                        ),
+            final typeDropdown = ObservatoryDropdown<RadarTypeFilter>(
+              value: safeTypeValue,
+              semanticLabel: 'Filter by assessment type',
+              items: [
+                for (final t in RadarTypeFilter.values)
+                  if (t != RadarTypeFilter.conflicts || conflictCount > 0)
+                    DropdownMenuItem(
+                      value: t,
+                      child: Text(
+                        t == RadarTypeFilter.conflicts ? 'Conflicts ($conflictCount)' : t.label,
+                        style: const TextStyle(fontSize: 13),
                       ),
-                ],
-                onChanged: (t) { if (t != null) onTypeChanged(t); },
-              ),
+                    ),
+              ],
+              onChanged: (t) { if (t != null) onTypeChanged(t); },
             );
 
             return Row(
@@ -232,30 +174,29 @@ class RadarFilterBar extends StatelessWidget {
                 typeDropdown,
                 if (courses.isNotEmpty) ...[
                   const SizedBox(width: 8),
-                  _PickerBox(
-                    child: DropdownButton<String?>(
-                      value: courses.any((x) => x.id == courseFilter) ? courseFilter : null,
-                      hint: const Text('All courses', style: TextStyle(fontSize: 13)),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('All courses', style: TextStyle(fontSize: 13)),
-                        ),
-                        for (final course in courses)
-                          DropdownMenuItem<String?>(
-                            value: course.id,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 160),
-                              child: Text(
-                                course.displayName,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13),
-                              ),
+                  ObservatoryDropdown<String?>(
+                    value: courses.any((x) => x.id == courseFilter) ? courseFilter : null,
+                    hint: const Text('All courses', style: TextStyle(fontSize: 13)),
+                    semanticLabel: 'Filter by course',
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('All courses', style: TextStyle(fontSize: 13)),
+                      ),
+                      for (final course in courses)
+                        DropdownMenuItem<String?>(
+                          value: course.id,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 160),
+                            child: Text(
+                              course.displayName,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13),
                             ),
                           ),
-                      ],
-                      onChanged: onCourseChanged,
-                    ),
+                        ),
+                    ],
+                    onChanged: onCourseChanged,
                   ),
                 ],
                 if (hasActiveFilters) ...[
@@ -267,28 +208,6 @@ class RadarFilterBar extends StatelessWidget {
           },
         ),
       ],
-    );
-  }
-}
-
-class _PickerBox extends StatelessWidget {
-  const _PickerBox({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.obs;
-    return DropdownButtonHideUnderline(
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: ObservatoryRadius.chip,
-          border: Border.all(color: c.hairlineStrong),
-        ),
-        child: child,
-      ),
     );
   }
 }

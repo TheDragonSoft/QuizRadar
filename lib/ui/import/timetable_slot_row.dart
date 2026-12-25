@@ -5,6 +5,7 @@ import '../../core/ai/ocr_confidence_scorer.dart';
 import '../../core/ai/vision_extractor.dart';
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 
 /// Compact, high-contrast preview row for one extracted timetable slot (`UC-07.3`).
 class TimetableSlotPreviewRow extends StatelessWidget {
@@ -43,7 +44,7 @@ class TimetableSlotPreviewRow extends StatelessWidget {
         color: needsReview
             ? c.solarGold.withValues(alpha: 0.14)
             : c.surfaceElevated,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: ObservatoryRadius.card,
         border: Border.all(
           color: needsReview
               ? c.solarGold.withValues(alpha: 0.5)
@@ -124,7 +125,7 @@ class TimetableSlotPreviewRow extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: c.surface,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: ObservatoryRadius.chip,
                         border: Border.all(
                           color: c.solarGold.withValues(alpha: 0.5),
                         ),
@@ -180,15 +181,9 @@ class _EditSlotRoomDialogState extends State<_EditSlotRoomDialog> {
   void _submit() => Navigator.pop(context, _ctrl.text.trim());
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Edit room'),
-    content: TextField(
-      controller: _ctrl,
-      autofocus: true,
-      textInputAction: TextInputAction.done,
-      onSubmitted: (_) => _submit(),
-      decoration: const InputDecoration(hintText: 'e.g. D204 or G202 B'),
-    ),
+  Widget build(BuildContext context) => ObservatoryDialogFrame(
+    title: 'Edit room',
+    maxWidth: 400,
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
@@ -196,6 +191,13 @@ class _EditSlotRoomDialogState extends State<_EditSlotRoomDialog> {
       ),
       FilledButton(onPressed: _submit, child: const Text('Save')),
     ],
+    child: TextField(
+      controller: _ctrl,
+      autofocus: true,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _submit(),
+      decoration: const InputDecoration(hintText: 'e.g. D204 or G202 B'),
+    ),
   );
 }
 

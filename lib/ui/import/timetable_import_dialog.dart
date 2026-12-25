@@ -13,6 +13,7 @@ import '../../platform/desktop_intake.dart';
 import '../../platform/offline_ocr.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import 'timetable_import_scaffold.dart';
 import 'timetable_slot_row.dart';
 
@@ -32,17 +33,13 @@ Future<void> showTimetableImport(
   _isTimetableImportOpen = true;
   try {
     if (MediaQuery.sizeOf(context).width < 600) {
-      await showModalBottomSheet<void>(
-        context: context, isScrollControlled: true, useSafeArea: true,
-        backgroundColor: Colors.transparent,
+      await showObservatorySheet<void>(
+        context,
         builder: (_) => DraggableScrollableSheet(
           initialChildSize: 0.68, minChildSize: 0.45, maxChildSize: 0.94, expand: false,
-          builder: (ctx, sc) => Container(
-            decoration: BoxDecoration(
-              color: ctx.obs.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(top: BorderSide(color: ctx.obs.hairline)),
-            ),
+          builder: (_, sc) => ObservatorySheetFrame(
+            showDragHandle: false,
+            contentPadding: EdgeInsets.zero,
             child: _TimetableImportContent(
               isSheet: true, scrollController: sc, initialBytes: initialBytes,
               initialMimeType: initialMimeType, initialFileName: initialFileName,
@@ -76,18 +73,25 @@ class TimetableImportDialog extends StatelessWidget {
   final OfflineOcrService? ocrService;
 
   @override
-  Widget build(BuildContext context) => Dialog(
-    insetPadding: const EdgeInsets.all(24),
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: math.min(520.0, MediaQuery.sizeOf(context).width - 48.0), maxHeight: 720,
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    return Dialog(
+      backgroundColor: c.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(borderRadius: ObservatoryRadius.sheet, side: BorderSide(color: c.hairlineStrong)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: math.min(520.0, MediaQuery.sizeOf(context).width - 48.0), maxHeight: 720,
+        ),
+        child: _TimetableImportContent(
+          isSheet: false, initialBytes: initialBytes, initialMimeType: initialMimeType,
+          initialFileName: initialFileName, ocrService: ocrService,
+        ),
       ),
-      child: _TimetableImportContent(
-        isSheet: false, initialBytes: initialBytes, initialMimeType: initialMimeType,
-        initialFileName: initialFileName, ocrService: ocrService,
-      ),
-    ),
-  );
+    );
+  }
 }
 
 class _TimetableImportContent extends ConsumerStatefulWidget {

@@ -8,17 +8,22 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   const ObservatoryColors({
     required this.canvas,
     required this.rail,
+    required this.commandBar,
+    required this.dockSurface,
+    required this.dockBorder,
     required this.surface,
     required this.surfaceElevated,
     required this.surfaceHover,
     required this.hairline,
     required this.hairlineStrong,
     required this.ink,
+    required this.inkSecondary,
     required this.inkMuted,
     required this.accent,
     required this.accentSoft,
     required this.solarGold,
     required this.critical,
+    required this.badgeCritical,
     required this.high,
     required this.medium,
     required this.calm,
@@ -26,21 +31,28 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     required this.eventAccent,
     required this.skyTop,
     required this.skyBottom,
+    required this.shimmerBase,
+    required this.shimmerHighlight,
   });
 
   final Color canvas;
   final Color rail;
+  final Color commandBar;
+  final Color dockSurface;
+  final Color dockBorder;
   final Color surface;
   final Color surfaceElevated;
   final Color surfaceHover;
   final Color hairline;
   final Color hairlineStrong;
   final Color ink;
+  final Color inkSecondary;
   final Color inkMuted;
   final Color accent;
   final Color accentSoft;
   final Color solarGold;
   final Color critical;
+  final Color badgeCritical;
   final Color high;
   final Color medium;
   final Color calm;
@@ -48,21 +60,28 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   final Color eventAccent;
   final Color skyTop;
   final Color skyBottom;
+  final Color shimmerBase;
+  final Color shimmerHighlight;
 
   static const solarDawn = ObservatoryColors(
     canvas: Color(0xFFF8F6F0),
     rail: Color(0xFFF2EFE7),
+    commandBar: Color(0xFFF2EFE7),
+    dockSurface: Color(0xFFFFFFFF),
+    dockBorder: Color(0xFFDDD7C9),
     surface: Color(0xFFFFFFFF),
     surfaceElevated: Color(0xFFF6F3EB),
     surfaceHover: Color(0xFFEDE8DC),
     hairline: Color(0xFFE4DFD2),
     hairlineStrong: Color(0xFFCEC7B6),
     ink: Color(0xFF141923),
+    inkSecondary: Color(0xFF334155),
     inkMuted: Color(0xFF5A6475),
     accent: Color(0xFF1D4ED8),
     accentSoft: Color(0x141D4ED8),
     solarGold: Color(0xFFB45309),
     critical: Color(0xFFB91C1C),
+    badgeCritical: Color(0xFFDC2626),
     high: Color(0xFF92400E),
     medium: Color(0xFF1D4ED8),
     calm: Color(0xFF047857),
@@ -70,22 +89,29 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     eventAccent: Color(0xFFBE185D),
     skyTop: Color(0xFFFDF8EC),
     skyBottom: Color(0xFFF3EFE6),
+    shimmerBase: Color(0xFFECE7DA),
+    shimmerHighlight: Color(0xFFF6F3EB),
   );
 
   static const obsidianNight = ObservatoryColors(
     canvas: Color(0xFF000000),
     rail: Color(0xFF05070C),
+    commandBar: Color(0xFF03050A),
+    dockSurface: Color(0xFF0D121D),
+    dockBorder: Color(0xFF202B40),
     surface: Color(0xFF090C13),
     surfaceElevated: Color(0xFF101623),
     surfaceHover: Color(0xFF171F30),
     hairline: Color(0xFF1A2233),
     hairlineStrong: Color(0xFF2B3750),
     ink: Color(0xFFF8FAFC),
+    inkSecondary: Color(0xFFCBD5E1),
     inkMuted: Color(0xFF8898B3),
     accent: Color(0xFF60A5FA),
     accentSoft: Color(0x1F60A5FA),
     solarGold: Color(0xFFFBBF24),
     critical: Color(0xFFF87171),
+    badgeCritical: Color(0xFFDC2626),
     high: Color(0xFFFBBF24),
     medium: Color(0xFF60A5FA),
     calm: Color(0xFF34D399),
@@ -93,6 +119,8 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     eventAccent: Color(0xFFF472B6),
     skyTop: Color(0xFF000000),
     skyBottom: Color(0xFF070C1A),
+    shimmerBase: Color(0xFF0F141F),
+    shimmerHighlight: Color(0xFF182030),
   );
 
   static ObservatoryColors forMode(AppThemeMode mode) => switch (mode) {
@@ -116,17 +144,22 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
   ObservatoryColors copyWith({
     Color? canvas,
     Color? rail,
+    Color? commandBar,
+    Color? dockSurface,
+    Color? dockBorder,
     Color? surface,
     Color? surfaceElevated,
     Color? surfaceHover,
     Color? hairline,
     Color? hairlineStrong,
     Color? ink,
+    Color? inkSecondary,
     Color? inkMuted,
     Color? accent,
     Color? accentSoft,
     Color? solarGold,
     Color? critical,
+    Color? badgeCritical,
     Color? high,
     Color? medium,
     Color? calm,
@@ -134,20 +167,27 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     Color? eventAccent,
     Color? skyTop,
     Color? skyBottom,
+    Color? shimmerBase,
+    Color? shimmerHighlight,
   }) => ObservatoryColors(
     canvas: canvas ?? this.canvas,
     rail: rail ?? this.rail,
+    commandBar: commandBar ?? this.commandBar,
+    dockSurface: dockSurface ?? this.dockSurface,
+    dockBorder: dockBorder ?? this.dockBorder,
     surface: surface ?? this.surface,
     surfaceElevated: surfaceElevated ?? this.surfaceElevated,
     surfaceHover: surfaceHover ?? this.surfaceHover,
     hairline: hairline ?? this.hairline,
     hairlineStrong: hairlineStrong ?? this.hairlineStrong,
     ink: ink ?? this.ink,
+    inkSecondary: inkSecondary ?? this.inkSecondary,
     inkMuted: inkMuted ?? this.inkMuted,
     accent: accent ?? this.accent,
     accentSoft: accentSoft ?? this.accentSoft,
     solarGold: solarGold ?? this.solarGold,
     critical: critical ?? this.critical,
+    badgeCritical: badgeCritical ?? this.badgeCritical,
     high: high ?? this.high,
     medium: medium ?? this.medium,
     calm: calm ?? this.calm,
@@ -155,6 +195,8 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     eventAccent: eventAccent ?? this.eventAccent,
     skyTop: skyTop ?? this.skyTop,
     skyBottom: skyBottom ?? this.skyBottom,
+    shimmerBase: shimmerBase ?? this.shimmerBase,
+    shimmerHighlight: shimmerHighlight ?? this.shimmerHighlight,
   );
 
   @override
@@ -163,17 +205,22 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
     return ObservatoryColors(
       canvas: Color.lerp(canvas, other.canvas, t)!,
       rail: Color.lerp(rail, other.rail, t)!,
+      commandBar: Color.lerp(commandBar, other.commandBar, t)!,
+      dockSurface: Color.lerp(dockSurface, other.dockSurface, t)!,
+      dockBorder: Color.lerp(dockBorder, other.dockBorder, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
       surfaceElevated: Color.lerp(surfaceElevated, other.surfaceElevated, t)!,
       surfaceHover: Color.lerp(surfaceHover, other.surfaceHover, t)!,
       hairline: Color.lerp(hairline, other.hairline, t)!,
       hairlineStrong: Color.lerp(hairlineStrong, other.hairlineStrong, t)!,
       ink: Color.lerp(ink, other.ink, t)!,
+      inkSecondary: Color.lerp(inkSecondary, other.inkSecondary, t)!,
       inkMuted: Color.lerp(inkMuted, other.inkMuted, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
       accentSoft: Color.lerp(accentSoft, other.accentSoft, t)!,
       solarGold: Color.lerp(solarGold, other.solarGold, t)!,
       critical: Color.lerp(critical, other.critical, t)!,
+      badgeCritical: Color.lerp(badgeCritical, other.badgeCritical, t)!,
       high: Color.lerp(high, other.high, t)!,
       medium: Color.lerp(medium, other.medium, t)!,
       calm: Color.lerp(calm, other.calm, t)!,
@@ -181,6 +228,8 @@ class ObservatoryColors extends ThemeExtension<ObservatoryColors> {
       eventAccent: Color.lerp(eventAccent, other.eventAccent, t)!,
       skyTop: Color.lerp(skyTop, other.skyTop, t)!,
       skyBottom: Color.lerp(skyBottom, other.skyBottom, t)!,
+      shimmerBase: Color.lerp(shimmerBase, other.shimmerBase, t)!,
+      shimmerHighlight: Color.lerp(shimmerHighlight, other.shimmerHighlight, t)!,
     );
   }
 }

@@ -35,57 +35,74 @@ class PaletteRowTile extends StatelessWidget {
           selected: selected,
           enabled: !item.disabled,
           label: item.title,
-          child: InkWell(
-            onTap: item.disabled ? null : onTap,
-            onHover: (h) { if (h) onHover(); },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Container(
-                color: selected ? c.accentSoft : Colors.transparent,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                alignment: Alignment.centerLeft,
-                child: Opacity(
-                  opacity: item.disabled ? 0.55 : 1.0,
-                  child: Row(
-                    children: [
-                      if (item.accentDot != null)
-                        Container(
-                          width: 8,
-                          height: 8,
-                          margin: const EdgeInsets.only(right: 11, left: 4),
-                          decoration: BoxDecoration(color: item.accentDot, shape: BoxShape.circle),
-                        )
-                      else
-                        Padding(
-                          padding: const EdgeInsets.only(right: 10),
-                          child: Icon(item.icon, size: 17, color: selected ? c.accent : c.inkMuted),
-                        ),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: MouseRegion(
+              cursor: item.disabled ? MouseCursor.defer : SystemMouseCursors.click,
+              onEnter: (_) => onHover(),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: ObservatoryRadius.chip,
+                child: InkWell(
+                  borderRadius: ObservatoryRadius.chip,
+                  hoverColor: Colors.transparent,
+                  onTap: item.disabled ? null : onTap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: AnimatedContainer(
+                      duration: ObservatoryMotion.resolve(context, ObservatoryMotion.micro),
+                      curve: ObservatoryMotion.enterCurve,
+                      decoration: BoxDecoration(
+                        color: selected ? c.accentSoft : Colors.transparent,
+                        borderRadius: ObservatoryRadius.chip,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      alignment: Alignment.centerLeft,
+                      child: Opacity(
+                        opacity: item.disabled ? 0.55 : 1.0,
+                        child: Row(
                           children: [
-                            Text(
-                              item.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 13.5, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: c.ink),
-                            ),
-                            if (item.subtitle != null && item.subtitle!.isNotEmpty)
-                              Text(
-                                item.subtitle!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 11.5, color: c.inkMuted),
+                            if (item.accentDot != null)
+                              Container(
+                                width: 8,
+                                height: 8,
+                                margin: const EdgeInsets.only(right: 11, left: 4),
+                                decoration: BoxDecoration(color: item.accentDot, shape: BoxShape.circle),
+                              )
+                            else
+                              Padding(
+                                padding: const EdgeInsets.only(right: 10),
+                                child: Icon(item.icon, size: 17, color: selected ? c.accent : c.inkMuted),
                               ),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 13.5, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: c.ink),
+                                  ),
+                                  if (item.subtitle != null && item.subtitle!.isNotEmpty)
+                                    Text(
+                                      item.subtitle!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 11.5, color: c.inkMuted),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (item.trailingMono != null) ...[
+                              const SizedBox(width: 10),
+                              Text(item.trailingMono!, style: ObservatoryType.mono(context, size: 11, color: selected ? c.accent : c.inkMuted)),
+                            ],
                           ],
                         ),
                       ),
-                      if (item.trailingMono != null) ...[
-                        const SizedBox(width: 10),
-                        Text(item.trailingMono!, style: ObservatoryType.mono(context, size: 11, color: selected ? c.accent : c.inkMuted)),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
               ),

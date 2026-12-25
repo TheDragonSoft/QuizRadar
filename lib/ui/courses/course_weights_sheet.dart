@@ -4,18 +4,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 
 /// Opens the syllabus grading weights & attendance target editor (`UC-02.9`).
-Future<void> showCourseWeightsSheet(BuildContext context, Course course) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => _CourseWeightsSheet(course: course),
-  );
-}
+Future<void> showCourseWeightsSheet(BuildContext context, Course course) =>
+    showObservatorySheet<void>(
+      context,
+      builder: (_) => ObservatorySheetFrame(
+        title: 'Syllabus weights & attendance target',
+        showCloseButton: true,
+        contentPadding: EdgeInsets.zero,
+        child: _CourseWeightsSheet(course: course),
+      ),
+    );
 
 class _CourseWeightsSheet extends ConsumerStatefulWidget {
   const _CourseWeightsSheet({required this.course});
@@ -110,26 +111,13 @@ class _CourseWeightsSheetState extends ConsumerState<_CourseWeightsSheet> {
   Widget build(BuildContext context) {
     final c = context.obs;
     final total = _totalWeight;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          border: Border.all(color: c.hairline),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Syllabus weights & attendance target',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              TextField(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
                 controller: _targetCtrl,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
@@ -225,9 +213,7 @@ class _CourseWeightsSheetState extends ConsumerState<_CourseWeightsSheet> {
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }

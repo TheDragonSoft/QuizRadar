@@ -6,6 +6,7 @@ import '../../core/ai/ocr_confidence_scorer.dart';
 import '../../core/ai/vision_extractor.dart';
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import 'timetable_import_preview.dart';
 
 /// Pure layout scaffold for the adaptive timetable import dialog/sheet.
@@ -99,8 +100,8 @@ class TimetableImportScaffold extends StatelessWidget {
               height: 4,
               margin: const EdgeInsets.only(top: 10, bottom: 4),
               decoration: BoxDecoration(
-                color: c.hairline,
-                borderRadius: BorderRadius.circular(99),
+                color: c.hairlineStrong,
+                borderRadius: ObservatoryRadius.pill,
               ),
             ),
           ),
@@ -150,11 +151,7 @@ class TimetableImportScaffold extends StatelessWidget {
     String pickLabel,
   ) {
     final pickIcon = (picking || extracting)
-        ? const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
+        ? ObservatorySpinner(size: 16, color: c.accent)
         : const Icon(Icons.upload_file_rounded, size: 18);
 
     return SingleChildScrollView(
@@ -216,11 +213,7 @@ class TimetableImportScaffold extends StatelessWidget {
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                     onPressed: extracting ? null : onReadOnDevice,
                     icon: extracting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? ObservatorySpinner(size: 16, color: Theme.of(context).colorScheme.onPrimary)
                         : const Icon(Icons.document_scanner_outlined, size: 18),
                     label: Text(extracting ? 'Reading…' : 'Read on device'),
                   )
@@ -251,6 +244,10 @@ class TimetableImportScaffold extends StatelessWidget {
                   ),
               ],
             ),
+          ],
+          if (extracting && result == null) ...[
+            const SizedBox(height: 14),
+            const OcrPreviewSkeleton(stageLabel: 'Reading timetable…'),
           ],
           if (error != null) ...[
             const SizedBox(height: 12),

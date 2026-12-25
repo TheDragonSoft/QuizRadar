@@ -26,45 +26,51 @@ class MobileScheduleDayPill extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = active
         ? c.accent
-        : (isDark ? const Color(0xEB0D121D) : Colors.white.withValues(alpha: 0.94));
-    final fg = active
-        ? (isDark ? const Color(0xFF05070C) : Colors.white)
-        : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155));
-    final border = active ? c.accent : (isDark ? const Color(0xFF222F46) : c.hairline);
+        : (isDark
+            ? c.surfaceElevated.withValues(alpha: 0.92)
+            : c.surface.withValues(alpha: 0.94));
+    final fg = active ? Theme.of(context).colorScheme.onPrimary : c.inkSecondary;
+    final border = active ? c.accent : (isDark ? c.hairlineStrong : c.hairline);
 
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(15),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: border),
-          ),
-          child: Column(
-            children: [
-              Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: fg)),
-              const SizedBox(height: 3),
-              Text(
-                '${date.day}',
-                style: ObservatoryType.mono(context, size: 13.5, weight: FontWeight.w800, color: fg),
-              ),
-              const SizedBox(height: 4),
-              SizedBox(
-                height: 5,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (hasClass) _Dot(active ? fg : c.accent),
-                    if (hasExam) _Dot(active ? fg : c.critical),
-                    if (hasEvent) _Dot(active ? fg : c.eventAccent),
-                  ],
+    return AnimatedContainer(
+      duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
+      curve: ObservatoryMotion.morphCurve,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: ObservatoryRadius.sheet,
+        border: Border.all(color: border),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: ObservatoryRadius.sheet,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: ObservatoryRadius.sheet,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              children: [
+                Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: fg)),
+                const SizedBox(height: 3),
+                Text(
+                  '${date.day}',
+                  style: ObservatoryType.mono(context, size: 13.5, weight: FontWeight.w800, color: fg),
                 ),
-              ),
-            ],
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 5,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (hasClass) _Dot(active ? fg : c.accent),
+                      if (hasExam) _Dot(active ? fg : c.critical),
+                      if (hasEvent) _Dot(active ? fg : c.eventAccent),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

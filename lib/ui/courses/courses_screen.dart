@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import '../shell/desktop_command_bar.dart';
 import 'course_detail_screen.dart';
 import 'course_editor_sheet.dart';
@@ -62,8 +63,8 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
             isReadOnly: isReadOnly,
             onAddCourse: () => showCourseEditorSheet(context),
             onOpenCourse: (course) => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => CourseDetailScreen(
+              observatoryPageRoute<void>(
+                (_) => CourseDetailScreen(
                   courseId: course.id,
                   onEdit: (crs) => showCourseEditorSheet(context, existing: crs),
                   onSelectAssessment: widget.onSelectAssessment,
@@ -90,7 +91,14 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
         final listPane = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (appState.courses.isEmpty)
+            if (appState.courses.isEmpty && appState.isSyncing)
+              const Expanded(
+                child: Padding(
+                  padding: EdgeInsets.all(ObservatorySpace.lg),
+                  child: SingleChildScrollView(child: CoursesListSkeleton()),
+                ),
+              )
+            else if (appState.courses.isEmpty)
               Expanded(
                 child: Center(
                   child: ConstrainedBox(
@@ -151,8 +159,8 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                           setState(() => _selectedCourseId = course.id);
                         } else {
                           Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => CourseDetailScreen(
+                            observatoryPageRoute<void>(
+                              (_) => CourseDetailScreen(
                                 courseId: course.id,
                                 onEdit: (crs) => showCourseEditorSheet(context, existing: crs),
                                 onSelectAssessment: widget.onSelectAssessment,

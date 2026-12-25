@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 import 'schedule_screen.dart';
 
 const String kSlotNewCourseSentinel = '__new_course__';
@@ -122,9 +122,10 @@ class SlotEditorFields extends StatelessWidget {
         const SizedBox(height: 16),
         if (courses.isNotEmpty) ...[
           _fieldLabel(context, 'Course'),
-          DropdownButtonFormField<String>(
-            initialValue: selectedCourseId,
+          ObservatoryDropdown<String>(
+            value: selectedCourseId,
             isExpanded: true,
+            semanticLabel: 'Course',
             items: [
               for (final course in courses)
                 DropdownMenuItem(
@@ -160,9 +161,10 @@ class SlotEditorFields extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _fieldLabel(context, 'Day'),
-              DropdownButtonFormField<int>(
-                initialValue: dayIndex,
+              ObservatoryDropdown<int>(
+                value: dayIndex,
                 isExpanded: true,
+                semanticLabel: 'Day',
                 items: List.generate(
                   7,
                   (i) => DropdownMenuItem(value: i, child: Text(dayNames[i])),
@@ -175,9 +177,10 @@ class SlotEditorFields extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _fieldLabel(context, 'Type'),
-              DropdownButtonFormField<String>(
-                initialValue: slotType,
+              ObservatoryDropdown<String>(
+                value: slotType,
                 isExpanded: true,
+                semanticLabel: 'Type',
                 items: slotTypes
                     .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                     .toList(),

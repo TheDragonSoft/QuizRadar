@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 
 /// Schedule header bar with adaptive view mode, week navigation, Week A/B
 /// parity badge, and `+ Add` actions (`UC-03.2`).
@@ -36,15 +37,16 @@ class ScheduleToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final compact = MediaQuery.sizeOf(context).width < 680;
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final barBg = isDark ? const Color(0xFF03050A) : c.rail;
+    final navHit = compact ? ObservatoryTouch.mobileMin : 38.0;
+    final btnHeight = compact ? 42.0 : 38.0;
 
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(compact ? 14 : 22, 10, compact ? 14 : 22, 10),
+      constraints: const BoxConstraints(minHeight: 60),
+      alignment: Alignment.centerLeft,
+      padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 22, vertical: 10),
       decoration: BoxDecoration(
-        color: barBg,
+        color: c.commandBar,
         border: Border(bottom: BorderSide(color: c.hairline)),
       ),
       child: Wrap(
@@ -82,18 +84,23 @@ class ScheduleToolbar extends StatelessWidget {
                 children: [
                   IconButton(
                     tooltip: 'Previous',
-                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    constraints: BoxConstraints(minWidth: navHit, minHeight: navHit),
+                    padding: EdgeInsets.zero,
                     onPressed: onPrev,
                     icon: const Icon(Icons.chevron_left_rounded, size: 20),
                   ),
                   OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: Size(0, btnHeight),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                     onPressed: onToday,
                     child: const Text('Today'),
                   ),
                   IconButton(
                     tooltip: 'Next',
-                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    constraints: BoxConstraints(minWidth: navHit, minHeight: navHit),
+                    padding: EdgeInsets.zero,
                     onPressed: onNext,
                     icon: const Icon(Icons.chevron_right_rounded, size: 20),
                   ),
@@ -101,6 +108,10 @@ class ScheduleToolbar extends StatelessWidget {
               ),
               SegmentedButton<CalendarViewMode>(
                 showSelectedIcon: false,
+                style: ButtonStyle(
+                  minimumSize: WidgetStatePropertyAll(Size(0, btnHeight)),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 segments: const [
                   ButtonSegment(value: CalendarViewMode.day, label: Text('Day')),
                   ButtonSegment(value: CalendarViewMode.threeDay, label: Text('3-Day')),
@@ -110,7 +121,7 @@ class ScheduleToolbar extends StatelessWidget {
                 onSelectionChanged: (s) => onViewModeChanged(s.first),
               ),
               if (!isReadOnly)
-                PopupMenuButton<String>(
+                ObservatoryPopupMenuButton<String>(
                   tooltip: 'Add to schedule',
                   onSelected: (v) {
                     switch (v) {
@@ -120,34 +131,52 @@ class ScheduleToolbar extends StatelessWidget {
                       case 'import': onImportTimetable();
                     }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'slot', child: Text('Add recurring class slot')),
-                    PopupMenuItem(value: 'extra', child: Text('Add one-off extra session')),
-                    PopupMenuItem(value: 'event', child: Text('Add personal event')),
-                    PopupMenuDivider(),
-                    PopupMenuItem(value: 'import', child: Text('Import timetable screenshot')),
-                  ],
-                  child: Container(
-                    height: 38,
-                    padding: const EdgeInsets.symmetric(horizontal: 15),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary,
-                      borderRadius: BorderRadius.circular(999),
+                  actions: const [
+                    ObservatoryMenuAction(
+                      value: 'slot',
+                      label: 'Add recurring class slot',
+                      icon: Icons.repeat_rounded,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add_rounded, size: 18, color: Theme.of(context).colorScheme.onPrimary),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Add',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onPrimary,
+                    ObservatoryMenuAction(
+                      value: 'extra',
+                      label: 'Add one-off extra session',
+                      icon: Icons.event_available_rounded,
+                    ),
+                    ObservatoryMenuAction(
+                      value: 'event',
+                      label: 'Add personal event',
+                      icon: Icons.event_note_rounded,
+                    ),
+                    ObservatoryMenuAction(
+                      value: 'import',
+                      label: 'Import timetable screenshot',
+                      icon: Icons.document_scanner_rounded,
+                      dividerBefore: true,
+                    ),
+                  ],
+                  child: ObservatoryPressScale(
+                    child: Container(
+                      height: 38,
+                      padding: const EdgeInsets.symmetric(horizontal: 15),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primary,
+                        borderRadius: ObservatoryRadius.pill,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add_rounded, size: 18, color: Theme.of(context).colorScheme.onPrimary),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Add',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Theme.of(context).colorScheme.onPrimary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

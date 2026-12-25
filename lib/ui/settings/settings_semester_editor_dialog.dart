@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 
 /// Opens Create (`existing == null`) or Edit Semester dialog (`UC-01.3`, `UC-01.4`)
 /// with live `"This week is Week A / Week B"` preview for the Week A anchor.
@@ -125,83 +125,9 @@ class _SemesterEditorDialogState extends ConsumerState<_SemesterEditorDialog> {
     );
     final parityText = liveParity == WeekParity.weekA ? 'Week A' : 'Week B';
 
-    return AlertDialog(
-      title: Text(isEdit ? 'Edit semester' : 'New semester'),
-      content: SizedBox(
-        width: 400,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: _nameCtrl,
-                autofocus: !isEdit,
-                decoration: const InputDecoration(
-                  labelText: 'Semester name',
-                  hintText: 'Spring 2027',
-                ),
-              ),
-              const SizedBox(height: 12),
-              _DateRow(
-                label: 'Start date (optional)',
-                value: _startIso,
-                onPick: () => _pickDate(_startIso, (v) => _startIso = v),
-                onClear: () => setState(() => _startIso = null),
-              ),
-              const SizedBox(height: 8),
-              _DateRow(
-                label: 'End date (optional)',
-                value: _endIso,
-                onPick: () => _pickDate(_endIso, (v) => _endIso = v),
-                onClear: () => setState(() => _endIso = null),
-              ),
-              const SizedBox(height: 8),
-              _DateRow(
-                label: 'Week A anchor Monday (optional)',
-                value: _anchorIso,
-                onPick: () => _pickDate(_anchorIso, (v) => _anchorIso = v),
-                onClear: () => setState(() => _anchorIso = null),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                decoration: BoxDecoration(
-                  color: c.surfaceElevated,
-                  borderRadius: ObservatoryRadius.chip,
-                  border: Border.all(color: c.hairline),
-                ),
-                child: Text(
-                  'Live parity preview: This week is $parityText'
-                  '${_anchorIso == null ? ' (ISO week default)' : ''}.',
-                  style: ObservatoryType.mono(context, size: 11.5, color: c.ink),
-                ),
-              ),
-              if (!isEdit) ...[
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: _setActiveNow,
-                  onChanged: (v) => setState(() => _setActiveNow = v ?? true),
-                  title: const Text('Switch to this semester now', style: TextStyle(fontSize: 13.5)),
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: _copyCourses,
-                  onChanged: (v) => setState(() => _copyCourses = v ?? false),
-                  title: const Text('Copy courses from current semester', style: TextStyle(fontSize: 13.5)),
-                ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(_error!, style: TextStyle(fontSize: 12.8, color: c.critical)),
-              ],
-            ],
-          ),
-        ),
-      ),
+    return ObservatoryDialogFrame(
+      title: isEdit ? 'Edit semester' : 'New semester',
+      maxWidth: 440,
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
@@ -212,6 +138,78 @@ class _SemesterEditorDialogState extends ConsumerState<_SemesterEditorDialog> {
           child: _saving ? const BusyLabel('Saving…') : Text(isEdit ? 'Save' : 'Create'),
         ),
       ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              autofocus: !isEdit,
+              decoration: const InputDecoration(
+                labelText: 'Semester name',
+                hintText: 'Spring 2027',
+              ),
+            ),
+            const SizedBox(height: 12),
+            _DateRow(
+              label: 'Start date (optional)',
+              value: _startIso,
+              onPick: () => _pickDate(_startIso, (v) => _startIso = v),
+              onClear: () => setState(() => _startIso = null),
+            ),
+            const SizedBox(height: 8),
+            _DateRow(
+              label: 'End date (optional)',
+              value: _endIso,
+              onPick: () => _pickDate(_endIso, (v) => _endIso = v),
+              onClear: () => setState(() => _endIso = null),
+            ),
+            const SizedBox(height: 8),
+            _DateRow(
+              label: 'Week A anchor Monday (optional)',
+              value: _anchorIso,
+              onPick: () => _pickDate(_anchorIso, (v) => _anchorIso = v),
+              onClear: () => setState(() => _anchorIso = null),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: c.surfaceElevated,
+                borderRadius: ObservatoryRadius.chip,
+                border: Border.all(color: c.hairline),
+              ),
+              child: Text(
+                'Live parity preview: This week is $parityText'
+                '${_anchorIso == null ? ' (ISO week default)' : ''}.',
+                style: ObservatoryType.mono(context, size: 11.5, color: c.ink),
+              ),
+            ),
+            if (!isEdit) ...[
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _setActiveNow,
+                onChanged: (v) => setState(() => _setActiveNow = v ?? true),
+                title: const Text('Switch to this semester now', style: TextStyle(fontSize: 13.5)),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _copyCourses,
+                onChanged: (v) => setState(() => _copyCourses = v ?? false),
+                title: const Text('Copy courses from current semester', style: TextStyle(fontSize: 13.5)),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: TextStyle(fontSize: 12.8, color: c.critical)),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

@@ -5,6 +5,7 @@ import '../../core/models/models.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../state/app_controller.dart';
 import '../import/timetable_import_dialog.dart';
+import '../shared/observatory_ui.dart';
 import 'custom_event_sheet.dart';
 import 'day_events_sheet.dart';
 import 'mobile_schedule_view.dart';
@@ -89,12 +90,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       await coursesNotifier.deleteSlot(deleted.id);
       if (!mounted) return;
       final label = appState.schedule.findCourse(deleted.courseId)?.displayName ?? deleted.courseId;
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(
-          content: Text('Deleted $label slot'),
-          action: SnackBarAction(label: 'Undo', onPressed: () => coursesNotifier.saveSlot(deleted)),
-        ));
+      showObservatoryToast(
+        context,
+        'Deleted $label slot',
+        actionLabel: 'Undo',
+        onAction: () => coursesNotifier.saveSlot(deleted),
+      );
     },
   );
 
@@ -111,10 +112,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       semester: appState.viewingSemester,
     );
     final daySlots = [for (final s in resolvedSessions) if (s.baseSlot != null) s.baseSlot!];
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+    showObservatorySheet<void>(
+      context,
       builder: (_) => DayEventsSheet(
         date: date,
         assessments: dayAssess,
@@ -181,10 +180,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       eventsByDate[iso] = appState.customEvents.where((e) => e.dateIso == iso).toList();
     }
 
-    final isEmptyTimetable =
-        appState.slots.isEmpty &&
-        appState.customEvents.isEmpty &&
-        appState.scheduleExceptions.isEmpty;
+    final isEmptyTimetable = appState.slots.isEmpty && appState.customEvents.isEmpty && appState.scheduleExceptions.isEmpty;
+    final showLoadingSkeleton = isEmptyTimetable && appState.assessments.isEmpty && appState.isSyncing;
 
     return Column(
       children: [
@@ -201,7 +198,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
           onAddPersonalEvent: () => showCustomEventSheet(context, initialDateIso: ScheduleResolver.formatDateIso(_anchor)),
           onImportTimetable: () => showTimetableImport(context),
         ),
-        if (isEmptyTimetable)
+        if (showLoadingSkeleton)
+          const Expanded(child: SingleChildScrollView(padding: EdgeInsets.all(20), child: ScheduleTimelineSkeleton()))
+        else if (isEmptyTimetable)
           Expanded(
             child: Center(
               child: ConstrainedBox(

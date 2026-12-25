@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import '../shell/mobile_chrome.dart';
 import 'mobile_schedule_cards.dart';
 import 'mobile_schedule_parts.dart';
@@ -107,18 +107,20 @@ class MobileScheduleView extends StatelessWidget {
                   IconButton(
                     tooltip: 'Previous week',
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => onStepWeek(-1),
                     icon: const Icon(Icons.chevron_left_rounded, color: Colors.white, size: 20),
                   ),
                   InkWell(
                     onTap: onJumpToday,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: ObservatoryRadius.pill,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A).withValues(alpha: isDark ? 0.72 : 0.36),
-                        borderRadius: BorderRadius.circular(999),
+                        color: isDark
+                            ? ObservatorySkyTokens.glassPillDark
+                            : ObservatorySkyTokens.glassFillDawn.withValues(alpha: 0.45),
+                        borderRadius: ObservatoryRadius.pill,
                         border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
                       ),
                       child: Text(
@@ -130,7 +132,7 @@ class MobileScheduleView extends StatelessWidget {
                   IconButton(
                     tooltip: 'Next week',
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => onStepWeek(1),
                     icon: const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 20),
                   ),
@@ -158,7 +160,7 @@ class MobileScheduleView extends StatelessWidget {
                         hasEvent: appState.customEvents.any(
                           (e) => e.dateIso == ScheduleResolver.formatDateIso(weekDays[i]),
                         ),
-                        onTap: () { HapticFeedback.selectionClick(); onSelectDate(weekDays[i]); },
+                        onTap: () { observatoryHaptic(); onSelectDate(weekDays[i]); },
                       ),
                     ),
                     if (i < weekDays.length - 1) const SizedBox(width: 5),
@@ -185,54 +187,67 @@ class MobileScheduleView extends StatelessWidget {
             ],
           ),
         ),
-        if (isEmptyTimetable)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: MobileScheduleEmptyCard(
-              title: 'No weekly classes yet',
-              body: 'Import a screenshot of your university timetable or add your first class slot.',
-              isReadOnly: isReadOnly,
-              onImport: onImportTimetable,
-              onAddSlot: onAddSlot,
-            ),
-          )
-        else if (totalItems == 0)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: MobileScheduleEmptyCard(
-              title: 'Clear day',
-              body: 'No classes, exams, or personal events scheduled for $dayHeading.',
-              isReadOnly: isReadOnly,
-              onImport: onImportTimetable,
-              onAddSlot: onAddSlot,
-            ),
+        if (isEmptyTimetable && appState.isSyncing)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: ScheduleTimelineSkeleton(),
           )
         else
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                for (final s in sessions)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: MobileSessionCard(session: s, onTap: () => onTapSession(s)),
-                  ),
-                for (final a in assessments)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: MobileScheduleExamCard(
-                      assessment: a,
-                      courseName: appState.schedule.findCourse(a.courseId)?.displayName ?? a.courseName ?? a.type.label,
-                      onTap: () => onTapAssessment(a),
+          AnimatedSwitcher(
+            duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
+            switchInCurve: ObservatoryMotion.enterCurve,
+            switchOutCurve: ObservatoryMotion.exitCurve,
+            child: isEmptyTimetable
+                ? Padding(
+                    key: const ValueKey('empty-timetable'),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: MobileScheduleEmptyCard(
+                      title: 'No weekly classes yet',
+                      body: 'Import a screenshot of your university timetable or add your first class slot.',
+                      isReadOnly: isReadOnly,
+                      onImport: onImportTimetable,
+                      onAddSlot: onAddSlot,
                     ),
-                  ),
-                for (final e in events)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: MobileCustomEventCard(event: e, onTap: () => onTapCustomEvent(e)),
-                  ),
-              ],
-            ),
+                  )
+                : totalItems == 0
+                    ? Padding(
+                        key: ValueKey('empty-$selectedIso'),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        child: MobileScheduleEmptyCard(
+                          title: 'Clear day',
+                          body: 'No classes, exams, or personal events scheduled for $dayHeading.',
+                          isReadOnly: isReadOnly,
+                          onImport: onImportTimetable,
+                          onAddSlot: onAddSlot,
+                        ),
+                      )
+                    : Padding(
+                        key: ValueKey(selectedIso),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Column(
+                          children: [
+                            for (final s in sessions)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: MobileSessionCard(session: s, onTap: () => onTapSession(s)),
+                              ),
+                            for (final a in assessments)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: MobileScheduleExamCard(
+                                  assessment: a,
+                                  courseName: appState.schedule.findCourse(a.courseId)?.displayName ?? a.courseName ?? a.type.label,
+                                  onTap: () => onTapAssessment(a),
+                                ),
+                              ),
+                            for (final e in events)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: MobileCustomEventCard(event: e, onTap: () => onTapCustomEvent(e)),
+                              ),
+                          ],
+                        ),
+                      ),
           ),
       ],
     );

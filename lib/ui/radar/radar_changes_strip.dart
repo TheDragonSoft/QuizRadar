@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 
 /// Calm What-Changed triage strip on Radar (`UC-09.1`–`09.2`).
 class RadarChangesStrip extends StatelessWidget {
@@ -93,43 +94,42 @@ class _ChangeRow extends StatelessWidget {
       _ => c.accent,
     };
 
-    return InkWell(
+    return ObservatoryHoverTile(
       onTap: onTap,
       borderRadius: ObservatoryRadius.chip,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
-        child: Row(
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+      haptic: true,
+      child: Row(
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  courseName != null ? '$courseName — ${ev.title}' : ev.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  ev.summary,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: c.inkMuted),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    courseName != null ? '$courseName — ${ev.title}' : ev.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    ev.summary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: c.inkMuted),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            Icon(Icons.chevron_right_rounded, size: 17, color: c.inkMuted),
-          ],
-        ),
+          ),
+          const SizedBox(width: 6),
+          Icon(Icons.chevron_right_rounded, size: 17, color: c.inkMuted),
+        ],
       ),
     );
   }

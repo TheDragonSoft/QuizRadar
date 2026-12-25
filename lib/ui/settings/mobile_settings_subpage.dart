@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_controller.dart';
-import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 import 'settings_ai_card.dart';
 import 'settings_background_card.dart';
 import 'settings_gmail_ics_card.dart';
@@ -86,41 +85,30 @@ class _MobileSettingsSubpageState extends ConsumerState<MobileSettingsSubpage> {
       ],
     };
 
-    return Scaffold(
-      backgroundColor: context.obs.canvas,
-      appBar: AppBar(title: Text(_title)),
-      body: Stack(
+    return ObservatorySubpageScaffold(
+      title: _title,
+      isSyncing: _showsSyncHairline && appState.isSyncing,
+      body: Column(
         children: [
-          Column(
-            children: [
-              if (_statusMessage != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: SettingsStatusBanner(
-                    message: _statusMessage!,
-                    onDismiss: () => setState(() => _statusMessage = null),
-                  ),
-                ),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(16, _statusMessage != null ? 0 : 12, 16, 36),
-                  children: [
-                    for (var i = 0; i < cards.length; i++) ...[
-                      cards[i],
-                      if (i < cards.length - 1) const SizedBox(height: 14),
-                    ],
-                  ],
-                ),
+          if (_statusMessage != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: SettingsStatusBanner(
+                message: _statusMessage!,
+                onDismiss: () => setState(() => _statusMessage = null),
               ),
-            ],
-          ),
-          if (_showsSyncHairline && appState.isSyncing)
-            const Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: ObservatorySyncHairline(),
             ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(16, _statusMessage != null ? 0 : 12, 16, 36),
+              children: [
+                for (var i = 0; i < cards.length; i++) ...[
+                  cards[i],
+                  if (i < cards.length - 1) const SizedBox(height: 14),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );

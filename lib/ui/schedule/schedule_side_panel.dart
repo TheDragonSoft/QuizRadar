@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import '../shell/sidebar_widgets.dart';
 
 /// Concept 3 calm left Schedule side panel (`256px`) on wide Desktop:
@@ -23,7 +24,7 @@ class ScheduleSidePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final colBg = isDark ? const Color(0xFF03050A) : c.rail.withValues(alpha: 0.72);
+    final colBg = isDark ? c.commandBar : c.rail.withValues(alpha: 0.72);
     final now = DateTime.now();
     final upcoming = appState.assessments
         .where((a) =>
@@ -45,7 +46,7 @@ class ScheduleSidePanel extends StatelessWidget {
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
               color: c.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: ObservatoryRadius.sheet,
               border: Border.all(color: c.hairline),
             ),
             child: MiniMonthCalendar(
@@ -55,15 +56,15 @@ class ScheduleSidePanel extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'UPCOMING EXAMS',
-            style: ObservatoryType.mono(context, size: 10.5, weight: FontWeight.w700, color: c.inkMuted),
+            'Upcoming exams',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkMuted),
           ),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: c.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: ObservatoryRadius.sheet,
               border: Border.all(color: c.hairline),
             ),
             child: upcoming.isEmpty
@@ -88,7 +89,7 @@ class ScheduleSidePanel extends StatelessWidget {
               padding: const EdgeInsets.all(13),
               decoration: BoxDecoration(
                 color: c.surface,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: ObservatoryRadius.sheet,
                 border: Border.all(color: c.hairline),
               ),
               child: Column(
@@ -152,9 +153,10 @@ class _UpcomingExamRow extends StatelessWidget {
       if (assessment.room != null && assessment.room!.isNotEmpty) assessment.room!,
     ].join(' · ');
 
-    return InkWell(
+    return ObservatoryHoverTile(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      borderRadius: ObservatoryRadius.chip,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

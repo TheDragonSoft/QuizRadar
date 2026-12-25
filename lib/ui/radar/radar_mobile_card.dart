@@ -1,29 +1,29 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 
-/// Groups sorted assessments into crisp Concept 2 section labels
-/// (`TODAY`, `TOMORROW · FRI DEC 25`, `THIS WEEK`, `UPCOMING`, `DATE TBA`, `PAST`).
+/// Groups sorted assessments into calm sentence-case section labels
+/// (`Today`, `Tomorrow · Fri Dec 25`, `This week`, `Later`, `Date TBA`, `Past`).
 String mobileRadarGroupLabel(Assessment a, DateTime now) {
   final days = a.daysUntil(now);
-  if (days == null) return 'DATE TBA';
-  if (days < 0) return 'PAST';
-  if (days == 0) return 'TODAY';
+  if (days == null) return 'Date TBA';
+  if (days < 0) return 'Past';
+  if (days == 0) return 'Today';
   if (days == 1) {
     final dt = DateTime(now.year, now.month, now.day + 1);
-    return 'TOMORROW · ${_shortDayDate(dt)}';
+    return 'Tomorrow · ${_shortDayDate(dt)}';
   }
-  if (days <= 7) return 'THIS WEEK';
-  return 'LATER';
+  if (days <= 7) return 'This week';
+  return 'Later';
 }
 
 String _shortDayDate(DateTime d) {
-  const days = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return '${days[d.weekday - 1]} ${months[d.month - 1]} ${d.day}';
 }
 
@@ -68,7 +68,7 @@ class MobileRadarCard extends StatelessWidget {
 
     final dateText = formatHumanDateTime(assessment.dateIso, assessment.startTime, now: now);
     final roomText = formatRoomLabel(assessment.room);
-    final secondaryInk = isDark ? const Color(0xFFCBD5E1) : c.inkMuted;
+    final secondaryInk = isDark ? c.inkSecondary : c.inkMuted;
 
     final (statusLabel, statusFg, statusBg, statusBorder) = isConflict
         ? ('Conflict', c.critical, c.critical.withValues(alpha: 0.14), c.critical.withValues(alpha: 0.36))
@@ -78,126 +78,116 @@ class MobileRadarCard extends StatelessWidget {
                 ? ('Not submitted', c.solarGold, c.solarGold.withValues(alpha: 0.14), Colors.transparent)
                 : (assessment.source.label, secondaryInk, c.surfaceElevated, c.hairline);
 
-    final card = Material(
-      color: c.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(15, 13, 15, 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isConflict ? c.critical.withValues(alpha: 0.45) : c.hairline,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final card = ObservatoryInteractiveCard(
+      onTap: onTap,
+      borderRadius: ObservatoryRadius.sheet,
+      borderColor: isConflict ? c.critical.withValues(alpha: 0.50) : c.hairline,
+      haptic: true,
+      padding: const EdgeInsets.fromLTRB(15, 13, 15, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: subjectColor.withValues(alpha: isDark ? 0.15 : 0.10),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: isDismissed ? c.inkMuted : subjectColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              subjectLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? Color.lerp(subjectColor, Colors.white, 0.32)!
-                                    : Color.lerp(subjectColor, Colors.black, 0.12)!,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: subjectColor.withValues(alpha: isDark ? 0.15 : 0.10),
+                    borderRadius: ObservatoryRadius.pill,
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                    decoration: BoxDecoration(
-                      color: statusBg,
-                      borderRadius: BorderRadius.circular(999),
-                      border: statusBorder == Colors.transparent ? null : Border.all(color: statusBorder),
-                    ),
-                    child: Text(
-                      statusLabel,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: statusFg),
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: isDismissed ? c.inkMuted : subjectColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          subjectLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? Color.lerp(subjectColor, Colors.white, 0.32)!
+                                : Color.lerp(subjectColor, Colors.black, 0.12)!,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 9),
-              Text(
-                assessment.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.25,
-                  color: isDismissed ? c.inkMuted : c.ink,
-                  decoration: isDone ? TextDecoration.lineThrough : null,
                 ),
               ),
-              const SizedBox(height: 10),
-              Divider(height: 1, color: c.hairline),
-              const SizedBox(height: 9),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '$dateText · $roomText',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ObservatoryType.mono(context, size: 11.5, color: secondaryInk),
-                    ),
-                  ),
-                  if (totalTopicsCount > 0) ...[
-                    const SizedBox(width: 8),
-                    _TopicDotsPill(done: completedTopicsCount, total: totalTopicsCount),
-                  ] else if (assessment.weightPercent != null && assessment.weightPercent! > 0) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: c.surfaceElevated,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: c.hairline),
-                      ),
-                      child: Text(
-                        '${assessment.weightPercent!.toStringAsFixed(0)}%',
-                        style: ObservatoryType.mono(context, size: 11, weight: FontWeight.w700, color: c.ink),
-                      ),
-                    ),
-                  ],
-                ],
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                decoration: BoxDecoration(
+                  color: statusBg,
+                  borderRadius: ObservatoryRadius.pill,
+                  border: statusBorder == Colors.transparent ? null : Border.all(color: statusBorder),
+                ),
+                child: Text(
+                  statusLabel,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: statusFg),
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 9),
+          Text(
+            assessment.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.25,
+              color: isDismissed ? c.inkMuted : c.ink,
+              decoration: isDone ? TextDecoration.lineThrough : null,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: c.hairline),
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$dateText · $roomText',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ObservatoryType.mono(context, size: 11.5, color: secondaryInk),
+                ),
+              ),
+              if (totalTopicsCount > 0) ...[
+                const SizedBox(width: 8),
+                _TopicDotsPill(done: completedTopicsCount, total: totalTopicsCount),
+              ] else if (assessment.weightPercent != null && assessment.weightPercent! > 0) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: c.surfaceElevated,
+                    borderRadius: ObservatoryRadius.pill,
+                    border: Border.all(color: c.hairline),
+                  ),
+                  child: Text(
+                    '${assessment.weightPercent!.toStringAsFixed(0)}%',
+                    style: ObservatoryType.mono(context, size: 11, weight: FontWeight.w700, color: c.ink),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
 
@@ -218,7 +208,7 @@ class MobileRadarCard extends StatelessWidget {
         alignLeft: false,
       ),
       confirmDismiss: (dir) async {
-        await HapticFeedback.lightImpact();
+        observatoryHaptic(impact: true);
         if (dir == DismissDirection.startToEnd) {
           onToggleDone();
         } else {
@@ -290,7 +280,7 @@ class _MobileSwipeBg extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     alignment: alignLeft ? Alignment.centerLeft : Alignment.centerRight,
     padding: const EdgeInsets.symmetric(horizontal: 18),
-    decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(18)),
+    decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: ObservatoryRadius.sheet),
     child: Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(icon, size: 18, color: color),
       const SizedBox(width: 6),

@@ -139,38 +139,41 @@ class _ScheduleWeekGridState extends State<ScheduleWeekGrid>
                       for (final d in widget.days)
                         SizedBox(
                           width: colWidth,
-                          child: InkWell(
-                            onTap: () => widget.onTapDayHeader(d),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    _dayNames[d.weekday % 7],
-                                    style: TextStyle(fontSize: 11.5, color: c.inkMuted),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: ScheduleResolver.formatDateIso(d) == todayIso
-                                          ? c.accent
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(99),
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: InkWell(
+                              onTap: () => widget.onTapDayHeader(d),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      _dayNames[d.weekday % 7],
+                                      style: TextStyle(fontSize: 11.5, color: c.inkMuted),
                                     ),
-                                    child: Text(
-                                      '${d.day}',
-                                      style: ObservatoryType.mono(
-                                        context,
-                                        size: 13,
-                                        weight: FontWeight.w700,
+                                    const SizedBox(height: 2),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(
                                         color: ScheduleResolver.formatDateIso(d) == todayIso
-                                            ? Theme.of(context).colorScheme.onPrimary
-                                            : c.ink,
+                                            ? c.accent
+                                            : Colors.transparent,
+                                        borderRadius: ObservatoryRadius.pill,
+                                      ),
+                                      child: Text(
+                                        '${d.day}',
+                                        style: ObservatoryType.mono(
+                                          context,
+                                          size: 13,
+                                          weight: FontWeight.w700,
+                                          color: ScheduleResolver.formatDateIso(d) == todayIso
+                                              ? Theme.of(context).colorScheme.onPrimary
+                                              : c.ink,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),

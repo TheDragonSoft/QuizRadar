@@ -4,6 +4,7 @@ import '../../core/models/models.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 
 /// Clean bottom sheet showing every assessment & resolved class session on a tapped day.
 class DayEventsSheet extends StatelessWidget {
@@ -40,51 +41,18 @@ class DayEventsSheet extends StatelessWidget {
     final dayIdx = date.weekday == DateTime.sunday ? 0 : date.weekday;
     final title = '${_weekdays[dayIdx]}, ${_months[date.month - 1]} ${date.day}';
 
-    return Container(
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        border: Border.all(color: c.hairline),
-      ),
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.72,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 38,
-            height: 4,
-            decoration: BoxDecoration(
-              color: c.hairlineStrong,
-              borderRadius: BorderRadius.circular(99),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: ObservatoryType.display(context, size: 19),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: c.hairline),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-              children: [
+    return ObservatorySheetFrame(
+      title: title,
+      showCloseButton: true,
+      contentPadding: EdgeInsets.zero,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.64,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          children: [
                 if (assessments.isEmpty && (resolvedSessions ?? const []).isEmpty && slots.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
@@ -132,11 +100,9 @@ class DayEventsSheet extends StatelessWidget {
                       const SizedBox(height: 8),
                     ],
                   ];
-                }(),
-              ],
-            ),
-          ),
-        ],
+            }(),
+          ],
+        ),
       ),
     );
   }

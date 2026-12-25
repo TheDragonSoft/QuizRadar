@@ -10,21 +10,21 @@ import '../../connectors/drive_sync/drive_merge.dart';
 import '../../core/backup/backup_service.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 import 'settings_restore_sheet.dart';
 
 /// Opens adaptive Export Backup sheet (`.qradar` AES-256-GCM recommended vs `.json`).
 Future<void> showExportBackupSheet(
   BuildContext context, {
   required ValueChanged<String> onStatus,
-}) => _showAdaptiveSheet(context, _ExportBackupBody(onStatus: onStatus));
+}) => _showAdaptiveSheet(context, title: 'Export local backup', child: _ExportBackupBody(onStatus: onStatus));
 
 /// Opens adaptive Restore Backup sheet with pre-commit exact counts preview
 /// and Merge vs Replace selection (`UC-11.4`).
 Future<void> showRestoreBackupSheet(
   BuildContext context, {
   required ValueChanged<String> onStatus,
-}) => _showAdaptiveSheet(context, RestoreBackupSheetBody(onStatus: onStatus));
+}) => _showAdaptiveSheet(context, title: 'Restore backup', child: RestoreBackupSheetBody(onStatus: onStatus));
 
 /// Opens cross-device Google Drive conflict comparison sheet (`UC-11.2`).
 Future<DriveMergeResolution?> showDriveConflictSheet(
@@ -32,30 +32,11 @@ Future<DriveMergeResolution?> showDriveConflictSheet(
   DriveMergePlan plan,
 ) => showDialog<DriveMergeResolution>(
   context: context,
-  builder: (ctx) => AlertDialog(
-    title: const Text('Resolve Drive backup conflict'),
-    content: SizedBox(
-      width: 420,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Another device updated your QuizRadar backup (${plan.conflicts.length} conflicting '
-            '${plan.conflicts.length == 1 ? 'change' : 'changes'}).',
-            style: Theme.of(ctx).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'This device: ${plan.localCourseCount} ${plan.localCourseCount == 1 ? 'course' : 'courses'}, '
-            '${plan.localSlotCount} ${plan.localSlotCount == 1 ? 'slot' : 'slots'}\n'
-            'Remote backup: ${plan.remoteCourseCount} ${plan.remoteCourseCount == 1 ? 'course' : 'courses'}, '
-            '${plan.remoteSlotCount} ${plan.remoteSlotCount == 1 ? 'slot' : 'slots'}',
-            style: ObservatoryType.mono(ctx, size: 12),
-          ),
-        ],
-      ),
-    ),
+  builder: (ctx) => ObservatoryDialogFrame(
+    title: 'Resolve Drive backup conflict',
+    subtitle: 'Another device updated your QuizRadar backup (${plan.conflicts.length} conflicting '
+        '${plan.conflicts.length == 1 ? 'change' : 'changes'}).',
+    maxWidth: 460,
     actions: [
       TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
       OutlinedButton(
@@ -71,38 +52,35 @@ Future<DriveMergeResolution?> showDriveConflictSheet(
         child: const Text('Smart merge (newest wins)'),
       ),
     ],
+    child: Text(
+      'This device: ${plan.localCourseCount} ${plan.localCourseCount == 1 ? 'course' : 'courses'}, '
+      '${plan.localSlotCount} ${plan.localSlotCount == 1 ? 'slot' : 'slots'}\n'
+      'Remote backup: ${plan.remoteCourseCount} ${plan.remoteCourseCount == 1 ? 'course' : 'courses'}, '
+      '${plan.remoteSlotCount} ${plan.remoteSlotCount == 1 ? 'slot' : 'slots'}',
+      style: ObservatoryType.mono(ctx, size: 12),
+    ),
   ),
 );
 
-Future<void> _showAdaptiveSheet(BuildContext context, Widget child) {
+Future<void> _showAdaptiveSheet(BuildContext context, {required String title, required Widget child}) {
   if (MediaQuery.sizeOf(context).width >= 600) {
     return showDialog<void>(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: ctx.obs.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: ObservatoryRadius.sheet,
-          side: BorderSide(color: ctx.obs.hairline),
-        ),
-        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child),
+      builder: (ctx) => ObservatoryDialogFrame(
+        title: title,
+        maxWidth: 480,
+        onClose: () => Navigator.pop(ctx),
+        child: child,
       ),
     );
   }
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-      child: Container(
-        decoration: BoxDecoration(
-          color: ctx.obs.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          border: Border.all(color: ctx.obs.hairline),
-        ),
-        child: child,
-      ),
+  return showObservatorySheet<void>(
+    context,
+    builder: (_) => ObservatorySheetFrame(
+      title: title,
+      showCloseButton: true,
+      contentPadding: const EdgeInsets.all(ObservatorySpace.lg),
+      child: child,
     ),
   );
 }
@@ -179,13 +157,10 @@ class _ExportBackupBodyState extends ConsumerState<_ExportBackupBody> {
     final matchOk = _passCtrl.text == _confirmCtrl.text;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Export local backup', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: true, label: Text('Encrypted (.qradar)')),
@@ -211,7 +186,7 @@ class _ExportBackupBodyState extends ConsumerState<_ExportBackupBody> {
                 suffixIcon: IconButton(
                   tooltip: _obscure ? 'Show passphrase' : 'Hide passphrase',
                   onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
+                  icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded, size: 18),
                 ),
               ),
             ),

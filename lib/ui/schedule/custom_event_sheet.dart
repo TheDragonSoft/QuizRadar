@@ -5,7 +5,7 @@ import '../../core/models/models.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 import 'schedule_screen.dart';
 
 /// Add / Edit / Delete personal calendar event sheet (`UC-03.9`).
@@ -13,21 +13,13 @@ Future<void> showCustomEventSheet(
   BuildContext context, {
   CustomCalendarEvent? existing,
   String? initialDateIso,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  backgroundColor: Colors.transparent,
-  builder: (ctx) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-    child: Container(
-      decoration: BoxDecoration(
-        color: ctx.obs.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        border: Border.all(color: ctx.obs.hairline),
-      ),
-      child: _CustomEventBody(existing: existing, initialDateIso: initialDateIso),
-    ),
+}) => showObservatorySheet<void>(
+  context,
+  builder: (_) => ObservatorySheetFrame(
+    title: existing != null ? 'Edit personal event' : 'Add personal event',
+    showCloseButton: true,
+    contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+    child: _CustomEventBody(existing: existing, initialDateIso: initialDateIso),
   ),
 );
 
@@ -136,13 +128,10 @@ class _CustomEventBodyState extends ConsumerState<_CustomEventBody> {
     final c = context.obs;
     final isEdit = widget.existing != null;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(isEdit ? 'Edit personal event' : 'Add personal event', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 14),
           TextField(
             controller: _titleCtrl,
             decoration: const InputDecoration(labelText: 'Title', hintText: 'e.g. Study group at library'),

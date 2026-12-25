@@ -4,7 +4,7 @@ import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 import 'app_shell.dart';
 
 export 'tablet_rail.dart';
@@ -37,9 +37,7 @@ class DesktopSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final hasSources = appState.moodleConnected ||
-        appState.gmailConnected ||
-        appState.icsFeedUrls.isNotEmpty;
+    final hasSources = appState.moodleConnected || appState.gmailConnected || appState.icsFeedUrls.isNotEmpty;
     final canSync = !appState.isSyncing && !appState.isViewingArchived;
     final isDark = appState.themeMode != AppThemeMode.solarDawn;
 
@@ -53,36 +51,23 @@ class DesktopSidebar extends StatelessWidget {
             children: [
               Tooltip(
                 message: 'QuizRadar',
-                child: ObservatoryEmblem(
-                  mode: appState.themeMode,
-                  size: 32,
-                  isSyncing: appState.isSyncing,
-                ),
+                child: ObservatoryEmblem(mode: appState.themeMode, size: 32, isSyncing: appState.isSyncing),
               ),
               const SizedBox(height: 18),
               _LunarNavItem(
-                icon: Icons.radar_rounded,
-                label: 'Radar',
-                shortcutHint: 'Ctrl+1',
-                badgeCount: appState.unseenChangeCount,
-                selected: activeTab == AppTab.radar,
+                icon: Icons.radar_rounded, label: 'Radar', shortcutHint: 'Ctrl+1',
+                badgeCount: appState.unseenChangeCount, selected: activeTab == AppTab.radar,
                 onTap: () => onSelect(AppTab.radar),
               ),
               const SizedBox(height: 6),
               _LunarNavItem(
-                icon: Icons.calendar_view_week_rounded,
-                label: 'Schedule',
-                shortcutHint: 'Ctrl+2',
-                selected: activeTab == AppTab.schedule,
-                onTap: () => onSelect(AppTab.schedule),
+                icon: Icons.calendar_view_week_rounded, label: 'Schedule', shortcutHint: 'Ctrl+2',
+                selected: activeTab == AppTab.schedule, onTap: () => onSelect(AppTab.schedule),
               ),
               const SizedBox(height: 6),
               _LunarNavItem(
-                icon: Icons.school_rounded,
-                label: 'Courses',
-                shortcutHint: 'Ctrl+3',
-                selected: activeTab == AppTab.courses,
-                onTap: () => onSelect(AppTab.courses),
+                icon: Icons.school_rounded, label: 'Courses', shortcutHint: 'Ctrl+3',
+                selected: activeTab == AppTab.courses, onTap: () => onSelect(AppTab.courses),
               ),
               const Spacer(),
               if (hasSources) ...[
@@ -99,19 +84,12 @@ class DesktopSidebar extends StatelessWidget {
               _LunarActionIcon(
                 tooltip: isDark ? 'Switch to Solar Dawn' : 'Switch to Obsidian Night',
                 onTap: onToggleTheme,
-                child: Icon(
-                  isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                  size: 18,
-                  color: c.inkMuted,
-                ),
+                child: Icon(isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded, size: 18, color: c.inkMuted),
               ),
               const SizedBox(height: 8),
               _LunarNavItem(
-                icon: Icons.tune_rounded,
-                label: 'Settings',
-                shortcutHint: 'Ctrl+4',
-                selected: activeTab == AppTab.settings,
-                onTap: () => onSelect(AppTab.settings),
+                icon: Icons.tune_rounded, label: 'Settings', shortcutHint: 'Ctrl+4',
+                selected: activeTab == AppTab.settings, onTap: () => onSelect(AppTab.settings),
               ),
             ],
           ),
@@ -121,7 +99,7 @@ class DesktopSidebar extends StatelessWidget {
   }
 }
 
-class _LunarNavItem extends StatelessWidget {
+class _LunarNavItem extends StatefulWidget {
   const _LunarNavItem({
     required this.icon,
     required this.label,
@@ -139,73 +117,89 @@ class _LunarNavItem extends StatelessWidget {
   final int badgeCount;
 
   @override
+  State<_LunarNavItem> createState() => _LunarNavItemState();
+}
+
+class _LunarNavItemState extends State<_LunarNavItem> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final tile = InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: SizedBox(
-        width: 58,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  width: 44,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: selected ? c.accentSoft : Colors.transparent,
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(
-                      color: selected ? c.accent.withValues(alpha: 0.35) : Colors.transparent,
+    final badgeFg = ObservatoryColors.solarDawn.surface;
+    final pillFill = widget.selected ? c.accentSoft : (_hovered ? c.surfaceHover : Colors.transparent);
+    final pillBorder = _focused
+        ? Border.all(color: c.accent, width: 2)
+        : Border.all(color: widget.selected ? c.accent.withValues(alpha: 0.35) : Colors.transparent);
+    final tile = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: InkWell(
+        borderRadius: ObservatoryRadius.card,
+        hoverColor: Colors.transparent,
+        focusColor: Colors.transparent,
+        onFocusChange: (v) => _focused == v ? null : setState(() => _focused = v),
+        onTap: widget.onTap,
+        child: SizedBox(
+          width: 58,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedContainer(
+                    duration: ObservatoryMotion.resolve(
+                      context,
+                      widget.selected ? ObservatoryMotion.fast : ObservatoryMotion.micro,
                     ),
+                    curve: ObservatoryMotion.enterCurve,
+                    width: 44,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: pillFill, borderRadius: ObservatoryRadius.card, border: pillBorder),
+                    child: Icon(widget.icon, size: 20, color: widget.selected ? c.accent : (_hovered ? c.ink : c.inkMuted)),
                   ),
-                  child: Icon(icon, size: 20, color: selected ? c.accent : c.inkMuted),
-                ),
-                if (badgeCount > 0)
-                  Positioned(
-                    top: -3,
-                    right: -4,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDC2626),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '$badgeCount',
-                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Colors.white),
+                  if (widget.badgeCount > 0)
+                    Positioned(
+                      top: -3,
+                      right: -4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(color: c.badgeCritical, borderRadius: ObservatoryRadius.pill),
+                        child: Text(
+                          '${widget.badgeCount}',
+                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: badgeFg),
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? c.ink : c.inkMuted,
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 3),
+              Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
+                  color: widget.selected || _hovered ? c.ink : c.inkMuted,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    return shortcutHint == null
+    return widget.shortcutHint == null
         ? tile
-        : Tooltip(message: '$label ($shortcutHint)', waitDuration: const Duration(milliseconds: 500), child: tile);
+        : Tooltip(message: '${widget.label} (${widget.shortcutHint})', waitDuration: const Duration(milliseconds: 500), child: tile);
   }
 }
 
-class _LunarActionIcon extends StatelessWidget {
+class _LunarActionIcon extends StatefulWidget {
   const _LunarActionIcon({
     required this.tooltip,
     required this.onTap,
@@ -219,25 +213,46 @@ class _LunarActionIcon extends StatelessWidget {
   final bool highlighted;
 
   @override
+  State<_LunarActionIcon> createState() => _LunarActionIconState();
+}
+
+class _LunarActionIconState extends State<_LunarActionIcon> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final interactive = widget.onTap != null;
+    final fill = _hovered && interactive ? c.surfaceHover : (widget.highlighted ? c.surface : Colors.transparent);
+    final border = _focused
+        ? Border.all(color: c.accent, width: 2)
+        : Border.all(color: widget.highlighted ? c.hairline : Colors.transparent);
+
     return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: highlighted ? c.surface : Colors.transparent,
-        borderRadius: BorderRadius.circular(13),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(13),
-          child: Container(
-            width: 42,
-            height: 42,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: highlighted ? c.hairline : Colors.transparent),
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: ObservatoryRadius.card,
+          child: InkWell(
+            onTap: widget.onTap,
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+            onFocusChange: (v) => _focused == v ? null : setState(() => _focused = v),
+            borderRadius: ObservatoryRadius.card,
+            child: AnimatedContainer(
+              duration: ObservatoryMotion.resolve(context, ObservatoryMotion.micro),
+              curve: ObservatoryMotion.enterCurve,
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: fill, borderRadius: ObservatoryRadius.card, border: border),
+              child: widget.child,
             ),
-            child: child,
           ),
         ),
       ),

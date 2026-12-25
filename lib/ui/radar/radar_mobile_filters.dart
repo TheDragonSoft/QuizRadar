@@ -1,8 +1,82 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import 'radar_filter_bar.dart';
+
+/// Shared Observatory bottom sheet for filtering Radar assessments by type and course.
+Future<void> showRadarFiltersSheet(
+  BuildContext context, {
+  required RadarTypeFilter typeFilter,
+  required String? courseFilter,
+  required List<Course> courses,
+  required int conflictCount,
+  required bool showReset,
+  required VoidCallback onReset,
+  required ValueChanged<RadarTypeFilter> onTypeChanged,
+  required ValueChanged<String?> onCourseChanged,
+}) => showObservatorySheet<void>(
+  context,
+  builder: (ctx) {
+    final c = ctx.obs;
+    return ObservatorySheetFrame(
+      title: 'Filter assessments',
+      trailing: showReset
+          ? TextButton(
+              onPressed: () { onReset(); Navigator.pop(ctx); },
+              child: const Text('Reset'),
+            )
+          : null,
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Type', style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final t in RadarTypeFilter.values)
+                  if (t != RadarTypeFilter.conflicts || conflictCount > 0)
+                    ChoiceChip(
+                      label: Text(t == RadarTypeFilter.conflicts ? 'Conflicts ($conflictCount)' : t.label),
+                      selected: typeFilter == t,
+                      onSelected: (_) { observatoryHaptic(); onTypeChanged(t); Navigator.pop(ctx); },
+                    ),
+              ],
+            ),
+            if (courses.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text('Course', style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('All courses'),
+                    selected: courseFilter == null,
+                    onSelected: (_) { observatoryHaptic(); onCourseChanged(null); Navigator.pop(ctx); },
+                  ),
+                  for (final course in courses)
+                    ChoiceChip(
+                      label: Text(course.displayName, overflow: TextOverflow.ellipsis),
+                      selected: courseFilter == course.id,
+                      onSelected: (_) { observatoryHaptic(); onCourseChanged(course.id); Navigator.pop(ctx); },
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  },
+);
 
 /// Concept 3 standalone rounded filter pills (no heavy outer track bar).
 class MobileRadarFilterPills extends StatelessWidget {
@@ -35,9 +109,10 @@ class MobileRadarFilterPills extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final activeBg = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF141923);
-    final activeInk = isDark ? const Color(0xFF05070C) : Colors.white;
+    final activeBg = c.ink;
+    final activeInk = isDark ? c.rail : Colors.white;
     final conflictActive = typeFilter == RadarTypeFilter.conflicts;
+    final duration = ObservatoryMotion.resolve(context, ObservatoryMotion.micro);
 
     Widget pill({
       required String label,
@@ -47,49 +122,58 @@ class MobileRadarFilterPills extends StatelessWidget {
     }) =>
         Padding(
           padding: const EdgeInsets.only(right: 8),
-          child: Material(
-            color: active ? activeBg : c.surface,
-            borderRadius: BorderRadius.circular(999),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: () { HapticFeedback.selectionClick(); onTap(); },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: active ? activeBg : c.hairline),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: active ? activeInk : c.inkMuted,
-                      ),
-                    ),
-                    if (countBadge != null && countBadge > 0) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: active ? const Color(0xFFDC2626) : c.critical.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '$countBadge',
-                          style: ObservatoryType.mono(
-                            context,
-                            size: 10.5,
-                            weight: FontWeight.w800,
-                            color: active ? Colors.white : c.critical,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: AnimatedContainer(
+              duration: duration,
+              curve: ObservatoryMotion.enterCurve,
+              decoration: BoxDecoration(
+                color: active ? activeBg : c.surface,
+                borderRadius: ObservatoryRadius.pill,
+                border: Border.all(color: active ? activeBg : c.hairline),
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: ObservatoryRadius.pill,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  borderRadius: ObservatoryRadius.pill,
+                  onTap: () { observatoryHaptic(); onTap(); },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: active ? activeInk : c.inkMuted,
                           ),
                         ),
-                      ),
-                    ],
-                  ],
+                        if (countBadge != null && countBadge > 0) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: active ? c.badgeCritical : c.critical.withValues(alpha: 0.14),
+                              borderRadius: ObservatoryRadius.pill,
+                            ),
+                            child: Text(
+                              '$countBadge',
+                              style: ObservatoryType.mono(
+                                context,
+                                size: 10.5,
+                                weight: FontWeight.w800,
+                                color: active ? Colors.white : c.critical,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -115,7 +199,7 @@ class MobileRadarFilterPills extends StatelessWidget {
   }
 }
 
-/// Concept 2 uppercase mono date-group splitter with subtle horizontal rule.
+/// Calm sentence-case date-group splitter with subtle horizontal rule.
 class MobileDateSplitter extends StatelessWidget {
   const MobileDateSplitter({super.key, required this.label});
   final String label;
@@ -128,13 +212,12 @@ class MobileDateSplitter extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            label.toUpperCase(),
-            style: ObservatoryType.mono(
-              context,
-              size: 10.5,
-              weight: FontWeight.w700,
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
               color: c.inkMuted,
-            ).copyWith(letterSpacing: 0.9),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(

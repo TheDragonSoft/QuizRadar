@@ -4,6 +4,7 @@ import '../../core/models/models.dart';
 import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 
 /// Actionable "Next Up" spotlight nested inside `RadarBriefingHeader`.
 /// Uses filled Solar Gold (`#FACC15`) with dark `#141923` ink (>11:1 contrast)
@@ -52,12 +53,15 @@ class RadarNextUpCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Next up: $subject, ${item.title}, $badgeText, $whenText, room $roomText',
-      child: Material(
-        color: ObservatorySkyTokens.glassFillDark,
-        borderRadius: ObservatoryRadius.card,
-        child: InkWell(
-          onTap: () => onInspect(item),
-          borderRadius: ObservatoryRadius.card,
+      child: ObservatoryPressScale(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Material(
+            color: ObservatorySkyTokens.glassFillDark,
+            borderRadius: ObservatoryRadius.card,
+            child: InkWell(
+              onTap: () { observatoryHaptic(); onInspect(item); },
+              borderRadius: ObservatoryRadius.card,
           child: Container(
             width: double.infinity,
             constraints: const BoxConstraints(minHeight: 56),
@@ -152,6 +156,8 @@ class RadarNextUpCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
         ),
       ),
     );

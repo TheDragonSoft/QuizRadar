@@ -128,13 +128,17 @@ class _DetailChecklistAndNotesState
               ),
             ),
             if (totalCount > 0)
-              Text(
-                '$doneCount / $totalCount checked',
-                style: ObservatoryType.mono(
-                  context,
-                  size: 12,
-                  weight: FontWeight.w600,
-                  color: doneCount == totalCount ? c.calm : c.inkMuted,
+              AnimatedSwitcher(
+                duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
+                child: Text(
+                  '$doneCount / $totalCount checked',
+                  key: ValueKey('$doneCount/$totalCount'),
+                  style: ObservatoryType.mono(
+                    context,
+                    size: 12,
+                    weight: FontWeight.w600,
+                    color: doneCount == totalCount ? c.calm : c.inkMuted,
+                  ),
                 ),
               ),
           ],
@@ -150,36 +154,23 @@ class _DetailChecklistAndNotesState
           )
         else ...[
           for (final topic in widget.assessment.topics)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(topic, style: TextStyle(fontSize: 13.5, color: c.ink)),
-              value: completed.contains(topicKeyFor(widget.assessment.id, topic)),
+            _ChecklistTile(
+              label: topic,
+              checked: completed.contains(topicKeyFor(widget.assessment.id, topic)),
               onChanged: widget.isReadOnly
                   ? null
-                  : (_) => ref
-                      .read(radarNotifierProvider.notifier)
-                      .toggleTopic(widget.assessment.id, topic),
+                  : (_) => ref.read(radarNotifierProvider.notifier).toggleTopic(widget.assessment.id, topic),
             ),
           for (final item in customOnly)
             Row(
               children: [
                 Expanded(
-                  child: CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(
-                      item.text,
-                      style: TextStyle(fontSize: 13.5, color: c.ink),
-                    ),
-                    value: item.isDone || completed.contains(item.topicKey),
+                  child: _ChecklistTile(
+                    label: item.text,
+                    checked: item.isDone || completed.contains(item.topicKey),
                     onChanged: widget.isReadOnly
                         ? null
-                        : (_) => ref
-                            .read(radarNotifierProvider.notifier)
-                            .toggleTopic(widget.assessment.id, item.text),
+                        : (_) => ref.read(radarNotifierProvider.notifier).toggleTopic(widget.assessment.id, item.text),
                   ),
                 ),
                 if (!widget.isReadOnly)
@@ -187,9 +178,7 @@ class _DetailChecklistAndNotesState
                     tooltip: 'Delete prep item',
                     constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                     icon: Icon(Icons.close_rounded, size: 16, color: c.inkMuted),
-                    onPressed: () => ref
-                        .read(radarNotifierProvider.notifier)
-                        .deleteChecklistItem(item.id),
+                    onPressed: () => ref.read(radarNotifierProvider.notifier).deleteChecklistItem(item.id),
                   ),
               ],
             ),
@@ -232,6 +221,36 @@ class _DetailChecklistAndNotesState
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ChecklistTile extends StatelessWidget {
+  const _ChecklistTile({required this.label, required this.checked, required this.onChanged});
+  final String label;
+  final bool checked;
+  final ValueChanged<bool?>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    return CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: AnimatedDefaultTextStyle(
+        duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
+        curve: ObservatoryMotion.enterCurve,
+        style: TextStyle(
+          fontFamily: ObservatoryType.sansFamily,
+          fontSize: 13.5,
+          color: checked ? c.inkMuted : c.ink,
+          decoration: checked ? TextDecoration.lineThrough : TextDecoration.none,
+        ),
+        child: Text(label),
+      ),
+      value: checked,
+      onChanged: onChanged,
     );
   }
 }

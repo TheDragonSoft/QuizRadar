@@ -62,8 +62,8 @@ class PulseNextUpCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                         decoration: const BoxDecoration(color: ObservatorySkyTokens.goldPillFill, borderRadius: ObservatoryRadius.pill),
                         child: const Text(
-                          'NEXT UP',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: ObservatorySkyTokens.goldPillInk, letterSpacing: 0.4),
+                          'Next up',
+                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: ObservatorySkyTokens.goldPillInk),
                         ),
                       ),
                       const Spacer(),

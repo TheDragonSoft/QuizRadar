@@ -199,7 +199,7 @@ class MobileRadarFilterPills extends StatelessWidget {
   }
 }
 
-/// Concept 2 uppercase mono date-group splitter with subtle horizontal rule.
+/// Calm sentence-case date-group splitter with subtle horizontal rule.
 class MobileDateSplitter extends StatelessWidget {
   const MobileDateSplitter({super.key, required this.label});
   final String label;
@@ -212,13 +212,12 @@ class MobileDateSplitter extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            label.toUpperCase(),
-            style: ObservatoryType.mono(
-              context,
-              size: 10.5,
-              weight: FontWeight.w700,
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
               color: c.inkMuted,
-            ).copyWith(letterSpacing: 0.9),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(

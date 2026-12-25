@@ -84,7 +84,7 @@ class CourseHubCard extends StatelessWidget {
                 border: Border.all(color: (belowAtt ? c.critical : c.calm).withValues(alpha: 0.32)),
               ),
               child: Text(
-                '${attendancePct!.toStringAsFixed(0)}%',
+                '${attendancePct!.toStringAsFixed(0)}% att.',
                 style: ObservatoryType.mono(
                   context,
                   size: 11.5,

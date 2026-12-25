@@ -128,7 +128,15 @@ class ObservatoryDialogFrame extends StatelessWidget {
                 Text(title, style: tt.titleMedium),
                 if (subtitle != null) ...[const SizedBox(height: ObservatorySpace.xs), Text(subtitle!, style: tt.bodySmall)],
               ])),
-              if (onClose != null) _closeBtn(context, onClose, size: ObservatoryTouch.desktopMin, iconSize: 18),
+              if (onClose != null)
+                _closeBtn(
+                  context,
+                  onClose,
+                  size: MediaQuery.sizeOf(context).width < 600
+                      ? ObservatoryTouch.mobileMin
+                      : ObservatoryTouch.desktopMin,
+                  iconSize: 18,
+                ),
             ]),
             const SizedBox(height: ObservatorySpace.md),
             Flexible(child: child),
@@ -172,19 +180,27 @@ Future<bool> showObservatoryConfirmDialog(
     false;
 
 /// Reduced-motion-safe page route matching the Observatory sheet timing.
-Route<T> observatoryPageRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
-  transitionDuration: ObservatoryMotion.sheetEnter,
-  reverseTransitionDuration: ObservatoryMotion.sheetExit,
-  pageBuilder: (context, __, ___) => builder(context),
-  transitionsBuilder: (context, animation, __, child) {
-    if (ObservatoryMotion.isReduced(context)) return child;
-    final curved = CurvedAnimation(parent: animation, curve: ObservatoryMotion.enterCurve, reverseCurve: ObservatoryMotion.exitCurve);
-    return FadeTransition(
-      opacity: curved,
-      child: SlideTransition(position: Tween<Offset>(begin: const Offset(0.06, 0), end: Offset.zero).animate(curved), child: child),
-    );
-  },
-);
+Route<T> observatoryPageRoute<T>(WidgetBuilder builder) {
+  final reduced = WidgetsBinding
+      .instance
+      .platformDispatcher
+      .accessibilityFeatures
+      .disableAnimations;
+  return PageRouteBuilder<T>(
+    transitionDuration: reduced ? Duration.zero : ObservatoryMotion.sheetEnter,
+    reverseTransitionDuration:
+        reduced ? Duration.zero : ObservatoryMotion.sheetExit,
+    pageBuilder: (context, __, ___) => builder(context),
+    transitionsBuilder: (context, animation, __, child) {
+      if (ObservatoryMotion.isReduced(context)) return child;
+      final curved = CurvedAnimation(parent: animation, curve: ObservatoryMotion.enterCurve, reverseCurve: ObservatoryMotion.exitCurve);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(position: Tween<Offset>(begin: const Offset(0.06, 0), end: Offset.zero).animate(curved), child: child),
+      );
+    },
+  );
+}
 
 /// Consistent mobile pushed subpage scaffold with hairline command bar and sync indicator.
 class ObservatorySubpageScaffold extends StatelessWidget {

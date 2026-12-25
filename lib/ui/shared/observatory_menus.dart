@@ -78,7 +78,7 @@ class ObservatoryPopupMenuButton<T> extends StatelessWidget {
       itemBuilder: (context) => [
         for (final action in actions) ...[
           if (action.dividerBefore) const PopupMenuDivider(height: 1),
-          _buildItem(context, c, action, width < 600 ? 44 : 38),
+          _buildItem(context, c, action, width < 600 ? ObservatoryTouch.mobileMin : 38),
         ],
       ],
       child: child,

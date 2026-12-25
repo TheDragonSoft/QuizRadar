@@ -6,24 +6,24 @@ import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
 
-/// Groups sorted assessments into crisp Concept 2 section labels
-/// (`TODAY`, `TOMORROW · FRI DEC 25`, `THIS WEEK`, `UPCOMING`, `DATE TBA`, `PAST`).
+/// Groups sorted assessments into calm sentence-case section labels
+/// (`Today`, `Tomorrow · Fri Dec 25`, `This week`, `Later`, `Date TBA`, `Past`).
 String mobileRadarGroupLabel(Assessment a, DateTime now) {
   final days = a.daysUntil(now);
-  if (days == null) return 'DATE TBA';
-  if (days < 0) return 'PAST';
-  if (days == 0) return 'TODAY';
+  if (days == null) return 'Date TBA';
+  if (days < 0) return 'Past';
+  if (days == 0) return 'Today';
   if (days == 1) {
     final dt = DateTime(now.year, now.month, now.day + 1);
-    return 'TOMORROW · ${_shortDayDate(dt)}';
+    return 'Tomorrow · ${_shortDayDate(dt)}';
   }
-  if (days <= 7) return 'THIS WEEK';
-  return 'LATER';
+  if (days <= 7) return 'This week';
+  return 'Later';
 }
 
 String _shortDayDate(DateTime d) {
-  const days = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return '${days[d.weekday - 1]} ${months[d.month - 1]} ${d.day}';
 }
 

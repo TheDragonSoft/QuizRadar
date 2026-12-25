@@ -115,11 +115,17 @@ class _ObservatoryInteractiveCardState extends State<ObservatoryInteractiveCard>
 
     Widget result = MouseRegion(
       cursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() {
-        _hovered = false;
-        _pressed = false;
-      }),
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered || _pressed) {
+          setState(() {
+            _hovered = false;
+            _pressed = false;
+          });
+        }
+      },
       child: AnimatedScale(
         scale: _pressed ? ObservatoryMotion.pressScale : 1.0,
         duration: duration,

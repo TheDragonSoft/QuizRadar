@@ -78,44 +78,47 @@ class RadarAssessmentCard extends StatelessWidget {
                 Icon(Icons.push_pin_rounded, size: 14, color: c.solarGold),
                 const SizedBox(width: 6),
               ],
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: subjectColor.withValues(alpha: isDark ? 0.15 : 0.10),
-                    borderRadius: ObservatoryRadius.pill,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: isDismissed ? c.inkMuted : subjectColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          subjectLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: isDark
-                                ? Color.lerp(subjectColor, Colors.white, 0.32)!
-                                : Color.lerp(subjectColor, Colors.black, 0.12)!,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: subjectColor.withValues(alpha: isDark ? 0.15 : 0.10),
+                      borderRadius: ObservatoryRadius.pill,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: isDismissed ? c.inkMuted : subjectColor,
+                            shape: BoxShape.circle,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            subjectLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: isDark
+                                  ? Color.lerp(subjectColor, Colors.white, 0.32)!
+                                  : Color.lerp(subjectColor, Colors.black, 0.12)!,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               if (!isDone && !isDismissed && countdown.isNotEmpty) ...[
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

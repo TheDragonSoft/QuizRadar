@@ -236,8 +236,8 @@ class _EditorialStoryColumn extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            _TrustChip(label: 'SQLite v2 local DB', isDark: isDark),
-            _TrustChip(label: 'OS Keystore secrets', isDark: isDark),
+            _TrustChip(label: 'Stored locally on device', isDark: isDark),
+            _TrustChip(label: 'Protected in system keychain', isDark: isDark),
             _TrustChip(label: 'Zero cloud account', isDark: isDark),
           ],
         ),

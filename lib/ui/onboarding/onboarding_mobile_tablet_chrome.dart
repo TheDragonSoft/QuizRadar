@@ -14,21 +14,19 @@ class OnboardingLiveRadarPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = themeMode != AppThemeMode.solarDawn;
+    final dark = ObservatoryColors.obsidianNight;
+    final dawn = ObservatoryColors.solarDawn;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xE60E1830), Color(0xE6070B14)],
-              )
-            : const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF1E3A8A), Color(0xFF172554)],
-              ),
+        borderRadius: ObservatoryRadius.sheet,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? [dark.surfaceElevated.withValues(alpha: 0.90), dark.skyBottom.withValues(alpha: 0.90)]
+              : [dawn.accent, Color.lerp(dawn.accent, Colors.black, 0.45)!],
+        ),
         border: Border.all(color: Colors.white.withValues(alpha: isDark ? 0.14 : 0.22)),
       ),
       child: Column(
@@ -38,19 +36,15 @@ class OnboardingLiveRadarPreview extends StatelessWidget {
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(999)),
-                child: const Text('NEXT UP', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF090D16))),
+                decoration: const BoxDecoration(color: ObservatorySkyTokens.goldPillFill, borderRadius: ObservatoryRadius.pill),
+                child: const Text('Next up', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: ObservatorySkyTokens.goldPillInk)),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  term,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFBFDBFE)),
-                ),
+                child: Text(term, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color.lerp(dark.accent, Colors.white, 0.55)!)),
               ),
-              Text(themeMode.label, style: ObservatoryType.mono(context, size: 10.5, color: const Color(0xFFFCD34D), weight: FontWeight.w700)),
+              Text(themeMode.label, style: ObservatoryType.mono(context, size: 10.5, color: ObservatorySkyTokens.goldSoftText, weight: FontWeight.w700)),
             ],
           ),
           const SizedBox(height: 10),
@@ -61,7 +55,7 @@ class OnboardingLiveRadarPreview extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Side-by-side conflict checks · Week A/B grid · Honest What-If grades',
-            style: ObservatoryType.mono(context, size: 11, color: const Color(0xFFCBD5E1)),
+            style: ObservatoryType.mono(context, size: 11, color: dark.inkSecondary),
           ),
         ],
       ),
@@ -78,35 +72,45 @@ class OnboardingStepDot extends StatelessWidget {
   final bool active, done;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 22,
-        height: 22,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: done ? const Color(0xFF10B981) : (active ? const Color(0xFFF59E0B) : Colors.white.withValues(alpha: 0.16)),
+  Widget build(BuildContext context) {
+    final dark = ObservatoryColors.obsidianNight;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done
+                ? dark.calm
+                : (active ? ObservatorySkyTokens.goldPillFill : Colors.white.withValues(alpha: 0.16)),
+          ),
+          child: done
+              ? const Icon(Icons.check_rounded, size: 13, color: ObservatorySkyTokens.goldPillInk)
+              : Text(
+                  '${index + 1}',
+                  style: ObservatoryType.mono(
+                    context,
+                    size: 10.5,
+                    weight: FontWeight.w800,
+                    color: active ? ObservatorySkyTokens.goldPillInk : Colors.white,
+                  ),
+                ),
         ),
-        child: done
-            ? const Icon(Icons.check_rounded, size: 13, color: Colors.white)
-            : Text(
-                '${index + 1}',
-                style: ObservatoryType.mono(context, size: 10.5, weight: FontWeight.w800, color: active ? const Color(0xFF090D16) : Colors.white),
-              ),
-      ),
-      const SizedBox(width: 7),
-      Text(
-        label,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-          color: active || done ? Colors.white : Colors.white.withValues(alpha: 0.65),
+        const SizedBox(width: 7),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active || done ? Colors.white : Colors.white.withValues(alpha: 0.65),
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 /// Tablet Full-Screen Starry Observatory Deck (`600..959px`).
@@ -125,6 +129,7 @@ class OnboardingTabletChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final dark = ObservatoryColors.obsidianNight;
     final isDark = themeMode != AppThemeMode.solarDawn;
     final term = termPreview.trim().isEmpty ? 'Spring 2027' : termPreview.trim();
 
@@ -147,7 +152,7 @@ class OnboardingTabletChrome extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.22),
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: ObservatoryRadius.pill,
                         border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
                       ),
                       child: Text('Step ${step + 1} of 3', style: ObservatoryType.mono(context, size: 11, color: Colors.white, weight: FontWeight.w700)),
@@ -159,7 +164,7 @@ class OnboardingTabletChrome extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.22),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: ObservatoryRadius.sheet,
                     border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
                   ),
                   child: Row(
@@ -177,9 +182,9 @@ class OnboardingTabletChrome extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(26),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xEB080C16) : c.surface.withValues(alpha: 0.96),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: isDark ? const Color(0xFF1F2D48) : c.hairline),
+                    color: isDark ? dark.surface.withValues(alpha: 0.92) : c.surface.withValues(alpha: 0.96),
+                    borderRadius: ObservatoryRadius.sheet,
+                    border: Border.all(color: isDark ? dark.dockBorder : c.hairline),
                   ),
                   child: child,
                 ),
@@ -207,6 +212,7 @@ class OnboardingMobileChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final dark = ObservatoryColors.obsidianNight;
     final isDark = themeMode != AppThemeMode.solarDawn;
     final topPad = MediaQuery.paddingOf(context).top;
 
@@ -226,7 +232,7 @@ class OnboardingMobileChrome extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.22),
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: ObservatoryRadius.pill,
                   border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
                 ),
                 child: Text(
@@ -255,8 +261,8 @@ class OnboardingMobileChrome extends StatelessWidget {
                     height: 4,
                     margin: EdgeInsets.only(right: i < 2 ? 7 : 0),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      color: i <= step ? const Color(0xFFF59E0B) : Colors.white.withValues(alpha: 0.24),
+                      borderRadius: ObservatoryRadius.pill,
+                      color: i <= step ? ObservatorySkyTokens.goldPillFill : Colors.white.withValues(alpha: 0.24),
                     ),
                   ),
                 ),
@@ -266,9 +272,9 @@ class OnboardingMobileChrome extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xEB080C16) : c.surface.withValues(alpha: 0.96),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: isDark ? const Color(0xFF1F2D48) : c.hairline),
+              color: isDark ? dark.surface.withValues(alpha: 0.92) : c.surface.withValues(alpha: 0.96),
+              borderRadius: ObservatoryRadius.sheet,
+              border: Border.all(color: isDark ? dark.dockBorder : c.hairline),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.08),

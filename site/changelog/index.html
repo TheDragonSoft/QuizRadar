@@ -30,7 +30,7 @@
       <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
         <img class="brand-mark" src="../assets/brand/favicon.svg" alt="" width="32" height="32">
         <span>QuizRadar</span>
-        <span class="version-chip" data-release-version>v7.3.1</span>
+        <span class="version-chip" data-release-version>v7.4.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -66,13 +66,26 @@
     <div class="page-header">
       <div class="container">
         <h1>Changelog</h1>
-        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.3.1.</p>
+        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.4.0.</p>
       </div>
     </div>
 
     <section class="section">
       <div class="container">
         <div class="prose">
+          <article class="release-entry">
+            <div class="release-head">
+              <h2 class="mono">v7.4.0</h2>
+              <span class="mono">Observatory UI/UX Polish, Non-Blocking Sync &amp; Moodle Hardening</span>
+            </div>
+            <p>Unifies animations, skeletons, buttons, and submenus across Android and Windows Desktop while hardening Moodle sync, conflict detection, and non-blocking background updates.</p>
+            <ul>
+              <li><strong>Unified Observatory Motion, Skeletons &amp; Submenus:</strong> Centralized reduced-motion-safe animation tokens, cold-launch and first-sync shimmer skeletons, hover/focus/press-scale interactive cards, <span class="mono">48dp</span> mobile touch targets, consistent rounded-icon menus &amp; dropdowns, dock-aware toasts, and smooth desktop inspector transitions.</li>
+              <li><strong>Non-Blocking Sync &amp; Reactive Mobile Settings:</strong> Coalesced sync queue keeps onboarding and workspaces immediately interactive with a subtle top sync hairline, live reactive mobile Settings subpages, and inline Moodle sign-in errors at the top of the form card.</li>
+              <li><strong>Zero Phantom Conflicts &amp; Moodle Resilience:</strong> Hardened Moodle URL normalization, PHP empty-array and submission-extension parsing, active-only conflict filtering, and reliable DB persistence across sync runs.</li>
+            </ul>
+          </article>
+
           <article class="release-entry">
             <div class="release-head">
               <h2 class="mono">v7.3.1</h2>

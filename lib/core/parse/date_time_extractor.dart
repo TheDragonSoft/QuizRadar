@@ -206,16 +206,14 @@ class DateTimeExtractor {
   }
 
   ({DateTime date, String note})? _extractExplicitDate(String text, DateTime sentDate, bool preferDayFirst) {
-    final dmy = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z\u0600-\u06FF]{3,10}),?\s+(\d{4})\b').firstMatch(text);
-    if (dmy != null) {
-      final m = _months[dmy.group(2)!.toLowerCase()];
-      final dt = m == null ? null : SlotDateResolver.validUtc(int.parse(dmy.group(3)!), m, int.parse(dmy.group(1)!));
+    for (final m in RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z\u0600-\u06FF]{3,10}),?\s+(\d{4})\b').allMatches(text)) {
+      final mon = _months[m.group(2)!.toLowerCase()];
+      final dt = mon == null ? null : SlotDateResolver.validUtc(int.parse(m.group(3)!), mon, int.parse(m.group(1)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
     }
-    final mdy = RegExp(r'\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b').firstMatch(text);
-    if (mdy != null) {
-      final m = _months[mdy.group(1)!.toLowerCase()];
-      final dt = m == null ? null : SlotDateResolver.validUtc(int.parse(mdy.group(3)!), m, int.parse(mdy.group(2)!));
+    for (final m in RegExp(r'\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b').allMatches(text)) {
+      final mon = _months[m.group(1)!.toLowerCase()];
+      final dt = mon == null ? null : SlotDateResolver.validUtc(int.parse(m.group(3)!), mon, int.parse(m.group(2)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
     }
     final iso = RegExp(r'\b(20\d{2})-(\d{2})-(\d{2})\b').firstMatch(text);
@@ -236,18 +234,16 @@ class DateTimeExtractor {
         return (date: dt, note: note);
       }
     }
-    final mdNoYear = RegExp(r'\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b').firstMatch(text);
-    if (mdNoYear != null) {
-      final m = _months[mdNoYear.group(1)!.toLowerCase()];
-      final year = sentDate.year + (m != null && sentDate.month >= 10 && m <= 3 ? 1 : 0);
-      final dt = m == null ? null : SlotDateResolver.validUtc(year, m, int.parse(mdNoYear.group(2)!));
+    for (final m in RegExp(r'\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b').allMatches(text)) {
+      final mon = _months[m.group(1)!.toLowerCase()];
+      final year = sentDate.year + (mon != null && sentDate.month >= 10 && mon <= 3 ? 1 : 0);
+      final dt = mon == null ? null : SlotDateResolver.validUtc(year, mon, int.parse(m.group(2)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
     }
-    final dmNoYear = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z\u0600-\u06FF]{3,10})\b').firstMatch(text);
-    if (dmNoYear != null) {
-      final m = _months[dmNoYear.group(2)!.toLowerCase()];
-      final year = sentDate.year + (m != null && sentDate.month >= 10 && m <= 3 ? 1 : 0);
-      final dt = m == null ? null : SlotDateResolver.validUtc(year, m, int.parse(dmNoYear.group(1)!));
+    for (final m in RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z\u0600-\u06FF]{3,10})\b').allMatches(text)) {
+      final mon = _months[m.group(2)!.toLowerCase()];
+      final year = sentDate.year + (mon != null && sentDate.month >= 10 && mon <= 3 ? 1 : 0);
+      final dt = mon == null ? null : SlotDateResolver.validUtc(year, mon, int.parse(m.group(1)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
     }
     return null;

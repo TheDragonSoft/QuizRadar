@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../backup/backup_payload.dart';
+import '../models/models.dart';
 
 /// Executes a full personal backup restore atomically inside a single SQLite
 /// transaction (`UC-11.4`). In Replace mode, all personal tables are cleared
@@ -22,6 +23,10 @@ Future<void> applyBackupRestoreSqlite(
         'assessment_overrides',
         'assessment_evidence',
         'assessments',
+        'grade_items',
+        'forum_posts',
+        'change_events',
+        'sync_runs',
         'schedule_exceptions',
         'slots',
         'courses',
@@ -31,14 +36,23 @@ Future<void> applyBackupRestoreSqlite(
       }
     }
 
-    final activeSem = payload.semesters.firstWhere(
+    final semesters = payload.semesters.isNotEmpty
+        ? payload.semesters
+        : const [Semester(id: kDefaultSemesterId, name: kDefaultSemesterName, isActive: true)];
+    final activeSem = semesters.firstWhere(
       (s) => s.isActive && !s.isArchived,
-      orElse: () => payload.semesters.first,
+      orElse: () => semesters.firstWhere(
+        (s) => !s.isArchived,
+        orElse: () => semesters.first,
+      ),
     );
 
-    for (final sem in payload.semesters) {
-      final isAct = sem.id == activeSem.id && !sem.isArchived;
-      final normalized = sem.copyWith(isActive: isAct);
+    for (final sem in semesters) {
+      final isAct = sem.id == activeSem.id;
+      final normalized = sem.copyWith(
+        isActive: isAct,
+        isArchived: isAct ? false : sem.isArchived,
+      );
       await txn.insert(
         'semesters',
         {
@@ -56,12 +70,18 @@ Future<void> applyBackupRestoreSqlite(
       );
     }
     if (!replace) {
-      await txn.update(
-        'semesters',
-        {'is_active': 0},
-        where: 'id != ?',
-        whereArgs: [activeSem.id],
-      );
+      final otherRows = await txn.query('semesters', where: 'id != ?', whereArgs: [activeSem.id]);
+      for (final r in otherRows) {
+        final existing = Semester.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
+        if (!existing.isActive && (r['is_active'] as int? ?? 0) == 0) continue;
+        final deactivated = existing.copyWith(isActive: false);
+        await txn.update(
+          'semesters',
+          {'is_active': 0, 'json': jsonEncode(deactivated.toJson())},
+          where: 'id = ?',
+          whereArgs: [existing.id],
+        );
+      }
     }
 
     for (final c in payload.courses) {

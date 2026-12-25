@@ -9,6 +9,44 @@ String humanSourceLabel(AssessmentSource source) => switch (source) {
   AssessmentSource.syllabusAi => 'Syllabus',
 };
 
+/// Shared `kv` config key for persisted split-exclusion pairs (`UC-08.5`).
+const String kSplitExclusionsConfigKey = 'split_exclusions_v1';
+
+/// Legacy `kv` key read alongside [kSplitExclusionsConfigKey] for upgrades.
+const String kLegacySplitExclusionsConfigKey = 'split_exclusions';
+
+String? normalizeReconcileDate(String? raw) {
+  final t = raw?.trim();
+  return (t == null || t.isEmpty) ? null : t;
+}
+
+String? normalizeReconcileTime(String? raw) {
+  final t = raw?.trim();
+  if (t == null || t.isEmpty) return null;
+  final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(t);
+  if (m == null) return t;
+  return '${m.group(1)!.padLeft(2, '0')}:${m.group(2)!}';
+}
+
+String? normalizeReconcileRoom(String? raw) {
+  var t = raw?.trim();
+  if (t == null || t.isEmpty) return null;
+  t = t.replaceFirst(RegExp(r'^room\s+', caseSensitive: false), '').trim();
+  return t.isEmpty ? null : t.toUpperCase();
+}
+
+/// Picks the most recent evidence matching [preferredSource] (or newest overall).
+AssessmentEvidence? primarySourceEvidence(
+  AssessmentSource preferredSource,
+  List<AssessmentEvidence> evidence,
+) {
+  if (evidence.isEmpty) return null;
+  final matching = evidence.where((e) => e.source == preferredSource).toList();
+  final pool = matching.isNotEmpty ? matching : List<AssessmentEvidence>.from(evidence);
+  pool.sort((a, b) => b.observedAtIso.compareTo(a.observedAtIso));
+  return pool.first;
+}
+
 /// Canonical split-exclusion key preventing two detached external items from
 /// ever re-merging (`UC-08.5`).
 String canonicalSplitPairKey(String keyA, String keyB) =>

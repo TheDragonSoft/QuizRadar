@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/conflict_detector.dart';
 import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
@@ -13,7 +14,6 @@ class MobileRadarNextUpCard extends StatelessWidget {
     super.key,
     required this.nextUp,
     required this.course,
-    required this.conflictCount,
     required this.doneTopics,
     required this.totalTopics,
     required this.onInspect,
@@ -24,7 +24,6 @@ class MobileRadarNextUpCard extends StatelessWidget {
 
   final Assessment? nextUp;
   final Course? course;
-  final int conflictCount;
   final int doneTopics;
   final int totalTopics;
   final ValueChanged<Assessment> onInspect;
@@ -78,8 +77,7 @@ class MobileRadarNextUpCard extends StatelessWidget {
     final subject = course?.displayName ?? item.courseName ?? item.type.label;
     final whenText = formatHumanDateTime(item.dateIso, item.startTime, now: now, useRelative: true);
     final roomText = formatRoomLabel(item.room);
-    final isConflict = item.effectiveLifecycleState == AssessmentLifecycleState.conflicted ||
-        item.effectiveConfidence == ConfidenceTier.conflicted;
+    final isConflict = ConflictDetector.isActiveConflict(item, now);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -127,7 +125,7 @@ class MobileRadarNextUpCard extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    if (isConflict || conflictCount > 0)
+                    if (isConflict)
                       InkWell(
                         onTap: onTapConflict,
                         borderRadius: BorderRadius.circular(999),
@@ -139,7 +137,7 @@ class MobileRadarNextUpCard extends StatelessWidget {
                             border: Border.all(color: c.critical.withValues(alpha: 0.36)),
                           ),
                           child: Text(
-                            conflictCount > 1 ? '$conflictCount Conflicts' : 'Conflict · Review',
+                            'Conflict · Review',
                             style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.critical),
                           ),
                         ),

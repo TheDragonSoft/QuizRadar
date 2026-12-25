@@ -7,7 +7,8 @@ enum ChangeKind {
   submissionChanged('Submission updated'),
   forumPost('Course announcement'),
   professorEmail('Professor email'),
-  sourceConflict('Source conflict');
+  sourceConflict('Source conflict'),
+  authExpired('Session expired');
 
   const ChangeKind(this.label);
   final String label;

@@ -13,7 +13,6 @@ class RadarActions {
 
   final AppStore _db;
   static const _engine = ReconciliationEngine();
-  static const _splitExclusionsKey = 'split_exclusions_v1';
 
   /// Validates manual/edited assessment inputs (`UC-04.3`, `UC-04.4`).
   static void validateManualAssessment({
@@ -183,7 +182,7 @@ class RadarActions {
     bool clearNotes = false,
   }) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
-    final src = evidence.isEmpty ? null : evidence.first;
+    final src = primarySourceEvidence(current.source, evidence);
     final nextDate = override.hasOverride('dateIso') ? src?.extractedDateIso : current.dateIso;
     final nextStart = override.hasOverride('startTime') ? src?.extractedTime : current.startTime;
     final nextRoom = override.hasOverride('room') ? src?.extractedRoom : current.room;
@@ -263,12 +262,13 @@ class RadarActions {
     await _db.upsertAssessments([res.remainingAssessment, res.splitAssessment]);
     await _db.upsertEvidence(res.updatedEvidence);
     final mergedExcl = {...await loadSplitExclusions(), ...res.newExclusionPairKeys};
-    await _db.setConfig(_splitExclusionsKey, jsonEncode(mergedExcl.toList()..sort()));
+    await _db.setConfig(kSplitExclusionsConfigKey, jsonEncode(mergedExcl.toList()..sort()));
     return res;
   }
 
   Future<Set<String>> loadSplitExclusions() async {
-    final raw = await _db.getConfig(_splitExclusionsKey);
+    final raw = await _db.getConfig(kSplitExclusionsConfigKey) ??
+        await _db.getConfig(kLegacySplitExclusionsConfigKey);
     if (raw == null || raw.isEmpty) return {};
     try {
       return (jsonDecode(raw) as List).map((e) => e.toString()).toSet();

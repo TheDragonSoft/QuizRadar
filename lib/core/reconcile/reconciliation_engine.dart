@@ -48,7 +48,20 @@ class ReconciliationEngine {
     }
 
     final diffFields = _disagreeingFields(matched, attachedEv);
-    if (diffFields.isNotEmpty) {
+    final hasOtherDisagreeingSource = currentEvs.any(
+      (e) =>
+          e.id != attachedEv.id &&
+          e.source != attachedEv.source &&
+          ReconciliationResolution.evidenceDisagrees([e, attachedEv]),
+    );
+    final anyDiffOverridden =
+        override != null && diffFields.any((f) => override.hasOverride(f));
+    final isSameSourceUpdate =
+        attachedEv.source == matched.source &&
+        !anyDiffOverridden &&
+        !hasOtherDisagreeingSource;
+
+    if (diffFields.isNotEmpty && !isSameSourceUpdate) {
       final allDiffsOverridden =
           override != null && diffFields.every((f) => override.hasOverride(f));
       if (allDiffsOverridden && !_isNewerThan(attachedEv.observedAtIso, override.updatedAtIso)) {
@@ -92,21 +105,44 @@ class ReconciliationEngine {
       );
     }
 
-    // Agreement or enrichment of null fields (strictly honoring INV-04 overrides)
+    // Agreement, enrichment, or authoritative same-source update (strictly honoring INV-04)
     final wasUndated = matched.dateIso == null;
+    final incDate = normalizeReconcileDate(attachedEv.extractedDateIso ?? candidate.dateIso);
+    final incStart = normalizeReconcileTime(attachedEv.extractedTime ?? candidate.startTime);
+    final incEnd = normalizeReconcileTime(candidate.endTime);
+    final incRoom = (attachedEv.extractedRoom ?? candidate.room)?.trim();
+    final cleanIncRoom = (incRoom == null || incRoom.isEmpty) ? null : incRoom;
+
     final nextDate = (override?.hasOverride('dateIso') ?? false)
         ? matched.dateIso
-        : (matched.dateIso ?? attachedEv.extractedDateIso ?? candidate.dateIso);
+        : (isSameSourceUpdate ? (incDate ?? matched.dateIso) : (matched.dateIso ?? incDate));
     final nextStart = (override?.hasOverride('startTime') ?? false)
         ? matched.startTime
-        : (matched.startTime ?? attachedEv.extractedTime ?? candidate.startTime);
+        : (isSameSourceUpdate ? (incStart ?? matched.startTime) : (matched.startTime ?? incStart));
     final nextEnd = (override?.hasOverride('endTime') ?? false)
         ? matched.endTime
-        : (matched.endTime ?? candidate.endTime);
+        : (isSameSourceUpdate ? (incEnd ?? matched.endTime) : (matched.endTime ?? incEnd));
     final nextRoom = (override?.hasOverride('room') ?? false)
         ? matched.room
-        : (matched.room ?? attachedEv.extractedRoom ?? candidate.room);
+        : (isSameSourceUpdate ? (cleanIncRoom ?? matched.room) : (matched.room ?? cleanIncRoom));
     final mergedTopics = {...matched.topics, ...candidate.topics}.toList();
+
+    final nextSub = candidate.submissionStatus != SubmissionStatus.unknown
+        ? candidate.submissionStatus
+        : matched.submissionStatus;
+    final nextGrading = candidate.gradingStatus ?? matched.gradingStatus;
+    final nextCutoff = candidate.cutoffIso ?? matched.cutoffIso;
+    final nextAssignId = matched.moodleAssignId ?? candidate.moodleAssignId;
+    final nextCmid = matched.moodleCmid ?? candidate.moodleCmid;
+    final nextUrl = (attachedEv.source == matched.source ? candidate.sourceUrl : null) ??
+        matched.sourceUrl ??
+        candidate.sourceUrl;
+    final nextSnippet = (attachedEv.source == matched.source ? candidate.sourceSnippet : null) ??
+        matched.sourceSnippet ??
+        candidate.sourceSnippet;
+    final nextCourseName = (attachedEv.source == matched.source && candidate.courseName != null)
+        ? candidate.courseName
+        : (matched.courseName ?? candidate.courseName);
 
     final mergedEvs = [
       for (final e in currentEvs)
@@ -114,9 +150,12 @@ class ReconciliationEngine {
       attachedEv.copyWith(isConflicting: false),
     ];
     final stillConflicting = ReconciliationResolution.evidenceDisagrees(mergedEvs);
+    final normNextDate = normalizeReconcileDate(nextDate);
     final datedSources = {
       for (final e in mergedEvs)
-        if (e.extractedDateIso != null && e.extractedDateIso == nextDate) e.source,
+        if (normalizeReconcileDate(e.extractedDateIso) != null &&
+            normalizeReconcileDate(e.extractedDateIso) == normNextDate)
+          e.source,
     };
 
     var nextConf = matched.effectiveConfidence;
@@ -144,6 +183,14 @@ class ReconciliationEngine {
             : 'Confirmed by ${labels.length} sources (${labels.join(', ')}).';
       }
     }
+    if (!stillConflicting && nextState != AssessmentLifecycleState.archived) {
+      if (nextSub == SubmissionStatus.graded) {
+        nextState = AssessmentLifecycleState.graded;
+      } else if (nextSub == SubmissionStatus.submitted &&
+          nextState != AssessmentLifecycleState.graded) {
+        nextState = AssessmentLifecycleState.submitted;
+      }
+    }
 
     final evsOut = stillConflicting
         ? [attachedEv.copyWith(isConflicting: false)]
@@ -151,15 +198,13 @@ class ReconciliationEngine {
 
     return ReconciliationResult(
       assessment: matched.copyWith(
-        dateIso: nextDate,
-        startTime: nextStart,
-        endTime: nextEnd,
-        room: nextRoom,
-        topics: mergedTopics,
-        lifecycleState: nextState,
-        confidence: nextConf,
-        provenanceNote: nextProvenance,
-        updatedAtIso: nowUtc.toIso8601String(),
+        courseName: nextCourseName, dateIso: nextDate, cutoffIso: nextCutoff,
+        startTime: nextStart, endTime: nextEnd, room: nextRoom,
+        topics: mergedTopics, sourceUrl: nextUrl, sourceSnippet: nextSnippet,
+        moodleAssignId: nextAssignId, moodleCmid: nextCmid,
+        submissionStatus: nextSub, gradingStatus: nextGrading,
+        lifecycleState: nextState, confidence: nextConf,
+        provenanceNote: nextProvenance, updatedAtIso: nowUtc.toIso8601String(),
       ),
       evidenceToUpsert: evsOut,
     );
@@ -203,16 +248,15 @@ class ReconciliationEngine {
 
   static List<String> _disagreeingFields(Assessment existing, AssessmentEvidence incoming) {
     final diffs = <String>[];
-    if (existing.dateIso != null && incoming.extractedDateIso != null && existing.dateIso != incoming.extractedDateIso) {
-      diffs.add('dateIso');
-    }
-    if (existing.startTime != null && incoming.extractedTime != null && existing.startTime != incoming.extractedTime) {
-      diffs.add('startTime');
-    }
-    if (existing.room != null && incoming.extractedRoom != null &&
-        existing.room!.trim().toUpperCase() != incoming.extractedRoom!.trim().toUpperCase()) {
-      diffs.add('room');
-    }
+    final exDate = normalizeReconcileDate(existing.dateIso);
+    final inDate = normalizeReconcileDate(incoming.extractedDateIso);
+    if (exDate != null && inDate != null && exDate != inDate) diffs.add('dateIso');
+    final exTime = normalizeReconcileTime(existing.startTime);
+    final inTime = normalizeReconcileTime(incoming.extractedTime);
+    if (exTime != null && inTime != null && exTime != inTime) diffs.add('startTime');
+    final exRoom = normalizeReconcileRoom(existing.room);
+    final inRoom = normalizeReconcileRoom(incoming.extractedRoom);
+    if (exRoom != null && inRoom != null && exRoom != inRoom) diffs.add('room');
     return diffs;
   }
 

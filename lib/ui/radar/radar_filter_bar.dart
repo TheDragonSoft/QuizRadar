@@ -204,9 +204,12 @@ class RadarFilterBar extends StatelessWidget {
               );
             }
 
+            final safeTypeValue = (typeFilter == RadarTypeFilter.conflicts && conflictCount == 0)
+                ? RadarTypeFilter.all
+                : typeFilter;
             final typeDropdown = _PickerBox(
               child: DropdownButton<RadarTypeFilter>(
-                value: typeFilter,
+                value: safeTypeValue,
                 items: [
                   for (final t in RadarTypeFilter.values)
                     if (t != RadarTypeFilter.conflicts || conflictCount > 0)

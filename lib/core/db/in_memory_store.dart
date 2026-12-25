@@ -105,9 +105,12 @@ class InMemoryStore implements AppStore {
   @override
   Future<void> replaceAllSlots(List<ScheduleSlot> slots, {String? semesterId}) async {
     if (semesterId == null) {
+      _t.exceptions.clear();
       _t.slots..clear()..addEntries(slots.map((s) => MapEntry(s.id, s)));
     } else {
       final cIds = _t.courses.values.where((c) => c.semesterId == semesterId).map((c) => c.id).toSet();
+      final dropSlotIds = _t.slots.values.where((s) => cIds.contains(s.courseId)).map((s) => s.id).toSet();
+      _t.exceptions.removeWhere((_, e) => dropSlotIds.contains(e.slotId));
       _t.slots.removeWhere((_, s) => cIds.contains(s.courseId));
       for (final s in slots) { _t.slots[s.id] = s; }
     }
@@ -254,26 +257,25 @@ class InMemoryStore implements AppStore {
     required bool replace,
   }) async {
     if (replace) {
-      _t.semesters.clear();
-      _t.courses.clear();
-      _t.slots.clear();
-      _t.exceptions.clear();
-      _t.assessments.clear();
-      _t.evidence.clear();
-      _t.overrides.clear();
-      _t.checklist.clear();
-      _t.events.clear();
-      _t.topics.clear();
+      _t.semesters.clear(); _t.courses.clear(); _t.slots.clear();
+      _t.exceptions.clear(); _t.assessments.clear(); _t.evidence.clear();
+      _t.overrides.clear(); _t.checklist.clear(); _t.events.clear();
+      _t.topics.clear(); _t.grades.clear(); _t.posts.clear();
+      _t.changes.clear(); _t.syncRuns.clear();
     }
-    final activeSem = payload.semesters.firstWhere(
+    final semesters = payload.semesters.isNotEmpty
+        ? payload.semesters
+        : const [Semester(id: kDefaultSemesterId, name: kDefaultSemesterName, isActive: true)];
+    final activeSem = semesters.firstWhere(
       (s) => s.isActive && !s.isArchived,
-      orElse: () => payload.semesters.first,
+      orElse: () => semesters.firstWhere((s) => !s.isArchived, orElse: () => semesters.first),
     );
     for (final k in _t.semesters.keys.toList()) {
       _t.semesters[k] = _t.semesters[k]!.copyWith(isActive: false);
     }
-    for (final sem in payload.semesters) {
-      _t.semesters[sem.id] = sem.copyWith(isActive: sem.id == activeSem.id && !sem.isArchived);
+    for (final sem in semesters) {
+      final isAct = sem.id == activeSem.id;
+      _t.semesters[sem.id] = sem.copyWith(isActive: isAct, isArchived: isAct ? false : sem.isArchived);
     }
     for (final c in payload.courses) { _t.courses[c.id] = c; }
     for (final s in payload.slots) { _t.slots[s.id] = s; }

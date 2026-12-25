@@ -89,7 +89,7 @@ class GradeItem {
     moodleItemId: (m['moodleItemId'] as num?)?.toInt(),
     name: m['name'] as String,
     itemModule: m['itemModule'] as String?,
-    isAttendance: m['isAttendance'] as bool? ?? false,
+    isAttendance: m['isAttendance'] == true || m['isAttendance'] == 1,
     rawScore: (m['rawScore'] as num?)?.toDouble(),
     maxScore: (m['maxScore'] as num?)?.toDouble(),
     formattedGrade: m['formattedGrade'] as String?,

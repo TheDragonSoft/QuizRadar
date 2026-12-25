@@ -4,6 +4,8 @@ import 'suites/core/assessment_override_and_dismiss_suite.dart'
     as assessment_override_and_dismiss;
 import 'suites/core/backup_and_security_scrub_suite.dart'
     as backup_and_security_scrub;
+import 'suites/core/conflict_and_backend_bugfixes_suite.dart'
+    as conflict_and_backend_bugfixes;
 import 'suites/core/conflict_detector_suite.dart' as conflict_detector;
 import 'suites/core/course_crud_suite.dart' as course_crud;
 import 'suites/core/course_delete_cascade_suite.dart'
@@ -28,6 +30,7 @@ import 'suites/local_store_suite.dart' as local_store;
 void main() {
   group('core/assessment_override_and_dismiss', assessment_override_and_dismiss.main);
   group('core/backup_and_security_scrub', backup_and_security_scrub.main);
+  group('core/conflict_and_backend_bugfixes', conflict_and_backend_bugfixes.main);
   group('core/conflict_detector', conflict_detector.main);
   group('core/course_crud', course_crud.main);
   group('core/course_delete_cascade', course_delete_cascade.main);

@@ -124,8 +124,18 @@ class MoodleClient {
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
       errors.add('Courses: $e');
+      return SyncPayload(
+        courses: courses,
+        errors: errors,
+        errorKind: ConnectorErrorKind.transient,
+      );
     } catch (e) {
       errors.add('Courses: $e');
+      return SyncPayload(
+        courses: courses,
+        errors: errors,
+        errorKind: ConnectorErrorKind.transient,
+      );
     }
     if (byMoodleId.isEmpty) return SyncPayload(courses: courses, errors: errors);
 
@@ -182,7 +192,7 @@ class MoodleClient {
           gradesByCourse[idx] = await MoodleSyncTasks.fetchCourseGrades(
             callWs: callWs, cleanBase: cleanBase, token: token,
             mCourseId: mCourseId, userId: userId, course: course,
-            nowIso: nowIso, errors: errors, cancelToken: cancelToken,
+            nowIso: nowIso, cancelToken: cancelToken,
           );
         } on MoodleException catch (e) {
           if (e.isAuthExpired) { authEx ??= e; }
@@ -209,10 +219,12 @@ class MoodleClient {
             function: 'mod_forum_get_forum_discussions',
             params: {'forumid': forumId, 'perpage': 15},
             cancelToken: cancelToken,
-          ) as Map<String, dynamic>;
-          postsByForum[idx] = MoodleMappers.mapDiscussions(
-            rawDisc: rawDisc, course: course, forumName: fName, cleanBase: cleanBase,
           );
+          if (rawDisc is Map<String, dynamic>) {
+            postsByForum[idx] = MoodleMappers.mapDiscussions(
+              rawDisc: rawDisc, course: course, forumName: fName, cleanBase: cleanBase,
+            );
+          }
         } on MoodleException catch (e) {
           if (e.isAuthExpired) { authEx ??= e; } else { errors.add(e.message); }
         } catch (e) {

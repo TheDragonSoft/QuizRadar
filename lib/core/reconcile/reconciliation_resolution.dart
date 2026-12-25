@@ -8,14 +8,22 @@ class ReconciliationResolution {
   /// Returns true if any two evidence rows in [list] disagree on date, time, or room.
   static bool evidenceDisagrees(List<AssessmentEvidence> list) {
     if (list.length < 2) return false;
-    final dates = {for (final e in list) if (e.extractedDateIso != null) e.extractedDateIso!};
+    final dates = {
+      for (final e in list)
+        if (normalizeReconcileDate(e.extractedDateIso) != null)
+          normalizeReconcileDate(e.extractedDateIso)!,
+    };
     if (dates.length > 1) return true;
-    final times = {for (final e in list) if (e.extractedTime != null) e.extractedTime!};
+    final times = {
+      for (final e in list)
+        if (normalizeReconcileTime(e.extractedTime) != null)
+          normalizeReconcileTime(e.extractedTime)!,
+    };
     if (times.length > 1) return true;
     final rooms = {
       for (final e in list)
-        if (e.extractedRoom != null && e.extractedRoom!.trim().isNotEmpty)
-          e.extractedRoom!.trim().toUpperCase(),
+        if (normalizeReconcileRoom(e.extractedRoom) != null)
+          normalizeReconcileRoom(e.extractedRoom)!,
     };
     return rooms.length > 1;
   }
@@ -183,7 +191,7 @@ class ReconciliationResolution {
     required AssessmentOverride override,
     required List<AssessmentEvidence> evidence,
   }) {
-    final src = evidence.isEmpty ? null : evidence.first;
+    final src = primarySourceEvidence(assessment.source, evidence);
     final diffs = <OverrideFieldDiff>[];
     void check(String key, String label, String? curVal, String? srcVal) {
       if (!override.hasOverride(key)) return;

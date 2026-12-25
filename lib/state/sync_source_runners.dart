@@ -151,15 +151,19 @@ class SyncSourceRunners {
       await db.upsertGradeItems(scopedGrades);
       await db.upsertForumPosts(scopedPosts);
 
-      if (safeErrors.isEmpty) {
+      if (filteredCourses.isNotEmpty) {
         await _health.clearAuthExpired('moodle');
-        if (filteredCourses.isNotEmpty) await db.setConfig('moodle_baseline_done', '1');
-      } else {
+        await db.setConfig('moodle_baseline_done', '1');
+      } else if (safeErrors.isEmpty) {
+        await _health.clearAuthExpired('moodle');
+      }
+      if (safeErrors.isNotEmpty) {
         await _health.recordTransientFailure('moodle', nowUtc);
       }
       await _recorder.recordRun(
         runId: runId, source: 'moodle', startedIso: startedIso,
-        safeErrors: safeErrors, fetched: scopedAssess.length,
+        safeErrors: safeErrors, notes: payload.notes,
+        fetched: scopedAssess.length,
         changes: diffs.length + rec.conflictChanges.length,
       );
     } catch (e) {

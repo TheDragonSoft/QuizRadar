@@ -34,25 +34,33 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
   }
 
   Future<RadarState> _loadForSemester(String semesterId) async {
+    final courses = await _db.loadCourses(semesterId: semesterId);
+    final cIds = {for (final c in courses) c.id};
     final assessments = await _db.loadAssessments(semesterId: semesterId);
     final aIds = {for (final a in assessments) a.id};
+    final grades = await _db.loadGradeItems(semesterId: semesterId);
+    final posts = await _db.loadForumPosts(semesterId: semesterId);
+    final entityIds = {...aIds, for (final g in grades) g.id, for (final p in posts) p.id};
     final allEvidence = await _db.loadEvidence();
     final allOverrides = await _db.loadOverrides();
     final allChecklist = await _db.loadChecklistItems();
+    final allChanges = await _db.loadChangeEvents();
+    final scopedChanges = allChanges.where((ch) {
+      if (ch.courseId != null) return cIds.contains(ch.courseId);
+      if (ch.entityId != null && !ch.entityId!.startsWith('auth:')) {
+        return entityIds.contains(ch.entityId);
+      }
+      return true;
+    }).toList();
     return RadarState(
       semesterId: semesterId,
       assessments: assessments,
       evidence: allEvidence.where((e) => aIds.contains(e.assessmentId)).toList(),
-      overrides: {
-        for (final e in allOverrides.entries)
-          if (aIds.contains(e.key)) e.key: e.value,
-      },
-      checklistItems: allChecklist
-          .where((c) => c.assessmentId.isEmpty || aIds.contains(c.assessmentId))
-          .toList(),
-      grades: await _db.loadGradeItems(semesterId: semesterId),
-      forumPosts: await _db.loadForumPosts(semesterId: semesterId),
-      changes: await _db.loadChangeEvents(),
+      overrides: {for (final e in allOverrides.entries) if (aIds.contains(e.key)) e.key: e.value},
+      checklistItems: allChecklist.where((c) => c.assessmentId.isEmpty || aIds.contains(c.assessmentId)).toList(),
+      grades: grades,
+      forumPosts: posts,
+      changes: scopedChanges,
       completedTopics: await _db.loadCompletedTopics(),
       customEvents: await _db.loadCustomEvents(),
     );

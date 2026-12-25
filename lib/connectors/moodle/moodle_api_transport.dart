@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -44,6 +45,11 @@ class MoodleApiTransport {
 
   final Dio _dio;
 
+  static final _pastedSubpageRe = RegExp(
+    r'/(?:my|login/index\.php|course/view\.php|index\.php)(?:/.*)?$',
+    caseSensitive: false,
+  );
+
   static String normalizeBaseUrl(String raw) {
     var u = raw.trim();
     if (u.isEmpty) {
@@ -61,7 +67,7 @@ class MoodleApiTransport {
           kind: ConnectorErrorKind.invalidFormat,
         );
       }
-      return u.replaceAll(RegExp(r'/+$'), '');
+      return _cleanNormalizedUri(parsed);
     }
     if (!lower.startsWith('https://')) {
       u = 'https://$u';
@@ -73,7 +79,18 @@ class MoodleApiTransport {
         kind: ConnectorErrorKind.invalidFormat,
       );
     }
-    return u.replaceAll(RegExp(r'/+$'), '');
+    return _cleanNormalizedUri(uri);
+  }
+
+  static String _cleanNormalizedUri(Uri uri) {
+    var path = uri.path.replaceAll(RegExp(r'/+$'), '');
+    path = path.replaceFirst(_pastedSubpageRe, '').replaceAll(RegExp(r'/+$'), '');
+    return Uri(
+      scheme: uri.scheme,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: path,
+    ).toString().replaceAll(RegExp(r'/+$'), '');
   }
 
   static bool _isPrivateOrLoopbackHost(String host) {
@@ -102,7 +119,7 @@ class MoodleApiTransport {
       'password': password,
       'service': service,
     });
-    final data = res.data;
+    final data = _decodeJsonIfString(res.data);
     if (_looksLikeHtml(data, res.headers)) {
       throw const MoodleException(
         'Moodle returned a web page instead of course data. Check your Moodle web address, or sign into university Wi-Fi or VPN.',
@@ -148,7 +165,7 @@ class MoodleApiTransport {
       ...params,
     };
     final res = await _postSafe(url, body, cancelToken: cancelToken);
-    final data = res.data;
+    final data = _decodeJsonIfString(res.data);
     if (_looksLikeHtml(data, res.headers)) {
       throw const MoodleException(
         'Moodle returned a web page instead of course data. Check your Moodle web address, or sign into university Wi-Fi or VPN.',
@@ -157,7 +174,9 @@ class MoodleApiTransport {
     }
     if (data is Map<String, dynamic> && data['exception'] != null) {
       final code = (data['errorcode']?.toString() ?? '').toLowerCase();
-      if (code == 'invalidtoken' || code == 'accessexception' && function == 'core_webservice_get_site_info') {
+      final isAuthCode = _authErrorCodes.contains(code) ||
+          (code == 'accessexception' && function == 'core_webservice_get_site_info');
+      if (isAuthCode) {
         throw MoodleException(
           'Moodle rejected this security key. Generate a fresh key under Moodle Preferences → Security keys.',
           kind: ConnectorErrorKind.invalidToken,
@@ -192,11 +211,18 @@ class MoodleApiTransport {
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
       final status = e.response?.statusCode;
-      if (status == 401 || status == 403) {
+      if (status == 401) {
         throw const MoodleException(
           'Moodle session expired — reconnect to resume syncing.',
           kind: ConnectorErrorKind.authExpired,
           errorCode: 'http_auth',
+        );
+      }
+      if (status == 403) {
+        throw const MoodleException(
+          'Moodle blocked this request (HTTP 403). Try again or check university Wi-Fi or VPN.',
+          kind: ConnectorErrorKind.transient,
+          errorCode: '403',
         );
       }
       if (e.type == DioExceptionType.connectionTimeout ||
@@ -244,7 +270,17 @@ class MoodleApiTransport {
     }
   }
 
+  static const _authErrorCodes = {'invalidtoken', 'expiredtoken', 'tokennotfound', 'invalidlogin', 'requireloginerror'};
+
+  static dynamic _decodeJsonIfString(dynamic data) {
+    if (data is! String) return data;
+    final trimmed = data.trimLeft();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return data;
+    try { return jsonDecode(trimmed); } catch (_) { return data; }
+  }
+
   static bool _looksLikeHtml(dynamic data, Headers headers) {
+    if (data is Map || data is List) return false;
     final ct = (headers.value(Headers.contentTypeHeader) ?? '').toLowerCase();
     if (ct.contains('text/html')) return true;
     if (data is String) {

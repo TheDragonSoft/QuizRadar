@@ -147,8 +147,11 @@ class RadarFilterBar extends StatelessWidget {
               );
             }
 
+            final safeTypeValue = (typeFilter == RadarTypeFilter.conflicts && conflictCount == 0)
+                ? RadarTypeFilter.all
+                : typeFilter;
             final typeDropdown = ObservatoryDropdown<RadarTypeFilter>(
-              value: typeFilter,
+              value: safeTypeValue,
               semanticLabel: 'Filter by assessment type',
               items: [
                 for (final t in RadarTypeFilter.values)

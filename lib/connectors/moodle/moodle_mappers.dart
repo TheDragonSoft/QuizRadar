@@ -35,11 +35,14 @@ class MoodleMappers {
       final shortName = MoodleGradeMapper.stripHtml(item['shortname']?.toString() ?? '');
       final fullName = MoodleGradeMapper.stripHtml(item['fullname']?.toString() ?? '');
       final extractedCode = _extractCourseCode('$shortName $fullName') ??
-          (shortName.isNotEmpty ? shortName : 'MOODLE-$mId');
+          (_cleanFallbackShortName(shortName) ?? 'MOODLE-$mId');
 
       final existing = existingSchedule.courses.cast<Course?>().firstWhere(
-        (c) => c != null && (c.moodleId == mId || c.matchesCode(extractedCode)),
-        orElse: () => null,
+        (c) => c != null && c.moodleId == mId,
+        orElse: () => existingSchedule.courses.cast<Course?>().firstWhere(
+          (c) => c != null && c.moodleId == null && c.matchesCode(extractedCode),
+          orElse: () => null,
+        ),
       );
       final course = existing != null
           ? existing.copyWith(
@@ -118,6 +121,18 @@ class MoodleMappers {
       final closeEpoch = (q['timeclose'] as num?)?.toInt() ?? 0;
       final openEpoch = (q['timeopen'] as num?)?.toInt() ?? 0;
       final refEpoch = closeEpoch > 0 ? closeEpoch : openEpoch;
+      final openDateIso = openEpoch > 0 ? _epochToDateIso(openEpoch) : null;
+      final closeDateIso = closeEpoch > 0 ? _epochToDateIso(closeEpoch) : null;
+      final sameDayWindow = openDateIso != null &&
+          closeDateIso != null &&
+          openDateIso == closeDateIso;
+      final startHm = sameDayWindow
+          ? _epochToLocalHm(openEpoch)
+          : (refEpoch > 0 ? _epochToLocalHm(refEpoch) : null);
+      final endHm = sameDayWindow ? _epochToLocalHm(closeEpoch) : null;
+      final note = (openEpoch > 0 && closeEpoch > 0 && !sameDayWindow)
+          ? 'Synced directly from Moodle quiz (opens $openDateIso ${_epochToLocalHm(openEpoch)}, closes $closeDateIso ${_epochToLocalHm(closeEpoch)}).'
+          : 'Synced directly from Moodle quiz.';
       out.add(
         Assessment(
           id: 'moodle:quiz:$qid',
@@ -131,11 +146,11 @@ class MoodleMappers {
               ? AssessmentLifecycleState.scheduled
               : AssessmentLifecycleState.undated,
           dateIso: refEpoch > 0 ? _epochToDateIso(refEpoch) : null,
-          startTime: openEpoch > 0 ? _epochToLocalHm(openEpoch) : null,
-          endTime: closeEpoch > 0 ? _epochToLocalHm(closeEpoch) : null,
+          startTime: startHm,
+          endTime: endHm,
           moodleCmid: cmid,
           sourceUrl: cmid != null ? '$cleanBase/mod/quiz/view.php?id=$cmid' : null,
-          provenanceNote: 'Synced directly from Moodle quiz.',
+          provenanceNote: note,
           updatedAtIso: nowIso,
         ),
       );
@@ -167,7 +182,7 @@ class MoodleMappers {
             MoodleGradeMapper.stripHtml(d['message']?.toString() ?? ''),
             400,
           ),
-          modifiedEpoch: (d['timemodified'] as num?)?.toInt() ?? 0,
+          modifiedEpoch: (d['timemodified'] as num? ?? d['created'] as num?)?.toInt() ?? 0,
           replyCount: (d['numreplies'] as num?)?.toInt() ?? 0,
           url: '$cleanBase/mod/forum/discuss.php?d=$discId',
         ),
@@ -181,10 +196,17 @@ class MoodleMappers {
     Map<String, dynamic> raw,
   ) {
     final lastAttempt = raw['lastattempt'] as Map<String, dynamic>?;
-    final submission = lastAttempt?['submission'] as Map<String, dynamic>?;
+    final submission = (lastAttempt?['submission'] as Map<String, dynamic>?) ??
+        (lastAttempt?['teamsubmission'] as Map<String, dynamic>?);
     final subStatusRaw = submission?['status']?.toString();
     final gradingStatus = lastAttempt?['gradingstatus']?.toString();
+    final extDue = (lastAttempt?['extensionduedate'] as num?)?.toInt() ?? 0;
     return assessment.copyWith(
+      dateIso: extDue > 0 ? _epochToDateIso(extDue) : null,
+      startTime: extDue > 0 ? _epochToLocalHm(extDue) : null,
+      lifecycleState: (extDue > 0 && assessment.lifecycleState == AssessmentLifecycleState.undated)
+          ? AssessmentLifecycleState.scheduled
+          : null,
       submissionStatus: SubmissionStatus.fromMoodle(
         subStatusRaw,
         gradingStatus: gradingStatus,
@@ -210,10 +232,29 @@ class MoodleMappers {
       ),
   ];
 
+  static const _nonCourseCodePrefixes = {
+    'FALL', 'SPRING', 'SUMMER', 'WINTER', 'TERM', 'YEAR', 'WEEK', 'MOD',
+    'SEC', 'LAB', 'ROOM', 'HALL', 'BLDG', 'GROUP', 'UNIT', 'PAGE', 'QUIZ',
+    'EXAM', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP',
+    'SEPT', 'OCT', 'NOV', 'DEC',
+  };
+
+  static String? _cleanFallbackShortName(String shortName) {
+    final trimmed = shortName.trim();
+    if (trimmed.isEmpty) return null;
+    final m = RegExp(r'^([A-Z]{2,5})\s?-?\s?(\d{3,4}[A-Z]?)$')
+        .firstMatch(trimmed.toUpperCase());
+    if (m != null && _nonCourseCodePrefixes.contains(m.group(1))) return null;
+    return trimmed;
+  }
+
   static String? _extractCourseCode(String text) {
-    final m = RegExp(r'\b([A-Z]{2,5})\s?-?\s?(\d{3,4}[A-Z]?)\b')
-        .firstMatch(text.toUpperCase());
-    return m == null ? null : '${m.group(1)}${m.group(2)}';
+    final re = RegExp(r'\b([A-Z]{2,5})\s?-?\s?(\d{3,4}[A-Z]?)\b');
+    for (final m in re.allMatches(text.toUpperCase())) {
+      if (_nonCourseCodePrefixes.contains(m.group(1))) continue;
+      return '${m.group(1)}${m.group(2)}';
+    }
+    return null;
   }
 
   static AssessmentType _inferMoodleType(String name) {

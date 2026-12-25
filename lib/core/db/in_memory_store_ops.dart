@@ -178,16 +178,22 @@ class InMemoryStoreTables {
       credits: p.credits ?? d.credits,
       instructorName: p.instructorName ?? d.instructorName,
       instructorEmail: p.instructorEmail ?? d.instructorEmail,
+      syllabusWeights: p.syllabusWeights.isNotEmpty ? p.syllabusWeights : d.syllabusWeights,
     );
     courses[p.id] = merged;
-    final sigs = {for (final s in slots.values) if (s.courseId == p.id) s.dedupeSignature};
+    final sigToId = {for (final s in slots.values) if (s.courseId == p.id) s.dedupeSignature: s.id};
     for (final k in slots.keys.toList()) {
       final s = slots[k]!;
       if (s.courseId != d.id) continue;
-      if (!sigs.add(s.dedupeSignature)) {
+      final survivingId = sigToId[s.dedupeSignature];
+      if (survivingId != null) {
         slots.remove(k);
-        exceptions.removeWhere((_, e) => e.slotId == k);
+        for (final exK in exceptions.keys.toList()) {
+          final ex = exceptions[exK]!;
+          if (ex.slotId == k) exceptions[exK] = ex.copyWith(slotId: survivingId);
+        }
       } else {
+        sigToId[s.dedupeSignature] = k;
         slots[k] = s.copyWith(courseId: p.id);
       }
     }

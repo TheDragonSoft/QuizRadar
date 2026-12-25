@@ -159,7 +159,6 @@ class MobileRadarBody extends StatelessWidget {
           child: MobileRadarNextUpCard(
             nextUp: nextUp,
             course: nextUp == null ? null : appState.schedule.findCourse(nextUp!.courseId),
-            conflictCount: conflictCount,
             doneTopics: nextDone,
             totalTopics: nextTotal,
             isSyncing: appState.isSyncing,

@@ -59,6 +59,7 @@ class ReconciliationMatcher {
 
     for (final existing in existingAssessments) {
       if (existing.semesterId != incoming.semesterId) continue;
+      if (existing.source == incoming.source) continue;
       if (!_sameCourse(existing.courseId, incoming.courseId)) continue;
       if (!_compatibleTypes(existing.type, incoming.type)) continue;
       if (_isExcluded(incomingExt, evByAssessment[existing.id] ?? const [], splitExclusions)) {
@@ -97,6 +98,11 @@ class ReconciliationMatcher {
     return trailing != null ? int.tryParse(trailing.group(1)!) : null;
   }
 
+  static const _genericSingleTokens = {
+    'quiz', 'assignment', 'assign', 'exam', 'lab', 'midterm',
+    'final', 'homework', 'hw', 'sheet', 'test', 'online', 'class',
+  };
+
   static double titleTokenSimilarity(String a, String b) {
     final ta = _tokens(a);
     final tb = _tokens(b);
@@ -105,7 +111,13 @@ class ReconciliationMatcher {
     final union = ta.union(tb).length;
     if (union == 0) return 0.0;
     final jaccard = inter / union;
-    final containment = inter / (ta.length < tb.length ? ta.length : tb.length);
+    final shorter = ta.length < tb.length ? ta : tb;
+    if (shorter.length == 1 &&
+        ta.length != tb.length &&
+        _genericSingleTokens.contains(shorter.first)) {
+      return jaccard;
+    }
+    final containment = inter / shorter.length;
     return jaccard > containment * 0.85 ? jaccard : containment * 0.85;
   }
 

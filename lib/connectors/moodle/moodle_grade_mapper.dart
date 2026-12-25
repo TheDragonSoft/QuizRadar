@@ -7,12 +7,20 @@ class MoodleGradeMapper {
     required Map<String, dynamic> rawGrades,
     required Course course,
     required String nowIso,
+    int? userId,
   }) {
     final userGrades = (rawGrades['usergrades'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>();
+        .whereType<Map<String, dynamic>>()
+        .toList();
     if (userGrades.isEmpty) return const [];
 
-    final items = (userGrades.first['gradeitems'] as List<dynamic>? ?? const [])
+    final chosen = userId == null
+        ? userGrades.first
+        : userGrades.firstWhere(
+            (u) => (u['userid'] as num?)?.toInt() == userId,
+            orElse: () => userGrades.first,
+          );
+    final items = (chosen['gradeitems'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>();
     final grades = <GradeItem>[];
 
@@ -32,7 +40,10 @@ class MoodleGradeMapper {
       final rawScore = (item['graderaw'] as num?)?.toDouble();
       final maxScore = (item['grademax'] as num?)?.toDouble();
       final pctStr = stripHtml(item['percentageformatted']?.toString() ?? '');
-      final pct = double.tryParse(pctStr.replaceAll('%', '').trim());
+      final normalizedPct = pctStr.replaceAll('%', '').trim();
+      final pct = double.tryParse(
+        normalizedPct.contains('.') ? normalizedPct : normalizedPct.replaceAll(',', '.'),
+      );
 
       grades.add(
         GradeItem(

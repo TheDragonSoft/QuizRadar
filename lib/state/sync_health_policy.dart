@@ -33,7 +33,7 @@ class SyncHealthPolicy {
     await db.setConfig(_authAlertSentKey(source), '1');
     return ChangeEvent(
       id: 'chg_auth_expired_${source}_${nowUtc.microsecondsSinceEpoch}',
-      kind: ChangeKind.sourceConflict,
+      kind: ChangeKind.authExpired,
       title: title,
       summary: summary,
       entityId: 'auth:$source',

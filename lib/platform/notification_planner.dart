@@ -204,6 +204,7 @@ class NotificationPlanner {
     var deadlines = 0;
     var announcements = 0;
     var conflicts = 0;
+    var authAlerts = 0;
     for (final e in list) {
       switch (e.kind) {
         case ChangeKind.gradeAdded || ChangeKind.gradeChanged || ChangeKind.attendanceChanged:
@@ -214,6 +215,8 @@ class NotificationPlanner {
           announcements++;
         case ChangeKind.sourceConflict:
           conflicts++;
+        case ChangeKind.authExpired:
+          authAlerts++;
       }
     }
     final parts = <String>[
@@ -221,6 +224,7 @@ class NotificationPlanner {
       if (deadlines > 0) '$deadlines ${deadlines == 1 ? 'deadline update' : 'deadline updates'}',
       if (announcements > 0) '$announcements ${announcements == 1 ? 'announcement' : 'announcements'}',
       if (conflicts > 0) '$conflicts ${conflicts == 1 ? 'conflict' : 'conflicts'}',
+      if (authAlerts > 0) '$authAlerts ${authAlerts == 1 ? 'session needs reconnect' : 'sessions need reconnect'}',
     ];
     return parts.join(', ');
   }

@@ -88,7 +88,7 @@ class _ChangeRow extends StatelessWidget {
     final c = context.obs;
     final courseName = schedule.findCourse(ev.courseId)?.displayName;
     final accent = switch (ev.kind) {
-      ChangeKind.sourceConflict => c.critical,
+      ChangeKind.sourceConflict || ChangeKind.authExpired => c.critical,
       ChangeKind.deadlineExtended => c.high,
       ChangeKind.gradeAdded || ChangeKind.gradeChanged => c.calm,
       _ => c.accent,

@@ -53,20 +53,24 @@ class SyncRunRecorder {
     required String source,
     required String startedIso,
     required List<String> safeErrors,
+    List<String> notes = const [],
     required int fetched,
     required int changes,
-  }) => db.recordSyncRun(SyncRun(
-    id: runId,
-    source: source,
-    status: safeErrors.isEmpty
-        ? SyncRunStatus.succeeded
-        : SyncRunStatus.partialSuccess,
-    startedAtIso: startedIso,
-    finishedAtIso: DateTime.now().toUtc().toIso8601String(),
-    itemsFetched: fetched,
-    changesEmitted: changes,
-    errorMessage: safeErrors.isEmpty ? null : safeErrors.join('; '),
-  ));
+  }) {
+    final notices = [...safeErrors, ...notes];
+    return db.recordSyncRun(SyncRun(
+      id: runId,
+      source: source,
+      status: notices.isEmpty
+          ? SyncRunStatus.succeeded
+          : SyncRunStatus.partialSuccess,
+      startedAtIso: startedIso,
+      finishedAtIso: DateTime.now().toUtc().toIso8601String(),
+      itemsFetched: fetched,
+      changesEmitted: changes,
+      errorMessage: notices.isEmpty ? null : notices.join('; '),
+    ));
+  }
 
   Future<void> recordFailure({
     required String source,

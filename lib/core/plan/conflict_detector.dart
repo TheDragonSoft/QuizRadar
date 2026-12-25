@@ -61,18 +61,31 @@ class ConflictDetector {
 
   static const int _maxCrunchGapMinutes = 48 * 60;
 
-  static bool _isActiveUpcoming(Assessment a, DateTime refDate) {
+  static bool _isClosed(Assessment a) {
     final st = a.effectiveLifecycleState;
-    if (st == AssessmentLifecycleState.dismissed ||
+    return st == AssessmentLifecycleState.dismissed ||
         st == AssessmentLifecycleState.submitted ||
         st == AssessmentLifecycleState.archived ||
-        a.lifecycleState == AssessmentLifecycleState.graded) {
+        a.lifecycleState == AssessmentLifecycleState.graded ||
+        a.submissionStatus == SubmissionStatus.submitted ||
+        a.submissionStatus == SubmissionStatus.graded;
+  }
+
+  static bool isActiveConflict(Assessment a, DateTime refDate) {
+    if (_isClosed(a)) return false;
+    if (a.effectiveLifecycleState != AssessmentLifecycleState.conflicted &&
+        a.effectiveConfidence != ConfidenceTier.conflicted) {
       return false;
     }
-    if (a.submissionStatus == SubmissionStatus.submitted ||
-        a.submissionStatus == SubmissionStatus.graded) {
-      return false;
-    }
+    final d = a.daysUntil(refDate);
+    return d == null || d >= 0;
+  }
+
+  static int countActiveConflicts(List<Assessment> assessments, DateTime refDate) =>
+      assessments.where((a) => isActiveConflict(a, refDate)).length;
+
+  static bool _isActiveUpcoming(Assessment a, DateTime refDate) {
+    if (_isClosed(a)) return false;
     final d = a.daysUntil(refDate);
     return d != null && d >= 0;
   }
@@ -165,16 +178,24 @@ class ConflictDetector {
 
     for (final a in assessments) {
       if (!_isActiveUpcoming(a, refDate)) continue;
+      if (a.type == AssessmentType.assignment) continue;
       if (a.dateIso == null || a.startTime == null) continue; // INV-01
       final aStartMin = _parseMinutes(a.startTime);
       if (aStartMin == null) continue;
       final aEndMin = _parseMinutes(a.endTime);
+      if (a.type == AssessmentType.onlineQuiz &&
+          aEndMin != null &&
+          (aEndMin - aStartMin >= 240 || aEndMin == 23 * 60 + 59)) {
+        continue;
+      }
       final date = DateTime.tryParse(a.dateIso!);
       if (date == null) continue;
 
       final dow = date.weekday == DateTime.sunday ? 0 : date.weekday;
       final parity = weekParityForSemesterDate(date, weekAAnchorIso: weekAAnchorIso);
-      final aCourseName = (a.courseId != null ? courseNames[Course.normalizeCourseCode(a.courseId!)] : null) ??
+      final aCourse = schedule.findCourse(a.courseId);
+      final aCourseName = aCourse?.displayName ??
+          (a.courseId != null ? courseNames[Course.normalizeCourseCode(a.courseId!)] : null) ??
           a.courseName ??
           a.title;
       final aLabel = (aCourseName == a.title ||
@@ -183,10 +204,7 @@ class ConflictDetector {
           : '$aCourseName ${a.title}';
 
       for (final slot in schedule.slots) {
-        if (a.courseId != null &&
-            Course.normalizeCourseCode(slot.courseId) == Course.normalizeCourseCode(a.courseId!)) {
-          continue;
-        }
+        if (_isSameCourse(a.courseId, aCourse, slot.courseId, schedule)) continue;
         final ex = exBySlotDate['${slot.id}|${a.dateIso}'];
         final isExtraOnDate = ex?.kind == ScheduleExceptionKind.extraSession;
         if (!isExtraOnDate) {
@@ -240,6 +258,14 @@ class ConflictDetector {
       }
     }
     return collisions;
+  }
+
+  static bool _isSameCourse(String? aId, Course? aCourse, String sId, ScheduleData schedule) {
+    if (aId != null && Course.normalizeCourseCode(sId) == Course.normalizeCourseCode(aId)) return true;
+    final sCourse = schedule.findCourse(sId);
+    if (aCourse == null || sCourse == null) return false;
+    return Course.normalizeCourseCode(aCourse.id) == Course.normalizeCourseCode(sCourse.id) ||
+        (aCourse.moodleId != null && aCourse.moodleId == sCourse.moodleId);
   }
 
   static String _formatCrunchSummary(int count, int spanHours, List<String> names) {

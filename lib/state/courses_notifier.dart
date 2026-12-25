@@ -246,14 +246,13 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
   Future<void> applyExtractedSchedule(
     ScheduleData extracted, {
     TimetableCommitMode mode = TimetableCommitMode.merge,
+    bool markOnboardingDone = true,
   }) async {
     _guardWritable();
     await _mutex.runExclusive(() async {
       final cur = await _currentState();
       final plan = OcrConfidenceScorer.mergeCoursesAndRemapSlots(
-        existingCourses: cur.courses,
-        extracted: extracted,
-        semesterId: cur.semesterId,
+        existingCourses: cur.courses, extracted: extracted, semesterId: cur.semesterId,
       );
       await _db.saveCourses(plan.courses);
       if (mode == TimetableCommitMode.replace) {
@@ -277,7 +276,7 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
           await _db.saveSlot(toSave);
         }
       }
-      await _db.setConfig('onboarding_done', '1');
+      if (markOnboardingDone) await _db.setConfig('onboarding_done', '1');
       await reload();
     }, bumpsEpoch: true);
   }

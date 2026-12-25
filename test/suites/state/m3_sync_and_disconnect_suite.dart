@@ -265,5 +265,32 @@ void main() {
       expect(slots.map((s) => s.id).toList(), ['rep_1']);
       expect((await db.loadAssessments()).single.id, 'exam_1'); // Assessments untouched!
     });
+
+    test('UC-01.1 & UC-07.4: applyExtractedSchedule(completeOnboarding: false) saves slots without finishing onboarding', () async {
+      final db = InMemoryStore();
+      final container = ProviderContainer(overrides: [
+        localStoreProvider.overrideWithValue(db),
+        secureStoreProvider.overrideWithValue(_MemSecrets()),
+        notificationServiceProvider.overrideWithValue(_NoopNotifications()),
+      ]);
+      addTearDown(container.dispose);
+      final initial = await container.read(appControllerProvider.future);
+      expect(initial.onboardingDone, isFalse);
+
+      await container.read(appControllerProvider.notifier).applyExtractedSchedule(
+        const ScheduleData(
+          courses: [Course(id: 'CS312', name: 'Database Systems')],
+          slots: [
+            ScheduleSlot(id: 's1', courseId: 'CS312', dayIndex: 0, startTime: '09:00', endTime: '10:30', room: 'B204'),
+          ],
+        ),
+        completeOnboarding: false,
+      );
+
+      final updated = container.read(appControllerProvider).value!;
+      expect(updated.onboardingDone, isFalse);
+      expect(updated.slots.length, 1);
+      expect(await db.getConfig('onboarding_done'), isNull);
+    });
   });
 }

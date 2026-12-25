@@ -128,6 +128,7 @@ class OnboardingReadyStep extends StatelessWidget {
     final sources = <String>[
       if (appState.moodleConnected) 'Moodle',
       if (appState.gmailConnected) 'Gmail',
+      if (appState.slots.isNotEmpty) 'Timetable',
       if (appState.icsSubscriptions.isNotEmpty) '${appState.icsSubscriptions.length} calendar feed(s)',
     ];
     final sourceSummary = sources.isEmpty ? 'Local manual mode (offline)' : sources.join(' · ');

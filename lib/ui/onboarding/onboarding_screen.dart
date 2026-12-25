@@ -148,7 +148,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         1 => OnboardingSourcesStep(
           moodleConnected: appState.moodleConnected,
           gmailConnected: appState.gmailConnected,
-          courseCount: appState.courses.length,
+          slotCount: appState.slots.length,
           showMoodleForm: _showMoodleForm,
           connecting: _connecting,
           error: _error,
@@ -158,7 +158,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           onToggleMoodleForm: () => setState(() => _showMoodleForm = !_showMoodleForm),
           onConnectMoodle: _connectMoodle,
           onConnectGoogle: _connectGoogle,
-          onImportTimetable: () => showTimetableImport(context),
+          onImportTimetable: () => showTimetableImport(context, completeOnboarding: false),
           onBack: () => setState(() { _step = 0; _error = null; }),
           onContinue: () => setState(() { _step = 2; _error = null; }),
         ),

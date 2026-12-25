@@ -6,7 +6,7 @@ import '../settings/google_sign_in_button.dart';
 /// Step 2 of Guided Onboarding (`UC-01.1`): 4 equal starting paths, zero login walls.
 class OnboardingSourcesStep extends StatelessWidget {
   const OnboardingSourcesStep({
-    super.key, required this.moodleConnected, required this.gmailConnected, required this.courseCount,
+    super.key, required this.moodleConnected, required this.gmailConnected, required this.slotCount,
     required this.showMoodleForm, required this.connecting, required this.error,
     required this.urlCtrl, required this.userCtrl, required this.passCtrl,
     required this.onToggleMoodleForm, required this.onConnectMoodle, required this.onConnectGoogle,
@@ -14,7 +14,7 @@ class OnboardingSourcesStep extends StatelessWidget {
   });
 
   final bool moodleConnected, gmailConnected, showMoodleForm, connecting;
-  final int courseCount;
+  final int slotCount;
   final String? error;
   final TextEditingController urlCtrl, userCtrl, passCtrl;
   final VoidCallback onToggleMoodleForm, onConnectMoodle, onConnectGoogle, onImportTimetable, onBack, onContinue;
@@ -76,10 +76,12 @@ class OnboardingSourcesStep extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         _SourceOptionTile(
-          leading: Icon(courseCount > 0 ? Icons.check_circle_rounded : Icons.document_scanner_outlined, size: 20, color: courseCount > 0 ? c.calm : c.accent),
-          title: courseCount > 0 ? 'Timetable imported ($courseCount courses)' : 'Import timetable screenshot',
+          leading: Icon(slotCount > 0 ? Icons.check_circle_rounded : Icons.document_scanner_outlined, size: 20, color: slotCount > 0 ? c.calm : c.accent),
+          title: slotCount > 0
+              ? 'Timetable imported ($slotCount ${slotCount == 1 ? 'class' : 'classes'})'
+              : 'Import timetable screenshot',
           subtitle: 'Reads weekly classes on your device without uploading.',
-          done: courseCount > 0,
+          done: slotCount > 0,
           onTap: connecting ? null : onImportTimetable,
         ),
         const SizedBox(height: 8),

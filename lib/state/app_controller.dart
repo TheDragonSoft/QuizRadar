@@ -288,10 +288,9 @@ class AppController extends AsyncNotifier<AppState> {
   Future<void> applyExtractedSchedule(
     ScheduleData extracted, {
     TimetableCommitMode mode = TimetableCommitMode.merge,
+    bool completeOnboarding = true,
   }) async {
-    await ref
-        .read(coursesNotifierProvider.notifier)
-        .applyExtractedSchedule(extracted, mode: mode);
-    await ref.read(settingsNotifierProvider.notifier).completeOnboarding();
+    await ref.read(coursesNotifierProvider.notifier).applyExtractedSchedule(extracted, mode: mode, markOnboardingDone: completeOnboarding);
+    if (completeOnboarding) await ref.read(settingsNotifierProvider.notifier).completeOnboarding();
   }
 }

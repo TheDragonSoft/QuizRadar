@@ -27,6 +27,7 @@ Future<void> showTimetableImport(
   String? initialMimeType,
   String? initialFileName,
   OfflineOcrService? ocrService,
+  bool completeOnboarding = false,
 }) async {
   if (_isTimetableImportOpen) return;
   _isTimetableImportOpen = true;
@@ -46,7 +47,7 @@ Future<void> showTimetableImport(
             child: _TimetableImportContent(
               isSheet: true, scrollController: sc, initialBytes: initialBytes,
               initialMimeType: initialMimeType, initialFileName: initialFileName,
-              ocrService: ocrService,
+              ocrService: ocrService, completeOnboarding: completeOnboarding,
             ),
           ),
         ),
@@ -57,6 +58,7 @@ Future<void> showTimetableImport(
         builder: (_) => TimetableImportDialog(
           initialBytes: initialBytes, initialMimeType: initialMimeType,
           initialFileName: initialFileName, ocrService: ocrService,
+          completeOnboarding: completeOnboarding,
         ),
       );
     }
@@ -67,13 +69,14 @@ Future<void> showTimetableImport(
 
 class TimetableImportDialog extends StatelessWidget {
   const TimetableImportDialog({
-    super.key, this.initialBytes, this.initialMimeType, this.initialFileName, this.ocrService,
+    super.key, this.initialBytes, this.initialMimeType, this.initialFileName,
+    this.ocrService, this.completeOnboarding = false,
   });
 
   final Uint8List? initialBytes;
-  final String? initialMimeType;
-  final String? initialFileName;
+  final String? initialMimeType, initialFileName;
   final OfflineOcrService? ocrService;
+  final bool completeOnboarding;
 
   @override
   Widget build(BuildContext context) => Dialog(
@@ -84,7 +87,7 @@ class TimetableImportDialog extends StatelessWidget {
       ),
       child: _TimetableImportContent(
         isSheet: false, initialBytes: initialBytes, initialMimeType: initialMimeType,
-        initialFileName: initialFileName, ocrService: ocrService,
+        initialFileName: initialFileName, ocrService: ocrService, completeOnboarding: completeOnboarding,
       ),
     ),
   );
@@ -93,14 +96,13 @@ class TimetableImportDialog extends StatelessWidget {
 class _TimetableImportContent extends ConsumerStatefulWidget {
   const _TimetableImportContent({
     required this.isSheet, this.scrollController, this.initialBytes,
-    this.initialMimeType, this.initialFileName, this.ocrService,
+    this.initialMimeType, this.initialFileName, this.ocrService, this.completeOnboarding = false,
   });
 
-  final bool isSheet;
+  final bool isSheet, completeOnboarding;
   final ScrollController? scrollController;
   final Uint8List? initialBytes;
-  final String? initialMimeType;
-  final String? initialFileName;
+  final String? initialMimeType, initialFileName;
   final OfflineOcrService? ocrService;
 
   @override
@@ -249,7 +251,9 @@ class _TimetableImportContentState extends ConsumerState<_TimetableImportContent
         semester: res.schedule.semester, courses: res.schedule.courses,
         slots: [for (final s in (_editableSlots ?? res.effectiveScoredSlots)) s.slot],
       );
-      await ref.read(appControllerProvider.notifier).applyExtractedSchedule(finalSchedule, mode: _commitMode);
+      await ref.read(appControllerProvider.notifier).applyExtractedSchedule(
+        finalSchedule, mode: _commitMode, completeOnboarding: widget.completeOnboarding,
+      );
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (mounted) setState(() { _applying = false; _error = 'Could not save this schedule. Try again.'; });

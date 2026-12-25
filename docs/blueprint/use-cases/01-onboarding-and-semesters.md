@@ -18,7 +18,7 @@
 - **Main Success Scenario:**
   1. System displays Step 1 (**Welcome & Active Term**): Student sets term name, optional dates, and previews/selects theme live.
   2. Student clicks **Continue** → System creates active `Semester` row (`is_active = 1`) and persists `themeMode`.
-  3. System displays Step 2 (**Choose Starting Source**): 4 clear equal options — **Connect Moodle** (`UC-05.1`), **Connect Gmail** (`UC-06.1`), **Import Timetable Image / ICS** (`UC-07.1` / `UC-06.4`), or **Start Manually (Offline)**.
+  3. System displays Step 2 (**Choose Starting Source**): 4 clear equal options — **Connect Moodle** (`UC-05.1`), **Connect Gmail** (`UC-06.1`), **Import Timetable Image / ICS** (`UC-07.1` / `UC-06.4`), or **Start Manually (Offline)**. The Timetable tile marks itself imported strictly when weekly class slots exist (`slots.length > 0`), never merely because Moodle synced courses; committing a timetable import from Step 2 returns cleanly to Step 2 without prematurely completing onboarding.
   4. If a network source is connected, System runs its first sync with `isBaseline = true` (`INV-06`: zero historical alerts).
   5. System displays Step 3 (**Ready**): honest summary of connected sources & imported item counts (or `"Local manual mode"`).
   6. Student clicks **Open Radar** → System sets `kv['onboardingDone'] = 'true'` and navigates to Radar (`UC-04.1`).

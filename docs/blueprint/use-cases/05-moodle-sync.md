@@ -17,7 +17,7 @@
   1. Student enters Moodle URL and credentials (or Security Key), with local pre-flight field validation before network requests.
   2. System exchanges password via `/login/token.php` (when using password login) and validates via `core_webservice_get_site_info` (15s timeout, token sent in POST body — never logged in debug output or URL query strings where avoidable).
   3. On valid JSON response, System writes `token` exclusively to OS `SecureStore` (`flutter_secure_storage`), saves non-secret `moodleUrl`, `moodleSiteName`, and `moodleUserId` in SQLite `kv`.
-  4. Immediately triggers Baseline Sync (`UC-05.3`).
+  4. Immediately queues a **non-blocking** background Baseline Sync (`UC-05.3`) and reports honest status (`"Connected to <site>. Syncing in the background…"`) without blocking UI navigation.
 - **Exception / Failure Paths:**
   - **E1 (Moodle rejects credentials or security key):** Renders a plain-language inline error banner at the top of the Moodle form card (both in Onboarding Step 2 and Settings, including mobile subpages) with zero raw exception prefixes (`"Incorrect username or password. Check your Moodle login and try again."` / `"Moodle rejected this security key. Generate a fresh key under Moodle Preferences → Security keys."`), highlights the credential inputs, clears automatically on edit, and does not save invalid tokens.
   - **E2 (Server returns HTML login/SSO/captive portal instead of JSON):** Detects non-JSON content-type/body; reports `"Moodle returned a web page instead of course data. Check your Moodle web address, or sign into university Wi-Fi or VPN."`
@@ -60,11 +60,11 @@
 - **Main Success Scenario:**
   1. Opens `SyncRun(source: 'moodle', status: running, startedAtIso)`.
   2. Fetches enrolled courses (`core_enrol_get_users_courses`), skipping any course in `ignored_moodle_courses` (`UC-02.3`). Maps clean full subject name + aliases while respecting `nameOverridden` (`UC-02.2`).
-  3. Fetches in bounded concurrency:
-     - Assignments (`mod_assign_get_assignments`) + per-assignment submission statuses (`mod_assign_get_submission_status`)
-     - Quizzes (`mod_quiz_get_quizzes_by_courses`)
+  3. Fetches in bounded concurrency (up to 6 concurrent requests with cooperative `CancelToken` abort):
+     - Parallel discovery for Assignments (`mod_assign_get_assignments`), Quizzes (`mod_quiz_get_quizzes_by_courses`), and Forums (`mod_forum_get_forums_by_courses`)
+     - Per-assignment submission statuses (`mod_assign_get_submission_status`) pruned to undated, upcoming, or due within the last 60 days (preserving prior status for older assignments without fabricating values)
      - Gradebook & attendance (`gradereport_user_get_grade_items`)
-     - Course forums & recent discussions (`mod_forum_get_forums_by_courses`, `mod_forum_get_forum_discussions`)
+     - Recent forum discussions (`mod_forum_get_forum_discussions`)
   4. Normalizes timestamps honestly: Moodle `duedate == 0` or `cutoffdate == 0` maps strictly to `null` (`INV-01`, never `1970-01-01`).
   5. Feeds new/updated forum posts through Announcement Parser (`UC-08.1`) to capture quizzes announced only in text.
   6. Feeds all incoming Moodle assessments + parsed forum assessments through `ReconciliationEngine` (`UC-08.3`) so `AssessmentOverride` and `dismissed` flags are preserved and multi-source evidence merges cleanly.

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 
 /// Opens Create (`existing == null`) or Edit Semester dialog (`UC-01.3`, `UC-01.4`)
 /// with live `"This week is Week A / Week B"` preview for the Week A anchor.
@@ -208,7 +209,7 @@ class _SemesterEditorDialogState extends ConsumerState<_SemesterEditorDialog> {
         ),
         FilledButton(
           onPressed: _saving ? null : _submit,
-          child: Text(_saving ? 'Saving…' : (isEdit ? 'Save' : 'Create')),
+          child: _saving ? const BusyLabel('Saving…') : Text(isEdit ? 'Save' : 'Create'),
         ),
       ],
     );

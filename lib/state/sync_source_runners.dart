@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
+
 import '../connectors/connector.dart';
 import '../connectors/gmail/gmail_client.dart';
 import '../connectors/ics/ics_client.dart';
@@ -12,10 +14,12 @@ import '../platform/secure_store.dart';
 import 'auth_notifier.dart';
 import 'sync_health_policy.dart';
 import 'sync_reconcile_helper.dart';
+import 'sync_run_recorder.dart';
 
 /// Per-source sync execution helpers invoked exclusively under `AsyncMutex`
-/// by `SyncNotifier`, routing all incoming assessments through
-/// `ReconciliationEngine` and enforcing `AuthExpired` & backoff policies.
+/// by `SyncWaveExecutor`, routing all incoming assessments through
+/// `ReconciliationEngine`, enforcing `AuthExpired` & backoff policies, and
+/// checking cooperative [CancelToken] before every DB write (`UC-10.1`).
 class SyncSourceRunners {
   SyncSourceRunners({
     required this.db,
@@ -27,7 +31,9 @@ class SyncSourceRunners {
   }) : _moodle = moodle ?? MoodleClient(),
        _gmail = gmail ?? GmailClient(),
        _ics = ics ?? IcsFeedClient(),
-       _health = SyncHealthPolicy(db);
+       _health = SyncHealthPolicy(db) {
+    _recorder = SyncRunRecorder(db, _health);
+  }
 
   final AppStore db;
   final SecureSecretStore secrets;
@@ -36,8 +42,18 @@ class SyncSourceRunners {
   final GmailClient _gmail;
   final IcsFeedClient _ics;
   final SyncHealthPolicy _health;
+  late final SyncRunRecorder _recorder;
   final _diff = const DiffEngine();
   final _reconciler = const SyncReconcileHelper();
+
+  bool _canCommit(
+    CancelToken? cancelToken,
+    int epochAtStart, [
+    bool Function()? isConnected,
+  ]) =>
+      !(cancelToken?.isCancelled ?? false) &&
+      mutex.mutationEpoch == epochAtStart &&
+      (isConnected?.call() ?? true);
 
   Future<void> syncMoodle({
     required String activeSemId,
@@ -48,10 +64,11 @@ class SyncSourceRunners {
     required bool manual,
     required List<String> errors,
     required List<ChangeEvent> newChanges,
+    CancelToken? cancelToken,
   }) async {
     final token = await secrets.readMoodleToken();
     final moodleUrl = auth.moodleUrl;
-    if (token == null || token.isEmpty || moodleUrl == null || !isStillConnected()) return;
+    if (token == null || token.isEmpty || moodleUrl == null || !_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
     if (!manual && await _health.isAuthExpired('moodle')) return;
     if (await _health.shouldSkipForBackoff('moodle', nowUtc, manual: manual)) return;
 
@@ -77,14 +94,20 @@ class SyncSourceRunners {
         cachedUserId: int.tryParse(uidStr ?? ''),
         previousSubmissionStatuses: {for (final a in prevAssess) a.id: a.submissionStatus},
         ignoredMoodleCourseIds: ignoredIds,
+        cancelToken: cancelToken,
       );
-      if (mutex.mutationEpoch != epochAtStart || !isStillConnected()) return;
+      if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
 
       if (payload.isAuthExpired) {
         final msg = payload.errors.isNotEmpty
             ? payload.errors.first
             : 'Moodle session expired. Reconnect in Settings.';
-        await _recordAuthExpired('moodle', 'Moodle session expired', 'Reconnect Moodle in Settings to resume syncing.', msg, runId, startedIso, nowUtc, errors, newChanges);
+        await _recorder.recordAuthExpired(
+          source: 'moodle', title: 'Moodle session expired',
+          summary: 'Reconnect Moodle in Settings to resume syncing.',
+          errMsg: msg, runId: runId, startedIso: startedIso, nowUtc: nowUtc,
+          errors: errors, newChanges: newChanges,
+        );
         return;
       }
       if (payload.errorKind == ConnectorErrorKind.offline) {
@@ -111,6 +134,7 @@ class SyncSourceRunners {
       final scopedGrades = [for (final g in payload.grades) if (!ignoredCourseIds.contains(g.courseId)) g];
       final scopedPosts = [for (final p in payload.forumPosts) if (!ignoredCourseIds.contains(p.courseId)) p];
 
+      if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
       if (filteredCourses.isNotEmpty) await db.saveCourses(assignDistinctCourseColors(filteredCourses));
       final diffs = _diff.diffMoodle(
         isBaseline: isBaseline, nowUtc: nowUtc,
@@ -118,9 +142,11 @@ class SyncSourceRunners {
         previousGrades: prevGrades, nextGrades: scopedGrades,
         previousPosts: prevPosts, nextPosts: scopedPosts,
       );
+      if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
       final rec = await _reconciler.reconcileAndPersist(
         db: db, semesterId: activeSemId, incoming: scopedAssess, nowUtc: nowUtc,
       );
+      if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
       newChanges..addAll(diffs)..addAll(rec.conflictChanges);
       await db.upsertGradeItems(scopedGrades);
       await db.upsertForumPosts(scopedPosts);
@@ -131,9 +157,18 @@ class SyncSourceRunners {
       } else {
         await _health.recordTransientFailure('moodle', nowUtc);
       }
-      await _recordRun(runId, 'moodle', startedIso, safeErrors, scopedAssess.length, diffs.length + rec.conflictChanges.length);
+      await _recorder.recordRun(
+        runId: runId, source: 'moodle', startedIso: startedIso,
+        safeErrors: safeErrors, fetched: scopedAssess.length,
+        changes: diffs.length + rec.conflictChanges.length,
+      );
     } catch (e) {
-      await _recordFailure('moodle', 'Moodle', runId, startedIso, nowUtc, e, errors);
+      if (SyncRunRecorder.isCancelled(e, cancelToken)) return;
+      if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
+      await _recorder.recordFailure(
+        source: 'moodle', label: 'Moodle', runId: runId, startedIso: startedIso,
+        nowUtc: nowUtc, error: e, errors: errors,
+      );
     }
   }
 
@@ -147,8 +182,9 @@ class SyncSourceRunners {
     required bool manual,
     required List<String> errors,
     required List<ChangeEvent> newChanges,
+    CancelToken? cancelToken,
   }) async {
-    if (!isStillConnected()) return;
+    if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
     if (!manual && await _health.isAuthExpired('gmail')) return;
     if (await _health.shouldSkipForBackoff('gmail', nowUtc, manual: manual)) return;
 
@@ -156,6 +192,7 @@ class SyncSourceRunners {
     final runId = 'run_gmail_${nowUtc.microsecondsSinceEpoch}';
     try {
       final token = await getAccessToken();
+      if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
       final isBaseline = (await db.getConfig('gmail_baseline_done')) != '1';
       final lastEpoch = int.tryParse(await db.getConfig('gmail_last_epoch') ?? '');
       final seenIds = SyncReconcileHelper.safeStringList(await db.getConfig('gmail_seen_ids'));
@@ -170,11 +207,18 @@ class SyncSourceRunners {
         lastCheckedEpoch: lastEpoch,
         previousSeenIds: seenIds,
         isBaseline: isBaseline,
+        cancelToken: cancelToken,
       );
-      if (mutex.mutationEpoch != epochAtStart || !isStillConnected()) return;
+      if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
 
       if (res.isAuthExpired) {
-        await _recordAuthExpired('gmail', 'Google session expired', 'Reconnect Google in Settings to resume Gmail scanning.', 'Google session expired. Reconnect in Settings.', runId, startedIso, nowUtc, errors, newChanges);
+        await _recorder.recordAuthExpired(
+          source: 'gmail', title: 'Google session expired',
+          summary: 'Reconnect Google in Settings to resume Gmail scanning.',
+          errMsg: 'Google session expired. Reconnect in Settings.',
+          runId: runId, startedIso: startedIso, nowUtc: nowUtc,
+          errors: errors, newChanges: newChanges,
+        );
         return;
       }
       if (res.errorKind == ConnectorErrorKind.offline) {
@@ -187,6 +231,7 @@ class SyncSourceRunners {
       final rec = await _reconciler.reconcileAndPersist(
         db: db, semesterId: activeSemId, incoming: res.payload.assessments, nowUtc: nowUtc,
       );
+      if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
       newChanges..addAll(res.newChangeEvents)..addAll(rec.conflictChanges);
       await db.setConfig('gmail_seen_ids', jsonEncode(res.seenIds));
 
@@ -197,14 +242,29 @@ class SyncSourceRunners {
       } else if (safeErrors.isNotEmpty) {
         await _health.recordTransientFailure('gmail', nowUtc);
       }
-      await _recordRun(runId, 'gmail', startedIso, safeErrors, res.payload.assessments.length, res.newChangeEvents.length + rec.conflictChanges.length);
+      await _recorder.recordRun(
+        runId: runId, source: 'gmail', startedIso: startedIso,
+        safeErrors: safeErrors, fetched: res.payload.assessments.length,
+        changes: res.newChangeEvents.length + rec.conflictChanges.length,
+      );
     } catch (e) {
+      if (SyncRunRecorder.isCancelled(e, cancelToken)) return;
+      if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
       final msg = e.toString().toLowerCase();
       if (msg.contains('expired') || msg.contains('invalid_grant')) {
-        await _recordAuthExpired('gmail', 'Google session expired', 'Reconnect Google in Settings to resume Gmail scanning.', 'Google session expired. Reconnect in Settings.', runId, startedIso, nowUtc, errors, newChanges);
+        await _recorder.recordAuthExpired(
+          source: 'gmail', title: 'Google session expired',
+          summary: 'Reconnect Google in Settings to resume Gmail scanning.',
+          errMsg: 'Google session expired. Reconnect in Settings.',
+          runId: runId, startedIso: startedIso, nowUtc: nowUtc,
+          errors: errors, newChanges: newChanges,
+        );
         return;
       }
-      await _recordFailure('gmail', 'Gmail', runId, startedIso, nowUtc, e, errors);
+      await _recorder.recordFailure(
+        source: 'gmail', label: 'Gmail', runId: runId, startedIso: startedIso,
+        nowUtc: nowUtc, error: e, errors: errors,
+      );
     }
   }
 
@@ -215,79 +275,11 @@ class SyncSourceRunners {
     required int epochAtStart,
     required List<String> errors,
     required List<ChangeEvent> newChanges,
-  }) async {
-    if (!subscriptions.any((s) => s.enabled)) return subscriptions;
-    final startedIso = nowUtc.toIso8601String();
-    final runId = 'run_ics_${nowUtc.microsecondsSinceEpoch}';
-    try {
-      final courses = await db.loadCourses(semesterId: activeSemId);
-      final slots = await db.loadSlots(semesterId: activeSemId);
-      final res = await _ics.syncSubscriptions(
-        subscriptions: subscriptions,
-        schedule: ScheduleData(courses: courses, slots: slots),
-      );
-      if (mutex.mutationEpoch != epochAtStart) return subscriptions;
-
-      final safeErrors = [for (final e in res.payload.errors) SyncRun.sanitizeErrorMessage(e) ?? e];
-      errors.addAll(safeErrors);
-      final rec = await _reconciler.reconcileAndPersist(
-        db: db, semesterId: activeSemId, incoming: res.payload.assessments,
-        nowUtc: nowUtc, cancelledExternalIds: res.payload.cancelledExternalIds,
-      );
-      newChanges.addAll(rec.conflictChanges);
-      if (res.recurringSlots.isNotEmpty) {
-        final sigs = slots.map((s) => '${s.courseId}|${s.dedupeSignature}').toSet();
-        for (final slot in res.recurringSlots) {
-          if (sigs.add('${slot.courseId}|${slot.dedupeSignature}')) await db.saveSlot(slot);
-        }
-      }
-      await _recordRun(runId, 'ics', startedIso, safeErrors, res.payload.assessments.length, rec.conflictChanges.length);
-      return res.updatedSubscriptions;
-    } catch (e) {
-      await _recordFailure('ics', 'Calendar feed', runId, startedIso, nowUtc, e, errors);
-      return subscriptions;
-    }
-  }
-
-  Future<void> _recordAuthExpired(
-    String source, String title, String summary, String errMsg,
-    String runId, String startedIso, DateTime nowUtc,
-    List<String> errors, List<ChangeEvent> newChanges,
-  ) async {
-    final alert = await _health.markAuthExpired(
-      source: source, title: title, summary: summary, nowUtc: nowUtc,
-    );
-    if (alert != null) newChanges.add(alert);
-    errors.add(errMsg);
-    await db.recordSyncRun(SyncRun(
-      id: runId, source: source, status: SyncRunStatus.authExpired,
-      startedAtIso: startedIso, finishedAtIso: DateTime.now().toUtc().toIso8601String(),
-      errorMessage: errMsg,
-    ));
-  }
-
-  Future<void> _recordRun(
-    String runId, String source, String startedIso,
-    List<String> safeErrors, int fetched, int changes,
-  ) => db.recordSyncRun(SyncRun(
-    id: runId, source: source,
-    status: safeErrors.isEmpty ? SyncRunStatus.succeeded : SyncRunStatus.partialSuccess,
-    startedAtIso: startedIso, finishedAtIso: DateTime.now().toUtc().toIso8601String(),
-    itemsFetched: fetched, changesEmitted: changes,
-    errorMessage: safeErrors.isEmpty ? null : safeErrors.join('; '),
-  ));
-
-  Future<void> _recordFailure(
-    String source, String label, String runId, String startedIso,
-    DateTime nowUtc, Object error, List<String> errors,
-  ) async {
-    if (source != 'ics') await _health.recordTransientFailure(source, nowUtc);
-    final safe = SyncRun.sanitizeErrorMessage(error.toString()) ?? 'Unknown error';
-    errors.add('$label sync failed: $safe');
-    await db.recordSyncRun(SyncRun(
-      id: runId, source: source, status: SyncRunStatus.failedTransient,
-      startedAtIso: startedIso, finishedAtIso: DateTime.now().toUtc().toIso8601String(),
-      errorMessage: safe,
-    ));
-  }
+    CancelToken? cancelToken,
+  }) => _recorder.runIcsSync(
+    ics: _ics, mutex: mutex, reconciler: _reconciler,
+    activeSemId: activeSemId, subscriptions: subscriptions,
+    nowUtc: nowUtc, epochAtStart: epochAtStart,
+    errors: errors, newChanges: newChanges, cancelToken: cancelToken,
+  );
 }

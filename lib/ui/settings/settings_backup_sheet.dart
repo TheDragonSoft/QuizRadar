@@ -10,6 +10,7 @@ import '../../connectors/drive_sync/drive_merge.dart';
 import '../../core/backup/backup_service.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 import 'settings_restore_sheet.dart';
 
 /// Opens adaptive Export Backup sheet (`.qradar` AES-256-GCM recommended vs `.json`).
@@ -256,7 +257,7 @@ class _ExportBackupBodyState extends ConsumerState<_ExportBackupBody> {
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                 onPressed: (_busy || (_encrypted && (!lenOk || !matchOk))) ? null : _export,
-                child: Text(_busy ? 'Exporting…' : 'Export'),
+                child: _busy ? const BusyLabel('Exporting…') : const Text('Export'),
               ),
             ],
           ),

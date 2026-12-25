@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 import '../shared/moodle_credentials_fields.dart';
+import 'settings_source_dialogs.dart';
 
 /// Moodle connector card (`UC-05.1`, `05.2`, `05.5`) supporting Password +
-/// Security Key login, `AuthExpired` recovery, disconnect cleanup options,
-/// and restoring ignored Moodle courses.
+/// Security Key login, inline error UX, non-blocking background sync,
+/// `AuthExpired` recovery, disconnect cleanup options, and ignored courses.
 class SettingsMoodleCard extends ConsumerStatefulWidget {
   const SettingsMoodleCard({super.key, required this.onStatus});
   final ValueChanged<String> onStatus;
@@ -19,7 +21,8 @@ class SettingsMoodleCard extends ConsumerStatefulWidget {
 class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
   final _moodle = MoodleSignInController();
   bool _useToken = false;
-  bool _busy = false;
+  bool _signingIn = false;
+  bool _disconnecting = false;
   bool _seededUrl = false;
   Set<int> _ignoredIds = const {};
 
@@ -41,8 +44,8 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
   }
 
   Future<void> _connect() async {
-    if (_busy || !_moodle.validate(useToken: _useToken)) return;
-    setState(() => _busy = true);
+    if (_signingIn || !_moodle.validate(useToken: _useToken)) return;
+    setState(() => _signingIn = true);
     try {
       if (_useToken) {
         await ref.read(appControllerProvider.notifier).connectMoodleWithToken(
@@ -61,48 +64,41 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
         _moodle.passCtrl.clear();
       }
       _moodle.clearErrors();
-      widget.onStatus('Connected and synced Moodle.');
+      final site = ref.read(authNotifierProvider).valueOrNull?.moodleSiteName?.trim();
+      final target = (site != null && site.isNotEmpty) ? site : 'Moodle';
+      widget.onStatus('Connected to $target.');
     } catch (e) {
       if (mounted) _moodle.applyError(context, e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _signingIn = false);
     }
   }
 
   Future<void> _disconnect() async {
-    var removeOnly = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: const Text('Disconnect Moodle?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Your Moodle token will be removed from secure storage. Manual items, overrides, and timetable slots stay intact.'),
-              const SizedBox(height: 10),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: removeOnly,
-                onChanged: (v) => setState(() => removeOnly = v ?? false),
-                title: const Text('Also remove Moodle-only assessments', style: TextStyle(fontSize: 13.5)),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Disconnect')),
-          ],
-        ),
-      ),
+    if (_disconnecting) return;
+    final removeOnly = await showDisconnectSourceDialog(
+      context,
+      title: 'Disconnect Moodle?',
+      body: 'Your Moodle token will be removed from secure storage. Manual items, overrides, and timetable slots stay intact.',
+      checkboxLabel: 'Also remove Moodle-only assessments',
+      confirmLabel: 'Disconnect',
     );
-    if (ok != true || !mounted) return;
-    final removed = await ref.read(appControllerProvider.notifier).disconnectMoodle(removeMoodleOnlyItems: removeOnly);
-    if (!mounted) return;
-    final noun = removed == 1 ? 'assessment' : 'assessments';
-    widget.onStatus(removeOnly ? 'Disconnected Moodle and removed $removed Moodle-only $noun.' : 'Disconnected Moodle. Synced items kept on this device.');
+    if (removeOnly == null || !mounted) return;
+    setState(() => _disconnecting = true);
+    try {
+      final removed = await ref
+          .read(appControllerProvider.notifier)
+          .disconnectMoodle(removeMoodleOnlyItems: removeOnly);
+      if (!mounted) return;
+      final noun = removed == 1 ? 'assessment' : 'assessments';
+      widget.onStatus(
+        removeOnly
+            ? 'Disconnected Moodle and removed $removed Moodle-only $noun.'
+            : 'Disconnected Moodle. Synced items kept on this device.',
+      );
+    } finally {
+      if (mounted) setState(() => _disconnecting = false);
+    }
   }
 
   Future<void> _restoreIgnored(int moodleId) async {
@@ -123,6 +119,7 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
     }
 
     final needsReconnect = appState.moodleAuthExpired;
+    final moodleBusy = appState.isSourceSyncing('moodle') || appState.isSourceQueued('moodle');
     final statusColor = needsReconnect
         ? c.critical
         : (appState.moodleConnected ? c.calm : c.inkMuted);
@@ -140,9 +137,7 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text('Moodle', style: Theme.of(context).textTheme.titleMedium),
-                ),
+                Expanded(child: Text('Moodle', style: Theme.of(context).textTheme.titleMedium)),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                   decoration: BoxDecoration(
@@ -151,42 +146,50 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
                   ),
                   child: Text(
                     statusLabel,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: statusColor,
-                    ),
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: statusColor),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
-            if (appState.moodleConnected && !needsReconnect)
+            if (appState.moodleConnected && !needsReconnect) ...[
               Wrap(
                 spacing: 10,
                 runSpacing: 8,
                 children: [
-                  FilledButton.icon(
-                    onPressed: appState.isSyncing
+                  FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                    onPressed: (moodleBusy || _disconnecting)
                         ? null
-                        : () => ref.read(appControllerProvider.notifier).syncAllSources(),
-                    icon: const Icon(Icons.sync_rounded, size: 16),
-                    label: Text(appState.isSyncing ? 'Syncing…' : 'Sync now'),
+                        : () => ref.read(appControllerProvider.notifier).syncSingleSource('moodle'),
+                    child: moodleBusy
+                        ? const BusyLabel('Syncing…')
+                        : const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.sync_rounded, size: 16), SizedBox(width: 8), Text('Sync now')]),
                   ),
                   OutlinedButton(
-                    onPressed: _disconnect,
-                    child: const Text('Disconnect'),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                    onPressed: _disconnecting ? null : _disconnect,
+                    child: _disconnecting ? const BusyLabel('Disconnecting…') : const Text('Disconnect'),
                   ),
                 ],
-              )
-            else ...[
+              ),
+              if (moodleBusy) ...[
+                const SizedBox(height: 8),
+                Text(
+                  appState.isSourceSyncing('moodle')
+                      ? 'Fetching courses and deadlines…'
+                      : 'Queued to sync next…',
+                  style: TextStyle(fontSize: 12, color: c.inkMuted),
+                ),
+              ],
+            ] else ...[
               SegmentedButton<bool>(
                 segments: const [
                   ButtonSegment(value: false, label: Text('Password')),
                   ButtonSegment(value: true, label: Text('Security Key (SSO)')),
                 ],
                 selected: {_useToken},
-                onSelectionChanged: _busy
+                onSelectionChanged: _signingIn
                     ? null
                     : (s) => setState(() {
                         _useToken = s.first;
@@ -198,7 +201,7 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
                 controller: _moodle,
                 useToken: _useToken,
                 allowSideBySide: true,
-                enabled: !_busy,
+                enabled: !_signingIn,
                 fallbackBanner: needsReconnect
                     ? 'Your Moodle session expired. Re-enter credentials or paste a fresh Security Key.'
                     : null,
@@ -211,18 +214,16 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
                 children: [
                   FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                    onPressed: _busy ? null : _connect,
-                    child: Text(
-                      _busy
-                          ? 'Connecting…'
-                          : (needsReconnect ? 'Reconnect Moodle' : 'Connect Moodle'),
-                    ),
+                    onPressed: _signingIn ? null : _connect,
+                    child: _signingIn
+                        ? const BusyLabel('Signing in…')
+                        : Text(needsReconnect ? 'Reconnect Moodle' : 'Connect Moodle'),
                   ),
                   if (needsReconnect)
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                      onPressed: _busy ? null : _disconnect,
-                      child: const Text('Disconnect'),
+                      onPressed: (_signingIn || _disconnecting) ? null : _disconnect,
+                      child: _disconnecting ? const BusyLabel('Disconnecting…') : const Text('Disconnect'),
                     ),
                 ],
               ),
@@ -231,10 +232,7 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
               const SizedBox(height: 14),
               Divider(color: c.hairline),
               const SizedBox(height: 8),
-              Text(
-                'Ignored Moodle courses',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink),
-              ),
+              Text('Ignored Moodle courses', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink)),
               const SizedBox(height: 6),
               Wrap(
                 spacing: 6,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 
 /// Opens the Add / Edit Course modal sheet (`UC-02.1`, `UC-02.2`, `UC-02.5`).
 Future<void> showCourseEditorSheet(
@@ -213,7 +214,7 @@ class _CourseEditorBodyState extends ConsumerState<_CourseEditorBody> {
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Saving…' : (isEdit ? 'Save changes' : 'Add course')),
+                child: _saving ? const BusyLabel('Saving…') : Text(isEdit ? 'Save changes' : 'Add course'),
               ),
             ],
           ),

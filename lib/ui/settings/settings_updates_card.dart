@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../platform/updater.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 
 /// Settings card for SHA-256 verified GitHub Releases updates.
 class SettingsUpdatesCard extends StatefulWidget {
@@ -52,7 +53,6 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
     setState(() => _error = msg);
     widget.onStatus(msg);
   }
-
   Future<void> _check() async {
     if (_checking || _downloadProgress != null) return;
     setState(() {
@@ -182,7 +182,7 @@ class _SettingsUpdatesCardState extends State<SettingsUpdatesCard> {
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                   onPressed: (_checking || _downloadProgress != null) ? null : _check,
-                  child: Text(_checking ? 'Checking…' : 'Check for updates'),
+                  child: _checking ? const BusyLabel('Checking…') : const Text('Check for updates'),
                 ),
               ],
             ),

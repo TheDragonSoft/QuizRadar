@@ -122,7 +122,6 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     await _db.setConfig('moodle_url', cleanUrl);
     await _db.setConfig('moodle_site_name', info.siteName);
     await _db.setConfig('moodle_user_id', info.userId.toString());
-    await _db.setConfig('onboarding_done', '1');
     if (!_disposed) {
       await ref.read(syncNotifierProvider.notifier).clearAuthExpired('moodle');
     }
@@ -141,6 +140,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
   /// while preserving manual items, overrides, corroborated items, and slots (`UC-05.2`).
   Future<int> disconnectMoodle({bool removeMoodleOnlyItems = false}) async {
     ref.read(syncMutexProvider).bumpMutationEpoch();
+    if (!_disposed) ref.read(syncNotifierProvider.notifier).cancelActiveSource('moodle');
     await _secrets.clearMoodleToken();
     await _db.deleteConfig('moodle_url');
     await _db.deleteConfig('moodle_site_name');
@@ -217,6 +217,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
   /// while preserving manual items, overrides, corroborated items, and slots (`UC-06.2`).
   Future<int> disconnectGoogle({bool removeGmailOnlyItems = false}) async {
     ref.read(syncMutexProvider).bumpMutationEpoch();
+    if (!_disposed) ref.read(syncNotifierProvider.notifier).cancelActiveSource('gmail');
     await _secrets.clearGmailTokens();
     await _db.deleteConfig('gmail_email');
     await _db.deleteConfig('gmail_last_epoch');

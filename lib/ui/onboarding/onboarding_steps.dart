@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 import '../shared/inline_error_banner.dart';
 
 export 'onboarding_sources_step.dart';
@@ -12,7 +13,8 @@ class OnboardingTermStep extends StatelessWidget {
   const OnboardingTermStep({
     super.key, required this.termNameCtrl, required this.startDateIso, required this.endDateIso,
     required this.themeMode, required this.error, required this.onPickStartDate,
-    required this.onPickEndDate, required this.onSelectTheme, required this.onContinue, required this.onSkip,
+    required this.onPickEndDate, required this.onSelectTheme, required this.onContinue,
+    required this.onSkip, this.savingTerm = false,
   });
 
   final TextEditingController termNameCtrl;
@@ -20,6 +22,7 @@ class OnboardingTermStep extends StatelessWidget {
   final AppThemeMode themeMode;
   final VoidCallback onPickStartDate, onPickEndDate, onContinue, onSkip;
   final ValueChanged<AppThemeMode> onSelectTheme;
+  final bool savingTerm;
 
   @override
   Widget build(BuildContext context) {
@@ -98,13 +101,15 @@ class OnboardingTermStep extends StatelessWidget {
         const SizedBox(height: 20),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size(0, 48), shape: const StadiumBorder()),
-          onPressed: onContinue,
-          child: const Text('Continue', style: TextStyle(fontWeight: FontWeight.w700)),
+          onPressed: savingTerm ? null : onContinue,
+          child: savingTerm
+              ? const BusyLabel('Saving…')
+              : const Text('Continue', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
         const SizedBox(height: 6),
         TextButton(
           style: TextButton.styleFrom(minimumSize: const Size(0, 44), shape: const StadiumBorder()),
-          onPressed: onSkip,
+          onPressed: savingTerm ? null : onSkip,
           child: const Text('Skip for now'),
         ),
       ],
@@ -112,26 +117,34 @@ class OnboardingTermStep extends StatelessWidget {
   }
 }
 
-/// Step 3 of Guided Onboarding (`UC-01.1`): Clean Observatory launch summary.
+/// Step 3 of Guided Onboarding (`UC-01.1`): Clean Observatory launch summary
+/// with calm inline background-sync feedback and always-enabled Open Radar CTA.
 class OnboardingReadyStep extends StatelessWidget {
   const OnboardingReadyStep({
     super.key, required this.termName, required this.appState,
-    required this.onBack, required this.onOpenRadar,
+    required this.onBack, required this.onOpenRadar, this.finishing = false,
   });
 
   final String termName;
   final AppState appState;
   final VoidCallback onBack, onOpenRadar;
+  final bool finishing;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final icsCount = appState.icsSubscriptions.length;
     final sources = <String>[
       if (appState.moodleConnected) 'Moodle',
       if (appState.gmailConnected) 'Gmail',
-      if (appState.icsSubscriptions.isNotEmpty) '${appState.icsSubscriptions.length} calendar feed(s)',
+      if (icsCount > 0) '$icsCount ${icsCount == 1 ? 'calendar feed' : 'calendar feeds'}',
     ];
     final sourceSummary = sources.isEmpty ? 'Local manual mode (offline)' : sources.join(' · ');
+    final cCount = appState.courses.length, sCount = appState.slots.length, aCount = appState.assessments.length;
+    final countsLine =
+        '$cCount ${cCount == 1 ? 'course' : 'courses'} · '
+        '$sCount ${sCount == 1 ? 'weekly class' : 'weekly classes'} · '
+        '$aCount ${aCount == 1 ? 'assessment' : 'assessments'}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -157,9 +170,31 @@ class OnboardingReadyStep extends StatelessWidget {
               Text('Sources: $sourceSummary', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink)),
               const SizedBox(height: 5),
               Text(
-                '${appState.courses.length} courses · ${appState.slots.length} weekly slots · ${appState.assessments.length} assessments',
+                countsLine,
                 style: ObservatoryType.mono(context, size: 12, color: c.inkMuted),
               ),
+              if (appState.isSyncing) ...[
+                const SizedBox(height: 10),
+                Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: ObservatorySpinner(size: 14, color: c.accent),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Syncing in the background — new courses and deadlines will appear automatically.',
+                          style: TextStyle(fontSize: 12.2, color: c.inkMuted, height: 1.35),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -168,15 +203,17 @@ class OnboardingReadyStep extends StatelessWidget {
           children: [
             OutlinedButton(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48), shape: const StadiumBorder()),
-              onPressed: onBack,
+              onPressed: finishing ? null : onBack,
               child: const Text('Back'),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 48), shape: const StadiumBorder()),
-                onPressed: onOpenRadar,
-                child: const Text('Open Radar', style: TextStyle(fontWeight: FontWeight.w700)),
+                onPressed: finishing ? null : onOpenRadar,
+                child: finishing
+                    ? const BusyLabel('Opening…')
+                    : const Text('Open Radar', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ],

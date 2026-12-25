@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 
 /// Opens the Add / Edit Assessment modal sheet (`UC-04.3`, `UC-04.4`).
 Future<void> showAssessmentFormSheet(
@@ -153,10 +154,7 @@ class _AssessmentFormBodyState extends ConsumerState<_AssessmentFormBody> {
     }
   }
 
-  static String? _opt(String raw) {
-    final t = raw.trim();
-    return t.isEmpty ? null : t;
-  }
+  static String? _opt(String raw) { final t = raw.trim(); return t.isEmpty ? null : t; }
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +287,7 @@ class _AssessmentFormBodyState extends ConsumerState<_AssessmentFormBody> {
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Saving…' : 'Save'),
+                child: _saving ? const BusyLabel('Saving…') : const Text('Save'),
               ),
             ],
           ),

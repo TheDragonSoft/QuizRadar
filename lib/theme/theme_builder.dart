@@ -127,6 +127,8 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
       style: FilledButton.styleFrom(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
+        disabledBackgroundColor: c.surfaceHover,
+        disabledForegroundColor: c.inkMuted,
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         shape: const RoundedRectangleBorder(borderRadius: ObservatoryRadius.chip),
@@ -134,6 +136,7 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        disabledForegroundColor: c.inkMuted,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         side: BorderSide(color: c.hairlineStrong),
         shape: const RoundedRectangleBorder(borderRadius: ObservatoryRadius.chip),

@@ -13,6 +13,7 @@ import 'settings_ics_card.dart';
 import 'settings_moodle_card.dart';
 import 'settings_notifications_card.dart';
 import 'settings_semesters_card.dart';
+import 'settings_status_banner.dart';
 import 'settings_sync_diagnostics_card.dart';
 import 'settings_updates_card.dart';
 
@@ -52,36 +53,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
         final statusBanner = _statusMessage == null
             ? null
-            : Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: c.accentSoft,
-                  borderRadius: ObservatoryRadius.chip,
-                  border: Border.all(color: c.accent.withValues(alpha: 0.35)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _statusMessage!,
-                        style: TextStyle(fontSize: 13, color: c.ink),
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: 'Dismiss message',
-                      onPressed: () => setState(() => _statusMessage = null),
-                      icon: Icon(Icons.close_rounded, size: 16, color: c.inkMuted),
-                    ),
-                  ],
-                ),
+            : SettingsStatusBanner(
+                message: _statusMessage!,
+                onDismiss: () => setState(() => _statusMessage = null),
               );
 
         final appearanceCard = SettingsAppearanceCard(
           currentMode: appState.themeMode,
           onSelect: (m) => ref.read(appControllerProvider.notifier).setTheme(m),
         );
+
+        if (isCompact) {
+          return MobileSettingsHub(
+            appState: appState,
+            statusBanner: statusBanner,
+            appearanceCard: appearanceCard,
+            onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
+          );
+        }
+
         final semestersCard = SettingsSemestersCard(onStatus: _setStatus);
         final moodleCard = SettingsMoodleCard(onStatus: _setStatus);
         final googleCard = SettingsGoogleAndBackupCard(onStatus: _setStatus);
@@ -172,30 +162,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
         }
 
-        if (isCompact) {
-          return MobileSettingsHub(
-            appState: appState,
-            statusBanner: statusBanner,
-            appearanceCard: appearanceCard,
-            semestersCard: semestersCard,
-            moodleCard: moodleCard,
-            googleCard: googleCard,
-            alertsCard: alertsCard,
-            backgroundCard: backgroundCard,
-            diagnosticsCard: diagnosticsCard,
-            icsCard: icsCard,
-            aiCard: aiCard,
-            updatesCard: updatesCard,
-            onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
-          );
-        }
-
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: isCompact ? double.infinity : 680),
+            constraints: const BoxConstraints(maxWidth: 680),
             child: ListView(
-              padding: EdgeInsets.fromLTRB(isCompact ? 16 : 24, 20, isCompact ? 16 : 24, 48),
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 48),
               children: [
                 Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
                 const SizedBox(height: 18),

@@ -36,8 +36,8 @@ class MoodleApiTransport {
     : _dio = dio ??
           Dio(
             BaseOptions(
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 25),
+              connectTimeout: const Duration(seconds: 12),
+              receiveTimeout: const Duration(seconds: 20),
               contentType: Headers.formUrlEncodedContentType,
             ),
           );
@@ -138,6 +138,7 @@ class MoodleApiTransport {
     required String token,
     required String function,
     Map<String, dynamic> params = const {},
+    CancelToken? cancelToken,
   }) async {
     final url = '${normalizeBaseUrl(baseUrl)}/webservice/rest/server.php';
     final body = <String, dynamic>{
@@ -146,7 +147,7 @@ class MoodleApiTransport {
       'moodlewsrestformat': 'json',
       ...params,
     };
-    final res = await _postSafe(url, body);
+    final res = await _postSafe(url, body, cancelToken: cancelToken);
     final data = res.data;
     if (_looksLikeHtml(data, res.headers)) {
       throw const MoodleException(
@@ -181,10 +182,15 @@ class MoodleApiTransport {
     return data;
   }
 
-  Future<Response<dynamic>> _postSafe(String url, Map<String, dynamic> body) async {
+  Future<Response<dynamic>> _postSafe(
+    String url,
+    Map<String, dynamic> body, {
+    CancelToken? cancelToken,
+  }) async {
     try {
-      return await _dio.post<dynamic>(url, data: body);
+      return await _dio.post<dynamic>(url, data: body, cancelToken: cancelToken);
     } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) rethrow;
       final status = e.response?.statusCode;
       if (status == 401 || status == 403) {
         throw const MoodleException(

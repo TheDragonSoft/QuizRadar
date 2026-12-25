@@ -7,11 +7,15 @@ import '../../core/models/models.dart';
 import '../../platform/google_oauth.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 import 'google_sign_in_button.dart';
 import 'settings_backup_sheet.dart';
+import 'settings_source_dialogs.dart';
 
-/// Google Sign-In (Gmail + Drive), disconnect options (`UC-06.1`–`06.2`),
-/// and Offline JSON backup card.
+enum _GoogleCardAction { signingIn, backingUp, restoring, signingOut }
+
+/// Google Sign-In (Gmail + Drive), per-action busy indicators, non-blocking
+/// Gmail sync (`UC-06.1`–`06.2`), and local archive backup card.
 class SettingsGoogleAndBackupCard extends ConsumerStatefulWidget {
   const SettingsGoogleAndBackupCard({super.key, required this.onStatus});
   final ValueChanged<String> onStatus;
@@ -24,9 +28,11 @@ class SettingsGoogleAndBackupCard extends ConsumerStatefulWidget {
 class _SettingsGoogleAndBackupCardState
     extends ConsumerState<SettingsGoogleAndBackupCard> {
   final _clientIdCtrl = TextEditingController();
-  bool _busy = false;
+  _GoogleCardAction? _activeAction;
   bool _seeded = false;
   bool _showAdvanced = false;
+
+  bool get _anyBusy => _activeAction != null;
 
   @override
   void dispose() {
@@ -35,83 +41,72 @@ class _SettingsGoogleAndBackupCardState
   }
 
   Future<void> _connectGoogle() async {
-    setState(() => _busy = true);
+    if (_anyBusy) return;
+    setState(() => _activeAction = _GoogleCardAction.signingIn);
     try {
       final override = _clientIdCtrl.text.trim();
       await ref.read(appControllerProvider.notifier).connectGoogle(
         clientId: override.isEmpty ? null : override,
       );
-      if (mounted) widget.onStatus('Signed in with Google and synced Gmail.');
+      if (!mounted) return;
+      final email = ref.read(authNotifierProvider).valueOrNull?.gmailEmail?.trim();
+      widget.onStatus(
+        (email != null && email.isNotEmpty)
+            ? 'Signed in as $email.'
+            : 'Signed in with Google.',
+      );
     } catch (e) {
       final safe = SyncRun.sanitizeErrorMessage(e.toString()) ?? 'Try again.';
       if (mounted) widget.onStatus('Google sign-in failed: $safe');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _activeAction = null);
     }
   }
 
   Future<void> _signOutGoogle() async {
-    var removeOnly = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: const Text('Sign out of Google?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'OAuth tokens will be removed from secure storage. Manual items and overrides stay intact.',
-              ),
-              const SizedBox(height: 10),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: removeOnly,
-                onChanged: (v) => setState(() => removeOnly = v ?? false),
-                title: const Text(
-                  'Also remove Gmail-only assessments',
-                  style: TextStyle(fontSize: 13.5),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),
-          ],
-        ),
-      ),
+    if (_anyBusy) return;
+    final removeOnly = await showDisconnectSourceDialog(
+      context,
+      title: 'Sign out of Google?',
+      body: 'OAuth tokens will be removed from secure storage. Manual items and overrides stay intact.',
+      checkboxLabel: 'Also remove Gmail-only assessments',
+      confirmLabel: 'Sign out',
     );
-    if (ok != true || !mounted) return;
-    final removed = await ref
-        .read(appControllerProvider.notifier)
-        .disconnectGoogle(removeGmailOnlyItems: removeOnly);
-    if (!mounted) return;
-    final noun = removed == 1 ? 'item' : 'items';
-    widget.onStatus(
-      removeOnly
-          ? 'Signed out of Google and removed $removed Gmail-only $noun.'
-          : 'Signed out of Google.',
-    );
+    if (removeOnly == null || !mounted) return;
+    setState(() => _activeAction = _GoogleCardAction.signingOut);
+    try {
+      final removed = await ref
+          .read(appControllerProvider.notifier)
+          .disconnectGoogle(removeGmailOnlyItems: removeOnly);
+      if (!mounted) return;
+      final noun = removed == 1 ? 'item' : 'items';
+      widget.onStatus(
+        removeOnly
+            ? 'Signed out of Google and removed $removed Gmail-only $noun.'
+            : 'Signed out of Google.',
+      );
+    } finally {
+      if (mounted) setState(() => _activeAction = null);
+    }
   }
 
-  Future<void> _runDrive(Future<String> Function() action) async {
-    setState(() => _busy = true);
+  Future<void> _backupToDrive() async {
+    if (_anyBusy) return;
+    setState(() => _activeAction = _GoogleCardAction.backingUp);
     try {
-      final msg = await action();
-      if (mounted) widget.onStatus(msg);
+      await ref.read(appControllerProvider.notifier).backupToDrive();
+      if (mounted) widget.onStatus('Backed up to Google Drive.');
     } catch (e) {
       final safe = SyncRun.sanitizeErrorMessage(e.toString()) ?? 'Check your connection and try again.';
       if (mounted) widget.onStatus('Google Drive error: $safe');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _activeAction = null);
     }
   }
 
   Future<void> _restoreDriveWithMerge() async {
-    setState(() => _busy = true);
+    if (_anyBusy) return;
+    setState(() => _activeAction = _GoogleCardAction.restoring);
     try {
       final sync = ref.read(syncNotifierProvider.notifier);
       final plan = await sync.inspectDriveConflict();
@@ -142,7 +137,7 @@ class _SettingsGoogleAndBackupCardState
       final safe = SyncRun.sanitizeErrorMessage(e.toString()) ?? 'Check your connection and try again.';
       if (mounted) widget.onStatus('Google Drive error: $safe');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _activeAction = null);
     }
   }
 
@@ -159,6 +154,8 @@ class _SettingsGoogleAndBackupCardState
     }
 
     final expired = appState.gmailAuthExpired;
+    final gmailSyncing = appState.isSourceSyncing('gmail');
+    final gmailQueued = appState.isSourceQueued('gmail');
     final statusColor = expired ? c.critical : (appState.gmailConnected ? c.calm : c.inkMuted);
     final statusLabel = expired
         ? 'Session expired'
@@ -172,19 +169,14 @@ class _SettingsGoogleAndBackupCardState
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text('Google (Gmail & Drive)', style: Theme.of(context).textTheme.titleMedium),
-                ),
+                Expanded(child: Text('Google (Gmail & Drive)', style: Theme.of(context).textTheme.titleMedium)),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                   decoration: BoxDecoration(
                     color: statusColor.withValues(alpha: 0.14),
                     borderRadius: ObservatoryRadius.pill,
                   ),
-                  child: Text(
-                    statusLabel,
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: statusColor),
-                  ),
+                  child: Text(statusLabel, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: statusColor)),
                 ),
               ],
             ),
@@ -194,52 +186,73 @@ class _SettingsGoogleAndBackupCardState
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 14),
-            if (appState.gmailConnected && !expired)
+            if (appState.gmailConnected && !expired) ...[
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  FilledButton.icon(
+                  FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                    onPressed: _busy ? null : () => _runDrive(() async {
-                      await ref.read(appControllerProvider.notifier).backupToDrive();
-                      return 'Backed up to Google Drive.';
-                    }),
-                    icon: const Icon(Icons.cloud_upload_outlined, size: 16),
-                    label: const Text('Backup to Drive'),
-                  ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                    onPressed: _busy ? null : _restoreDriveWithMerge,
-                    icon: const Icon(Icons.cloud_download_outlined, size: 16),
-                    label: const Text('Restore'),
+                    onPressed: _anyBusy ? null : _backupToDrive,
+                    child: _activeAction == _GoogleCardAction.backingUp
+                        ? const BusyLabel('Backing up…')
+                        : const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.cloud_upload_outlined, size: 16), SizedBox(width: 8), Text('Backup to Drive')]),
                   ),
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                    onPressed: _busy ? null : _signOutGoogle,
-                    child: const Text('Sign out'),
+                    onPressed: _anyBusy ? null : _restoreDriveWithMerge,
+                    child: _activeAction == _GoogleCardAction.restoring
+                        ? const BusyLabel('Restoring…')
+                        : const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.cloud_download_outlined, size: 16), SizedBox(width: 8), Text('Restore')]),
+                  ),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                    onPressed: _anyBusy ? null : _signOutGoogle,
+                    child: _activeAction == _GoogleCardAction.signingOut
+                        ? const BusyLabel('Signing out…')
+                        : const Text('Sign out'),
                   ),
                 ],
-              )
-            else if (!GoogleOAuthClient.isSupportedPlatform)
+              ),
+              if (gmailSyncing || gmailQueued) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    ObservatorySpinner(size: 14, color: c.accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        gmailSyncing
+                            ? 'Scanning academic emails…'
+                            : 'Queued to scan emails next…',
+                        style: TextStyle(fontSize: 12, color: c.inkMuted),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ] else if (!GoogleOAuthClient.isSupportedPlatform)
               Text(
                 '1-click Sign in with Google works on Android and Desktop. Use Offline JSON backup below.',
                 style: TextStyle(fontSize: 12.5, color: c.inkMuted),
               )
             else ...[
               GoogleSignInButton(
-                busy: _busy,
+                busy: _activeAction == _GoogleCardAction.signingIn,
                 onPressed: _connectGoogle,
-                label: _busy ? 'Waiting for Google…' : (expired ? 'Reconnect with Google' : 'Sign in with Google'),
+                label: _activeAction == _GoogleCardAction.signingIn
+                    ? 'Waiting for Google…'
+                    : (expired ? 'Reconnect with Google' : 'Sign in with Google'),
               ),
               const SizedBox(height: 6),
               TextButton(
-                onPressed: () => setState(() => _showAdvanced = !_showAdvanced),
+                onPressed: _anyBusy ? null : () => setState(() => _showAdvanced = !_showAdvanced),
                 child: Text(_showAdvanced ? 'Hide custom OAuth Client ID' : 'Custom OAuth Client ID (optional)'),
               ),
               if (_showAdvanced)
                 TextField(
                   controller: _clientIdCtrl,
+                  enabled: !_anyBusy,
                   decoration: const InputDecoration(
                     labelText: 'Override Client ID (optional)',
                     hintText: 'xxxx.apps.googleusercontent.com',

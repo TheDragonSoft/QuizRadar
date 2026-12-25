@@ -4,6 +4,8 @@ import '../../core/models/models.dart';
 import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
+import 'radar_empty_and_alerts.dart';
 
 /// Understated Concept 1 Next-Up Focal Card nested inside MobileStarryTopBar.
 class MobileRadarNextUpCard extends StatelessWidget {
@@ -16,6 +18,8 @@ class MobileRadarNextUpCard extends StatelessWidget {
     required this.totalTopics,
     required this.onInspect,
     this.onTapConflict,
+    this.isSyncing = false,
+    this.currentSyncSource,
   });
 
   final Assessment? nextUp;
@@ -25,6 +29,8 @@ class MobileRadarNextUpCard extends StatelessWidget {
   final int totalTopics;
   final ValueChanged<Assessment> onInspect;
   final VoidCallback? onTapConflict;
+  final bool isSyncing;
+  final String? currentSyncSource;
 
   @override
   Widget build(BuildContext context) {
@@ -43,10 +49,26 @@ class MobileRadarNextUpCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: borderCol),
         ),
-        child: Text(
-          'Clear sky — no upcoming exams or deadlines.',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
-        ),
+        child: isSyncing
+            ? Semantics(
+                liveRegion: true,
+                child: Row(
+                  children: [
+                    ObservatorySpinner(size: 15, color: c.accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        RadarEmptyState.syncingTitleFor(currentSyncSource),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : Text(
+                'Clear sky — no upcoming exams or deadlines.',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+              ),
       );
     }
 

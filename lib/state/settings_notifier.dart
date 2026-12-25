@@ -60,8 +60,6 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     final upgraded = (await _db.getConfig('upgradedFromV6')) == 'true';
     final hasGeminiKey =
         (await _secrets.readGeminiApiKey())?.isNotEmpty ?? false;
-    final hasMoodle = (await _secrets.readMoodleToken())?.isNotEmpty ?? false;
-    final hasCourses = (await _db.loadCourses()).isNotEmpty;
     final onboardingFlag = (await _db.getConfig('onboarding_done')) == '1' ||
         (await _db.getConfig('onboardingDone')) == 'true';
 
@@ -80,7 +78,7 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
       autoSyncMinutes: autoSync,
       minimizeToTray: minimize,
       icsSubscriptions: icsSubs,
-      onboardingDone: onboardingFlag || hasCourses || hasMoodle,
+      onboardingDone: onboardingFlag,
       upgradedFromV6: upgraded,
     );
   }
@@ -223,9 +221,28 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     await _persistSubscriptions(next);
   }
 
+  /// Merges sync-owned metadata (`lastSyncedIso`, `lastItemCount`, `lastError`)
+  /// by subscription `id` into the live subscriptions list so feeds added,
+  /// edited, or removed during a non-blocking sync are never lost or resurrected.
   Future<void> saveIcsSubscriptionsMetadata(
     List<IcsFeedSubscription> updated,
-  ) => _persistSubscriptions(updated);
+  ) {
+    final live = state.valueOrNull?.icsSubscriptions ?? const <IcsFeedSubscription>[];
+    final byId = {for (final s in updated) s.id: s};
+    final merged = [
+      for (final cur in live)
+        if (byId[cur.id] case final meta?)
+          cur.copyWith(
+            lastSyncedIso: meta.lastSyncedIso,
+            lastItemCount: meta.lastItemCount,
+            lastError: meta.lastError,
+            clearError: meta.lastError == null,
+          )
+        else
+          cur,
+    ];
+    return _persistSubscriptions(merged);
+  }
 
   Future<void> removeIcsFeed(String urlOrId) async {
     final cur = state.valueOrNull ?? const SettingsState();

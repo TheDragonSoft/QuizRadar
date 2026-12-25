@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/plan/conflict_detector.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 
 /// Calm conflict / crunch / collision summary banner on Radar (`UC-08.4`, `UC-08.6`).
 class RadarConflictBanner extends StatelessWidget {
@@ -50,7 +51,8 @@ class RadarConflictBanner extends StatelessWidget {
   }
 }
 
-/// Honest empty state for Radar (`UC-04.1` A1/A2, `UC-04.2` reset).
+/// Honest empty state for Radar (`UC-04.1` A1/A2, `UC-04.2` reset),
+/// presenting a cohesive syncing state when initial sync is still running.
 class RadarEmptyState extends StatelessWidget {
   const RadarEmptyState({
     super.key,
@@ -61,33 +63,63 @@ class RadarEmptyState extends StatelessWidget {
     required this.onOpenSettings,
     required this.onImportTimetable,
     required this.onAddAssessment,
+    this.isSyncing = false,
+    this.currentSyncSource,
   });
 
-  final bool hasAnyAssessments, hasConnectedSources, isReadOnly;
+  final bool hasAnyAssessments, hasConnectedSources, isReadOnly, isSyncing;
+  final String? currentSyncSource;
   final VoidCallback onResetFilters, onOpenSettings, onImportTimetable, onAddAssessment;
+
+  static String syncingTitleFor(String? source) => switch (source) {
+    'moodle' => 'Syncing Moodle…',
+    'gmail' => 'Syncing Gmail…',
+    'ics' => 'Syncing calendar feeds…',
+    _ => 'Syncing your sources…',
+  };
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final showInitialSync = !hasAnyAssessments && isSyncing;
+
+    final title = hasAnyAssessments
+        ? 'No assessments match these filters'
+        : showInitialSync
+            ? syncingTitleFor(currentSyncSource)
+            : 'No assessments tracked yet';
+
+    final body = hasAnyAssessments
+        ? 'Try switching time buckets or clearing your search.'
+        : showInitialSync
+            ? 'Courses and deadlines will appear here as soon as sync finishes.'
+            : hasConnectedSources
+                ? 'No upcoming assessments found yet. Sync again anytime, import your timetable, or add one manually.'
+                : 'Connect Moodle or Gmail in Settings, import your timetable, or add your first assessment manually.';
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(22),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              hasAnyAssessments
-                  ? 'No assessments match these filters'
-                  : 'No assessments tracked yet',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            if (showInitialSync)
+              Semantics(
+                liveRegion: true,
+                child: Row(
+                  children: [
+                    ObservatorySpinner(size: 16, color: c.accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 6),
-            Text(
-              hasAnyAssessments
-                  ? 'Try switching time buckets or clearing your search.'
-                  : 'Connect Moodle or Gmail in Settings, import your timetable, or add your first assessment manually.',
-              style: TextStyle(fontSize: 13, color: c.inkMuted),
-            ),
+            Text(body, style: TextStyle(fontSize: 13, color: c.inkMuted, height: 1.4)),
             const SizedBox(height: 14),
             Wrap(
               spacing: 8,
@@ -98,7 +130,7 @@ class RadarEmptyState extends StatelessWidget {
                 else ...[
                   if (!isReadOnly)
                     FilledButton(onPressed: onAddAssessment, child: const Text('Add assessment')),
-                  if (!hasConnectedSources)
+                  if (!hasConnectedSources && !isSyncing)
                     OutlinedButton(onPressed: onOpenSettings, child: const Text('Connect Moodle')),
                   if (!isReadOnly)
                     OutlinedButton(onPressed: onImportTimetable, child: const Text('Import timetable')),

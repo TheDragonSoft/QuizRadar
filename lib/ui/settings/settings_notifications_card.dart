@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 import 'settings_quiet_hours_section.dart';
 
 /// Local notifications, Quiet Hours, Morning Digest, and denied-permission
@@ -109,11 +110,19 @@ class _SettingsNotificationsCardState
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                OutlinedButton.icon(
+                OutlinedButton(
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                   onPressed: _sendingTest ? null : _sendTest,
-                  icon: const Icon(Icons.notifications_active_outlined, size: 15),
-                  label: Text(_sendingTest ? 'Sending…' : 'Test alert'),
+                  child: _sendingTest
+                      ? const BusyLabel('Sending…')
+                      : const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.notifications_active_outlined, size: 15),
+                            SizedBox(width: 6),
+                            Text('Test alert'),
+                          ],
+                        ),
                 ),
               ],
             ),

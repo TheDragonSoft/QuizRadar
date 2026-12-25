@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -6,120 +5,9 @@ import 'package:dio/dio.dart';
 import '../../core/models/models.dart';
 import '../../core/parse/ics_parser.dart';
 import '../connector.dart';
+import 'ics_subscription.dart';
 
-/// Persisted calendar feed subscription (`UC-06.4`–`06.5`).
-class IcsFeedSubscription {
-  const IcsFeedSubscription({
-    required this.id,
-    required this.label,
-    required this.url,
-    this.enabled = true,
-    this.importRecurringSlots = false,
-    this.lastSyncedIso,
-    this.lastItemCount = 0,
-    this.lastError,
-  });
-
-  final String id;
-  final String label;
-  final String url;
-  final bool enabled;
-  final bool importRecurringSlots;
-  final String? lastSyncedIso;
-  final int lastItemCount;
-  final String? lastError;
-
-  /// Safe display URL with query strings/tokens stripped (`UC-06.4`).
-  String get safeDisplayUrl => IcsFeedClient.stripQueryForDisplay(url);
-
-  IcsFeedSubscription copyWith({
-    String? label,
-    String? url,
-    bool? enabled,
-    bool? importRecurringSlots,
-    String? lastSyncedIso,
-    int? lastItemCount,
-    String? lastError,
-    bool clearError = false,
-  }) => IcsFeedSubscription(
-    id: id,
-    label: label ?? this.label,
-    url: url ?? this.url,
-    enabled: enabled ?? this.enabled,
-    importRecurringSlots: importRecurringSlots ?? this.importRecurringSlots,
-    lastSyncedIso: lastSyncedIso ?? this.lastSyncedIso,
-    lastItemCount: lastItemCount ?? this.lastItemCount,
-    lastError: clearError ? null : (lastError ?? this.lastError),
-  );
-
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'label': label,
-    'url': url,
-    'enabled': enabled,
-    'importRecurringSlots': importRecurringSlots,
-    'lastSyncedIso': lastSyncedIso,
-    'lastItemCount': lastItemCount,
-    'lastError': lastError,
-  };
-
-  factory IcsFeedSubscription.fromJson(Map<String, dynamic> json) =>
-      IcsFeedSubscription(
-        id: json['id'] as String? ?? 'ics_${DateTime.now().microsecondsSinceEpoch}',
-        label: json['label'] as String? ?? 'Calendar Feed',
-        url: json['url'] as String? ?? '',
-        enabled: json['enabled'] as bool? ?? true,
-        importRecurringSlots: json['importRecurringSlots'] as bool? ?? false,
-        lastSyncedIso: json['lastSyncedIso'] as String?,
-        lastItemCount: (json['lastItemCount'] as num?)?.toInt() ?? 0,
-        lastError: json['lastError'] as String?,
-      );
-
-  static List<IcsFeedSubscription> decodeList(
-    String? rawSubs, {
-    String? legacyUrlsRaw,
-  }) {
-    if (rawSubs != null && rawSubs.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(rawSubs);
-        if (decoded is List) {
-          return decoded
-              .whereType<Map>()
-              .map((m) => IcsFeedSubscription.fromJson(Map<String, dynamic>.from(m)))
-              .toList();
-        }
-      } catch (_) {}
-    }
-    if (legacyUrlsRaw != null && legacyUrlsRaw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(legacyUrlsRaw);
-        if (decoded is List) {
-          return [
-            for (var i = 0; i < decoded.length; i++)
-              IcsFeedSubscription(
-                id: 'ics_legacy_$i',
-                label: Uri.tryParse(decoded[i].toString())?.host ?? 'Calendar Feed',
-                url: decoded[i].toString(),
-              ),
-          ];
-        }
-      } catch (_) {}
-    }
-    return const [];
-  }
-}
-
-class IcsSubscriptionSyncResult {
-  const IcsSubscriptionSyncResult({
-    required this.payload,
-    required this.updatedSubscriptions,
-    this.recurringSlots = const [],
-  });
-
-  final SyncPayload payload;
-  final List<IcsFeedSubscription> updatedSubscriptions;
-  final List<ScheduleSlot> recurringSlots;
-}
+export 'ics_subscription.dart';
 
 /// Resilient `.ics` / `webcal://` calendar feed client (`UC-06.4`–`06.6`).
 class IcsFeedClient {
@@ -128,8 +16,8 @@ class IcsFeedClient {
           dio ??
           Dio(
             BaseOptions(
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 25),
+              connectTimeout: const Duration(seconds: 12),
+              receiveTimeout: const Duration(seconds: 20),
               responseType: ResponseType.plain,
             ),
           ),
@@ -155,16 +43,8 @@ class IcsFeedClient {
     return uri.toString();
   }
 
-  static String stripQueryForDisplay(String url) {
-    final uri = Uri.tryParse(url);
-    if (uri == null || uri.host.isEmpty) return 'calendar feed';
-    return Uri(
-      scheme: uri.scheme,
-      host: uri.host,
-      port: uri.hasPort ? uri.port : null,
-      path: uri.path,
-    ).toString();
-  }
+  static String stripQueryForDisplay(String url) =>
+      IcsFeedSubscription.stripQueryForDisplay(url);
 
   /// Validates that a URL returns a valid `BEGIN:VCALENDAR` document.
   Future<IcsParseResult> validateAndFetch({
@@ -173,9 +53,10 @@ class IcsFeedClient {
     bool importRecurringSlots = false,
     DateTime? windowStart,
     DateTime? windowEnd,
+    CancelToken? cancelToken,
   }) async {
     final cleanUrl = normalizeFeedUrl(url);
-    final res = await _dio.get<String>(cleanUrl);
+    final res = await _dio.get<String>(cleanUrl, cancelToken: cancelToken);
     final body = res.data ?? '';
     final trimmed = body.trimLeft();
     if (trimmed.startsWith('<!DOCTYPE') ||
@@ -199,6 +80,7 @@ class IcsFeedClient {
     required ScheduleData schedule,
     DateTime? windowStart,
     DateTime? windowEnd,
+    CancelToken? cancelToken,
   }) async {
     final subs = <IcsFeedSubscription>[];
     final seen = <String>{};
@@ -216,6 +98,7 @@ class IcsFeedClient {
       schedule: schedule,
       windowStart: windowStart,
       windowEnd: windowEnd,
+      cancelToken: cancelToken,
     );
     return res.payload;
   }
@@ -225,6 +108,7 @@ class IcsFeedClient {
     required ScheduleData schedule,
     DateTime? windowStart,
     DateTime? windowEnd,
+    CancelToken? cancelToken,
   }) async {
     final bounded = subscriptions.take(maxFeeds).toList();
     final assessments = <Assessment>[];
@@ -238,7 +122,7 @@ class IcsFeedClient {
       for (var i = 0; i < bounded.length; i++)
         () async {
           final sub = bounded[i];
-          if (!sub.enabled) return;
+          if (!sub.enabled || (cancelToken?.isCancelled ?? false)) return;
           try {
             final parsed = await validateAndFetch(
               url: sub.url,
@@ -246,6 +130,7 @@ class IcsFeedClient {
               importRecurringSlots: sub.importRecurringSlots,
               windowStart: windowStart,
               windowEnd: windowEnd,
+              cancelToken: cancelToken,
             );
             assessments.addAll(parsed.assessments);
             cancelledUids.addAll(parsed.cancelledUids);
@@ -255,6 +140,13 @@ class IcsFeedClient {
               lastItemCount: parsed.assessments.length,
               clearError: true,
             );
+          } on DioException catch (e) {
+            if (e.type == DioExceptionType.cancel) return;
+            final safeUri = stripQueryForDisplay(sub.url);
+            final label = sub.label.trim().isNotEmpty ? sub.label.trim() : safeUri;
+            final msg = _friendlyError(e);
+            errors.add('$label: $msg');
+            updated[i] = sub.copyWith(lastError: msg);
           } catch (e) {
             final safeUri = stripQueryForDisplay(sub.url);
             final label = sub.label.trim().isNotEmpty ? sub.label.trim() : safeUri;
@@ -264,6 +156,13 @@ class IcsFeedClient {
           }
         }(),
     ]);
+
+    if (cancelToken?.isCancelled ?? false) {
+      throw DioException.requestCancelled(
+        requestOptions: RequestOptions(path: 'ics'),
+        reason: 'ICS sync cancelled',
+      );
+    }
 
     return IcsSubscriptionSyncResult(
       payload: SyncPayload(

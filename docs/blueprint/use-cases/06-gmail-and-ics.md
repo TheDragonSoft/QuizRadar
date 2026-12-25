@@ -15,7 +15,7 @@
   2. **Windows:** Opens system browser with PKCE (`S256`) and loopback listener on `127.0.0.1:<ephemeral_port>` with explicit CSRF `state` verification.
   3. **Android:** Launches native Android Google Sign-In / AppAuth flow.
   4. Exchanges code for access + refresh tokens, writes both strictly into OS `SecureStore`, saves user's display email in non-secret `kv`.
-  5. Triggers initial Baseline Gmail Sync (`isBaseline = true`, 30-day lookback, 0 historical alert flood).
+  5. Queues an initial **non-blocking** Baseline Gmail Sync (`isBaseline = true`, 0 historical alert flood) and reports honest status without blocking navigation.
 - **Exception / Failure Paths:**
   - **E1 (User cancels browser / denies permission):** Closes loopback listener cleanly (no hanging port!), shows `"Google sign-in cancelled."`
   - **E2 (State mismatch / invalid callback):** Rejects callback immediately as security error; writes nothing to `SecureStore`.
@@ -41,7 +41,7 @@
 - **Main Success Scenario:**
   1. Opens `SyncRun(source: 'gmail', status: running)`.
   2. Builds targeted read-only Gmail query scoped to messages newer than `lastGmailSyncEpoch` matching: known `Course.instructorEmail` addresses, active course codes/aliases, OR university domain + academic keywords (`quiz`, `exam`, `midterm`, `final`, `assignment`, `rescheduled`, `cancelled`, `كويز`, `امتحان`).
-  3. Fetches matching message headers + bodies in bounded batches (respecting quota).
+  3. Fetches matching message headers + bodies in bounded concurrent batches (concurrency 5, deterministic ordering, immediate abort on `AuthExpired`, HTTP `429`, or `CancelToken`).
   4. **HTML Sanitization & Reply-Chain Isolation:** Strips HTML cleanly and isolates the **newest top-level message** above quote markers (`On ... wrote:`, `-----Original Message-----`, `>`) so an old quoted date from last month never overwrites a professor's new rescheduled date!
   5. **Negative-Signal Spam Filter:** Drops automated newsletters, marketing emails, password resets, and bulk university digests (0% false positives required on Corpus noise fixtures).
   6. Passes surviving academic emails into Announcement Parser (`UC-08.1`) and Reconciliation Engine (`UC-08.3`) with `AssessmentEvidence(source: gmail, sourceUrl: 'https://mail.google.com/mail/u/0/#inbox/<threadId>')`.

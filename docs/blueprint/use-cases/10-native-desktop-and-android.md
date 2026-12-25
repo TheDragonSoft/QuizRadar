@@ -11,8 +11,8 @@
 - **Trigger / Entry Points:** Settings → Background Sync interval (`Off / Manual`, `15 min`, `30 min` default, `60 min`); Windows periodic timer; Android WorkManager periodic worker.
 - **Main Success Scenario:**
   1. Changing interval immediately reschedules the Windows timer or Android WorkManager `ExistingPeriodicWorkPolicy.update` with `NetworkType.CONNECTED`.
-  2. Every sync invocation acquires a **single-flight mutex lock** — if a sync is already running (e.g., manual tap while timer fires), the duplicate trigger coalesces cleanly without double network calls or SQLite lock contention.
-  3. Each enabled source (Moodle, Gmail, ICS feeds) runs inside an isolated 20s timeout guard so one slow university server never stalls other sources.
+  2. Every sync invocation acquires a **single-flight mutex lock** with a **coalescing pending queue** — duplicate background timer triggers coalesce cleanly without double runs, while newly connected sources or manual retries queued during an active run execute immediately in a coalesced follow-up pass instead of being silently dropped.
+  3. Each enabled source (Moodle, Gmail, ICS feeds) runs inside an isolated timeout guard (default 45s) backed by a cooperative HTTP `CancelToken` and pre-write cancellation check so a timed-out runner aborts in-flight HTTP calls and never writes stale data outside the mutex. Courses and Radar reload progressively as each source finishes.
   4. On completion, refreshes `GlanceSnapshot` (Win32 Tray + Android Widget) and dispatches Quiet-Hours-aware alerts (`UC-09.4`, `UC-09.5`).
 - **Verification:** `test/platform/background_sync_and_diagnostics_test.dart`.
 
@@ -24,7 +24,7 @@
 - **Main Success Scenario:**
   1. Displays per-source health card (Moodle, Gmail, each ICS feed): Connected state, last successful sync timestamp, duration (`1.4s`), item counts fetched, and plain-English status (`Healthy`, `Partial`, `Auth Expired`, `Offline`).
   2. Displays chronological table of the last 15 `SyncRun` entries from SQLite `sync_runs` (collapsible error details — strictly redacted of any tokens/headers!).
-  3. Provides 1-tap **Retry This Source** button per connector and **Sync All Now** at top.
+  3. Provides 1-tap **Retry This Source** button per connector and **Sync All Now** at top. On compact mobile screens (`< 600px`), pushed Settings subpages rebuild reactively from live provider state and display inline status/error banners directly within the active subpage.
 - **Verification:** `test/ui/sync_diagnostics_card_test.dart` + golden screenshot.
 
 ---

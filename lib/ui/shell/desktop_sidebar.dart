@@ -4,6 +4,7 @@ import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 import 'app_shell.dart';
 
 export 'tablet_rail.dart';
@@ -90,11 +91,7 @@ class DesktopSidebar extends StatelessWidget {
                   onTap: canSync ? onSync : null,
                   highlighted: true,
                   child: appState.isSyncing
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
-                        )
+                      ? ObservatorySpinner(size: 16, color: c.accent)
                       : Icon(Icons.sync_rounded, size: 18, color: c.accent),
                 ),
                 const SizedBox(height: 8),

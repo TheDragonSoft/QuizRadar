@@ -10,6 +10,8 @@ import 'suites/platform/notifications_m5_suite.dart' as notifications_m5;
 import 'suites/security_and_updater_suite.dart' as security_and_updater;
 import 'suites/state/m3_sync_and_disconnect_suite.dart'
     as m3_sync_and_disconnect;
+import 'suites/state/nonblocking_sync_and_queue_suite.dart'
+    as nonblocking_sync_and_queue;
 import 'suites/state/semester_switch_isolation_suite.dart'
     as semester_switch_isolation;
 import 'suites/tray_and_background_sync_suite.dart'
@@ -23,6 +25,7 @@ void main() {
   group('platform/notifications_m5', notifications_m5.main);
   group('security_and_updater', security_and_updater.main);
   group('state/m3_sync_and_disconnect', m3_sync_and_disconnect.main);
+  group('state/nonblocking_sync_and_queue', nonblocking_sync_and_queue.main);
   group('state/semester_switch_isolation', semester_switch_isolation.main);
   group('tray_and_background_sync', tray_and_background_sync.main);
 }

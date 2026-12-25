@@ -1,19 +1,30 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
-import '../settings/google_sign_in_button.dart';
+import '../shared/busy_label.dart';
 import '../shared/inline_error_banner.dart';
 import '../shared/moodle_credentials_fields.dart';
+import 'onboarding_source_tiles.dart';
 
-/// Step 2 of Guided Onboarding (`UC-01.1`): 4 equal starting paths, zero login walls.
+/// Step 2 of Guided Onboarding (`UC-01.1`): 4 equal starting paths, zero login
+/// walls, inline sign-in errors, and non-blocking background sync feedback.
 class OnboardingSourcesStep extends StatelessWidget {
   const OnboardingSourcesStep({
     super.key,
     required this.moodleConnected,
     required this.gmailConnected,
     required this.courseCount,
+    required this.assessmentCount,
+    required this.slotCount,
     required this.showMoodleForm,
-    required this.connecting,
+    required this.signingInMoodle,
+    required this.signingInGoogle,
+    required this.moodleSyncing,
+    required this.moodleQueued,
+    required this.moodleWarning,
+    required this.gmailSyncing,
+    required this.gmailQueued,
+    required this.gmailWarning,
     required this.moodleController,
     required this.gmailError,
     required this.gmailErrorKey,
@@ -25,21 +36,23 @@ class OnboardingSourcesStep extends StatelessWidget {
     required this.onContinue,
   });
 
-  final bool moodleConnected, gmailConnected, showMoodleForm, connecting;
-  final int courseCount;
+  final bool moodleConnected, gmailConnected, showMoodleForm;
+  final bool signingInMoodle, signingInGoogle;
+  final bool moodleSyncing, moodleQueued, moodleWarning;
+  final bool gmailSyncing, gmailQueued, gmailWarning;
+  final int courseCount, assessmentCount, slotCount;
   final MoodleSignInController moodleController;
   final String? gmailError;
   final GlobalKey gmailErrorKey;
-  final VoidCallback onToggleMoodleForm,
-      onConnectMoodle,
-      onConnectGoogle,
-      onImportTimetable,
-      onBack,
-      onContinue;
+  final VoidCallback onToggleMoodleForm, onConnectMoodle, onConnectGoogle;
+  final VoidCallback onImportTimetable, onBack, onContinue;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final hasTimetable = slotCount > 0;
+    final classWord = slotCount == 1 ? 'weekly class' : 'weekly classes';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -50,19 +63,17 @@ class OnboardingSourcesStep extends StatelessWidget {
           style: TextStyle(fontSize: 13, color: c.inkMuted, height: 1.4),
         ),
         const SizedBox(height: 14),
-        _SourceOptionTile(
-          leading: Icon(
-            moodleConnected ? Icons.check_circle_rounded : Icons.school_outlined,
-            size: 20,
-            color: moodleConnected ? c.calm : c.accent,
-          ),
-          title: moodleConnected ? 'Moodle connected' : 'Connect Moodle',
-          subtitle: 'Courses, assignments, quizzes, grades, and forum updates.',
-          done: moodleConnected,
-          trailingIcon: moodleConnected
-              ? null
-              : (showMoodleForm ? Icons.expand_less_rounded : Icons.expand_more_rounded),
-          onTap: connecting ? null : onToggleMoodleForm,
+        buildOnboardingMoodleTile(
+          c: c,
+          signingIn: signingInMoodle,
+          connected: moodleConnected,
+          syncing: moodleSyncing,
+          queued: moodleQueued,
+          warning: moodleWarning,
+          courseCount: courseCount,
+          assessmentCount: assessmentCount,
+          showFormExpanded: showMoodleForm,
+          onToggleForm: onToggleMoodleForm,
         ),
         if (showMoodleForm && !moodleConnected) ...[
           const SizedBox(height: 10),
@@ -78,7 +89,7 @@ class OnboardingSourcesStep extends StatelessWidget {
               children: [
                 MoodleCredentialsFields(
                   controller: moodleController,
-                  enabled: !connecting,
+                  enabled: !signingInMoodle,
                   onSubmit: onConnectMoodle,
                 ),
                 const SizedBox(height: 12),
@@ -87,48 +98,54 @@ class OnboardingSourcesStep extends StatelessWidget {
                     minimumSize: const Size(0, 48),
                     shape: const StadiumBorder(),
                   ),
-                  onPressed: connecting ? null : onConnectMoodle,
-                  child: Text(connecting ? 'Connecting…' : 'Sign in to Moodle'),
+                  onPressed: signingInMoodle ? null : onConnectMoodle,
+                  child: signingInMoodle
+                      ? const BusyLabel('Signing in…')
+                      : const Text('Sign in to Moodle'),
                 ),
               ],
             ),
           ),
         ],
         const SizedBox(height: 8),
-        _SourceOptionTile(
-          leading: gmailConnected
-              ? Icon(Icons.check_circle_rounded, size: 20, color: c.calm)
-              : const GoogleGMark(size: 19),
-          title: gmailConnected ? 'Gmail connected' : 'Connect Gmail',
-          subtitle: 'Scans academic announcements locally (read-only).',
-          done: gmailConnected,
-          onTap: connecting ? null : onConnectGoogle,
+        buildOnboardingGmailTile(
+          c: c,
+          signingIn: signingInGoogle,
+          connected: gmailConnected,
+          syncing: gmailSyncing,
+          queued: gmailQueued,
+          warning: gmailWarning,
+          onConnectGoogle: onConnectGoogle,
         ),
         if (gmailError != null) ...[
           const SizedBox(height: 8),
           InlineErrorBanner(key: gmailErrorKey, message: gmailError!),
         ],
         const SizedBox(height: 8),
-        _SourceOptionTile(
+        OnboardingSourceTile(
           leading: Icon(
-            courseCount > 0 ? Icons.check_circle_rounded : Icons.document_scanner_outlined,
+            hasTimetable ? Icons.check_circle_rounded : Icons.document_scanner_outlined,
             size: 20,
-            color: courseCount > 0 ? c.calm : c.accent,
+            color: hasTimetable ? c.calm : c.accent,
           ),
-          title: courseCount > 0
-              ? 'Timetable imported ($courseCount courses)'
+          title: hasTimetable
+              ? 'Timetable imported ($slotCount $classWord)'
               : 'Import timetable screenshot',
-          subtitle: 'Reads weekly classes on your device without uploading.',
-          done: courseCount > 0,
-          onTap: connecting ? null : onImportTimetable,
+          subtitle: hasTimetable
+              ? 'Tap to import another schedule page.'
+              : 'Reads weekly classes on your device without uploading.',
+          borderColor: hasTimetable ? c.calm.withValues(alpha: 0.65) : c.hairline,
+          showChevron: true,
+          onTap: onImportTimetable,
         ),
         const SizedBox(height: 8),
-        _SourceOptionTile(
+        OnboardingSourceTile(
           leading: Icon(Icons.edit_calendar_outlined, size: 20, color: c.accent),
           title: 'Start manually (offline)',
           subtitle: 'Add courses, classes, and exams directly with zero accounts.',
-          done: false,
-          onTap: connecting ? null : onContinue,
+          borderColor: c.hairline,
+          showChevron: true,
+          onTap: onContinue,
         ),
         const SizedBox(height: 18),
         Row(
@@ -138,7 +155,7 @@ class OnboardingSourcesStep extends StatelessWidget {
                 minimumSize: const Size(0, 48),
                 shape: const StadiumBorder(),
               ),
-              onPressed: connecting ? null : onBack,
+              onPressed: onBack,
               child: const Text('Back'),
             ),
             const SizedBox(width: 10),
@@ -148,81 +165,13 @@ class OnboardingSourcesStep extends StatelessWidget {
                   minimumSize: const Size(0, 48),
                   shape: const StadiumBorder(),
                 ),
-                onPressed: connecting ? null : onContinue,
+                onPressed: onContinue,
                 child: const Text('Continue', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ],
         ),
       ],
-    );
-  }
-}
-
-class _SourceOptionTile extends StatelessWidget {
-  const _SourceOptionTile({
-    required this.leading,
-    required this.title,
-    required this.subtitle,
-    required this.done,
-    required this.onTap,
-    this.trailingIcon = Icons.chevron_right_rounded,
-  });
-
-  final Widget leading;
-  final String title, subtitle;
-  final bool done;
-  final VoidCallback? onTap;
-  final IconData? trailingIcon;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.obs;
-    return Material(
-      color: c.surfaceElevated,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(
-              color: done ? c.calm.withValues(alpha: 0.65) : c.hairline,
-            ),
-          ),
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: c.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(fontSize: 11.5, color: c.inkMuted),
-                    ),
-                  ],
-                ),
-              ),
-              if (trailingIcon != null)
-                Icon(trailingIcon, size: 18, color: c.inkMuted),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

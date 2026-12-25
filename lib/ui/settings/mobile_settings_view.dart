@@ -4,57 +4,28 @@ import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../shell/mobile_chrome.dart';
+import 'mobile_settings_subpage.dart';
 
 /// Mobile Settings Hub (`< 600px`) with constellation sky header, direct
-/// 2-theme visual cards, and clean categorized submenu rows pushing dedicated pages.
+/// 2-theme visual cards, and categorized submenu rows pushing live reactive pages.
 class MobileSettingsHub extends StatelessWidget {
   const MobileSettingsHub({
     super.key,
     required this.appState,
     required this.appearanceCard,
-    required this.semestersCard,
-    required this.moodleCard,
-    required this.googleCard,
-    required this.alertsCard,
-    required this.backgroundCard,
-    required this.diagnosticsCard,
-    required this.icsCard,
-    required this.aiCard,
-    required this.updatesCard,
     this.statusBanner,
     this.onSync,
   });
 
   final AppState appState;
   final Widget appearanceCard;
-  final Widget semestersCard;
-  final Widget moodleCard;
-  final Widget googleCard;
-  final Widget alertsCard;
-  final Widget backgroundCard;
-  final Widget diagnosticsCard;
-  final Widget icsCard;
-  final Widget aiCard;
-  final Widget updatesCard;
   final Widget? statusBanner;
   final VoidCallback? onSync;
 
-  void _openSubpage(BuildContext context, String title, List<Widget> children) {
+  void _openSubpage(BuildContext context, MobileSettingsSubpageKind kind) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (ctx) => Scaffold(
-          backgroundColor: ctx.obs.canvas,
-          appBar: AppBar(title: Text(title)),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                children[i],
-                if (i < children.length - 1) const SizedBox(height: 14),
-              ],
-            ],
-          ),
-        ),
+        builder: (_) => MobileSettingsSubpage(kind: kind),
       ),
     );
   }
@@ -107,7 +78,7 @@ class MobileSettingsHub extends StatelessWidget {
                       icon: Icons.calendar_month_outlined,
                       title: 'Semesters & Week Parity',
                       subtitle: '$semName · Manage academic terms',
-                      onTap: () => _openSubpage(context, 'Semesters & Terms', [semestersCard]),
+                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.semesters),
                     ),
                     Divider(height: 1, indent: 60, color: c.hairline),
                     _HubRow(
@@ -115,44 +86,28 @@ class MobileSettingsHub extends StatelessWidget {
                       title: 'Connected Sources',
                       subtitle: 'Moodle LMS, Gmail & ICS feeds',
                       trailingPill: liveCount > 0 ? '$liveCount Live' : null,
-                      onTap: () => _openSubpage(
-                        context,
-                        'Connected Sources',
-                        [moodleCard, googleCard, icsCard],
-                      ),
+                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.sources),
                     ),
                     Divider(height: 1, indent: 60, color: c.hairline),
                     _HubRow(
                       icon: Icons.notifications_none_rounded,
                       title: 'Notifications & Quiet Hours',
                       subtitle: 'Reminders, overnight quiet hours & sync',
-                      onTap: () => _openSubpage(
-                        context,
-                        'Notifications & Sync',
-                        [alertsCard, backgroundCard],
-                      ),
+                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.notifications),
                     ),
                     Divider(height: 1, indent: 60, color: c.hairline),
                     _HubRow(
                       icon: Icons.lock_outline_rounded,
                       title: 'Backups & Sync Diagnostics',
                       subtitle: 'Encrypted .qradar archive & health log',
-                      onTap: () => _openSubpage(
-                        context,
-                        'Backups & Diagnostics',
-                        [googleCard, diagnosticsCard],
-                      ),
+                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.backupsDiagnostics),
                     ),
                     Divider(height: 1, indent: 60, color: c.hairline),
                     _HubRow(
                       icon: Icons.auto_awesome_outlined,
                       title: 'Timetable AI & App Updates',
                       subtitle: 'Offline OCR, BYOK AI & release channel',
-                      onTap: () => _openSubpage(
-                        context,
-                        'AI & Updates',
-                        [aiCard, updatesCard],
-                      ),
+                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.aiUpdates),
                     ),
                   ],
                 ),

@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../connectors/ics/ics_client.dart';
+import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 
 /// Calendar Feeds (.ics) subscription management card (`UC-06.4`, `UC-06.5`)
 /// with `webcal://` normalization, query-stripped `safeDisplayUrl` display,
@@ -21,6 +25,7 @@ class _SettingsIcsFeedsCardState extends ConsumerState<SettingsIcsFeedsCard> {
   final _urlCtrl = TextEditingController();
   final _labelCtrl = TextEditingController();
   bool _importRecurring = false;
+  bool _adding = false;
 
   @override
   void dispose() {
@@ -30,19 +35,32 @@ class _SettingsIcsFeedsCardState extends ConsumerState<SettingsIcsFeedsCard> {
   }
 
   Future<void> _addFeed() async {
+    if (_adding) return;
+    final settings = ref.read(settingsNotifierProvider.notifier);
+    final sync = ref.read(syncNotifierProvider.notifier);
+    setState(() => _adding = true);
     try {
-      await ref.read(settingsNotifierProvider.notifier).addIcsSubscription(
+      await settings.addIcsSubscription(
         url: _urlCtrl.text,
         label: _labelCtrl.text,
         importRecurringSlots: _importRecurring,
       );
+      unawaited(sync.syncSingleSource('ics'));
       if (!mounted) return;
       _urlCtrl.clear();
       _labelCtrl.clear();
       setState(() => _importRecurring = false);
-      widget.onStatus('Calendar feed added.');
+      widget.onStatus('Calendar feed added. Syncing in the background…');
     } catch (e) {
-      if (mounted) widget.onStatus('$e');
+      final raw = e is ArgumentError
+          ? (e.message?.toString() ?? e.toString())
+          : e is StateError
+              ? e.message
+              : e.toString();
+      final safe = SyncRun.sanitizeErrorMessage(raw) ?? 'Check the URL and try again.';
+      if (mounted) widget.onStatus('Could not add calendar feed: $safe');
+    } finally {
+      if (mounted) setState(() => _adding = false);
     }
   }
 
@@ -66,6 +84,7 @@ class _SettingsIcsFeedsCardState extends ConsumerState<SettingsIcsFeedsCard> {
             const SizedBox(height: 12),
             TextField(
               controller: _urlCtrl,
+              enabled: !_adding,
               keyboardType: TextInputType.url,
               autocorrect: false,
               enableSuggestions: false,
@@ -85,6 +104,9 @@ class _SettingsIcsFeedsCardState extends ConsumerState<SettingsIcsFeedsCard> {
                 Expanded(
                   child: TextField(
                     controller: _labelCtrl,
+                    enabled: !_adding,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) { if (!_adding) _addFeed(); },
                     decoration: const InputDecoration(
                       labelText: 'Label (optional)',
                       hintText: 'University Calendar',
@@ -94,8 +116,9 @@ class _SettingsIcsFeedsCardState extends ConsumerState<SettingsIcsFeedsCard> {
                 ),
                 const SizedBox(width: 10),
                 FilledButton(
-                  onPressed: _addFeed,
-                  child: const Text('Add'),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                  onPressed: _adding ? null : _addFeed,
+                  child: _adding ? const BusyLabel('Adding…') : const Text('Add'),
                 ),
               ],
             ),
@@ -155,7 +178,7 @@ class _IcsSubscriptionTile extends StatelessWidget {
     final meta = sub.lastError != null
         ? 'Error: ${sub.lastError}'
         : (sub.lastSyncedIso != null
-              ? 'Synced · ${sub.lastItemCount} event(s)'
+              ? 'Synced · ${sub.lastItemCount} ${sub.lastItemCount == 1 ? 'event' : 'events'}'
               : 'Not synced yet');
 
     return Container(

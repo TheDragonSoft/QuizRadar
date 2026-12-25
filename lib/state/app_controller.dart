@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/ai/ocr_confidence_scorer.dart';
 import '../core/models/models.dart';
 import 'app_state.dart';
+import 'app_state_composer.dart';
 import 'auth_notifier.dart';
 import 'courses_notifier.dart';
 import 'radar_notifier.dart';
@@ -23,8 +26,7 @@ final appControllerProvider =
     AsyncNotifierProvider<AppController, AppState>(AppController.new);
 
 /// Zero-flicker compatibility facade aggregating the 6 focused Riverpod
-/// notifiers (`semester`, `courses`, `radar`, `sync`, `settings`, `auth`)
-/// so existing screens & tests continue working seamlessly as UI migrates in M4.
+/// notifiers (`semester`, `courses`, `radar`, `sync`, `settings`, `auth`).
 class AppController extends AsyncNotifier<AppState> {
   bool _disposed = false;
 
@@ -32,7 +34,6 @@ class AppController extends AsyncNotifier<AppState> {
   Future<AppState> build() async {
     _disposed = false;
     ref.onDispose(() => _disposed = true);
-
     _wireListeners();
 
     final sem = await ref.read(semesterNotifierProvider.future);
@@ -42,7 +43,7 @@ class AppController extends AsyncNotifier<AppState> {
     final radar = await ref.read(radarNotifierProvider.future);
     final sync = await ref.read(syncNotifierProvider.future);
 
-    return _compose(
+    return composeAppState(
       sem: sem,
       settings: settings,
       auth: auth,
@@ -136,6 +137,9 @@ class AppController extends AsyncNotifier<AppState> {
           isSyncing: v.isSyncing,
           activeSyncSource: v.activeSyncSource,
           clearActiveSource: v.activeSyncSource == null,
+          currentSyncSource: v.currentSyncSource,
+          clearCurrentSource: v.currentSyncSource == null,
+          queuedSources: v.queuedSources,
           lastSyncSummary: v.lastSyncSummary,
           syncErrors: v.syncErrors,
           recentSyncRuns: v.recentRuns,
@@ -152,62 +156,6 @@ class AppController extends AsyncNotifier<AppState> {
     if (cur == null) return;
     state = AsyncData(fn(cur));
   }
-
-  static AppState _compose({
-    required SemesterState sem,
-    required SettingsState settings,
-    required AuthState auth,
-    required CoursesState courses,
-    required RadarState radar,
-    required SyncState sync,
-  }) => AppState(
-    semesters: sem.semesters,
-    activeSemesterId: sem.activeSemester.id,
-    viewingSemesterId: sem.viewingSemesterId,
-    isViewingArchived: sem.isViewingArchived,
-    courses: courses.courses,
-    slots: courses.slots,
-    scheduleExceptions: courses.exceptions,
-    assessments: radar.assessments,
-    evidence: radar.evidence,
-    overrides: radar.overrides,
-    checklistItems: radar.checklistItems,
-    grades: radar.grades,
-    forumPosts: radar.forumPosts,
-    changes: radar.changes,
-    completedTopics: radar.completedTopics,
-    customEvents: radar.customEvents,
-    icsFeedUrls: settings.icsFeedUrls,
-    icsSubscriptions: settings.icsSubscriptions,
-    themeMode: settings.themeMode,
-    calendarViewMode: settings.calendarViewMode,
-    aiBackendMode: settings.aiBackendMode,
-    edgeAiModelId: settings.edgeAiModelId,
-    localAiUrl: settings.localAiUrl,
-    localAiModel: settings.localAiModel,
-    hasGeminiKey: settings.hasGeminiKey,
-    examRemindersEnabled: settings.examRemindersEnabled,
-    changeAlertsEnabled: settings.changeAlertsEnabled,
-    quietHours: settings.quietHours,
-    includePreReleases: settings.includePreReleases,
-    autoSyncMinutes: settings.autoSyncMinutes,
-    minimizeToTray: settings.minimizeToTray,
-    moodleUrl: auth.moodleUrl,
-    moodleSiteName: auth.moodleSiteName,
-    moodleConnected: auth.moodleConnected,
-    moodleAuthExpired: sync.moodleAuthExpired,
-    googleClientId: auth.googleClientId,
-    gmailEmail: auth.gmailEmail,
-    gmailConnected: auth.gmailConnected,
-    gmailAuthExpired: sync.gmailAuthExpired,
-    isSyncing: sync.isSyncing,
-    activeSyncSource: sync.activeSyncSource,
-    lastSyncSummary: sync.lastSyncSummary,
-    syncErrors: sync.syncErrors,
-    recentSyncRuns: sync.recentRuns,
-    onboardingDone: settings.onboardingDone,
-    upgradedFromV6: settings.upgradedFromV6,
-  );
 
   // --- Delegated Mutations ---
   Future<void> setTheme(AppThemeMode mode) =>
@@ -243,26 +191,32 @@ class AppController extends AsyncNotifier<AppState> {
   Future<void> dismissV6UpgradeBanner() =>
       ref.read(settingsNotifierProvider.notifier).dismissV6UpgradeBanner();
 
+  /// Authenticates Moodle and kicks off a non-blocking coalesced background
+  /// sync so callers never deadlock waiting on full course/grade ingestion.
   Future<void> connectMoodle({required String baseUrl, required String username, required String password}) async {
     await ref.read(authNotifierProvider.notifier).connectMoodle(baseUrl: baseUrl, username: username, password: password);
-    await ref.read(settingsNotifierProvider.notifier).completeOnboarding();
-    await syncAllSources();
+    unawaited(ref.read(syncNotifierProvider.notifier).syncSingleSource('moodle'));
   }
+
   Future<void> connectMoodleWithToken({required String baseUrl, required String token}) async {
     await ref.read(authNotifierProvider.notifier).connectMoodleWithToken(baseUrl: baseUrl, token: token);
-    await ref.read(settingsNotifierProvider.notifier).completeOnboarding();
-    await syncAllSources();
+    unawaited(ref.read(syncNotifierProvider.notifier).syncSingleSource('moodle'));
   }
+
   Future<int> disconnectMoodle({bool removeMoodleOnlyItems = false}) =>
       ref.read(authNotifierProvider.notifier).disconnectMoodle(removeMoodleOnlyItems: removeMoodleOnlyItems);
+
+  /// Authenticates Google and kicks off a non-blocking coalesced Gmail sync.
   Future<void> connectGoogle({String? clientId, String? clientSecret}) async {
     await ref.read(authNotifierProvider.notifier).connectGoogle(clientId: clientId, clientSecret: clientSecret);
-    await syncAllSources();
+    unawaited(ref.read(syncNotifierProvider.notifier).syncSingleSource('gmail'));
   }
+
   Future<int> disconnectGoogle({bool removeGmailOnlyItems = false}) =>
       ref.read(authNotifierProvider.notifier).disconnectGoogle(removeGmailOnlyItems: removeGmailOnlyItems);
 
   Future<void> syncAllSources() => ref.read(syncNotifierProvider.notifier).syncAllSources();
+  Future<void> syncSingleSource(String source) => ref.read(syncNotifierProvider.notifier).syncSingleSource(source);
   Future<void> backupToDrive() => ref.read(syncNotifierProvider.notifier).backupToDrive();
   Future<bool> restoreFromDrive() => ref.read(syncNotifierProvider.notifier).restoreFromDrive();
   Future<void> pushDriveBackup(String token) => ref.read(syncNotifierProvider.notifier).pushDriveBackup(token);
@@ -288,10 +242,7 @@ class AppController extends AsyncNotifier<AppState> {
   Future<void> applyExtractedSchedule(
     ScheduleData extracted, {
     TimetableCommitMode mode = TimetableCommitMode.merge,
-  }) async {
-    await ref
-        .read(coursesNotifierProvider.notifier)
-        .applyExtractedSchedule(extracted, mode: mode);
-    await ref.read(settingsNotifierProvider.notifier).completeOnboarding();
-  }
+  }) => ref
+      .read(coursesNotifierProvider.notifier)
+      .applyExtractedSchedule(extracted, mode: mode);
 }

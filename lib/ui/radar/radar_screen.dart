@@ -196,6 +196,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                   ? [RadarEmptyState(
                       hasAnyAssessments: appState.assessments.isNotEmpty,
                       hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
+                      isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
                       onResetFilters: _resetFilters, onOpenSettings: widget.onOpenSettings,
                       onImportTimetable: () => showTimetableImport(context),
                       onAddAssessment: () => showAssessmentFormSheet(context),

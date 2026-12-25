@@ -18,10 +18,10 @@
 - **Main Success Scenario:**
   1. System displays Step 1 (**Welcome & Active Term**): Student sets term name, optional dates, and previews/selects theme live.
   2. Student clicks **Continue** → System creates active `Semester` row (`is_active = 1`) and persists `themeMode`.
-  3. System displays Step 2 (**Choose Starting Source**): 4 clear equal options — **Connect Moodle** (`UC-05.1`), **Connect Gmail** (`UC-06.1`), **Import Timetable Image / ICS** (`UC-07.1` / `UC-06.4`), or **Start Manually (Offline)**.
-  4. If a network source is connected, System runs its first sync with `isBaseline = true` (`INV-06`: zero historical alerts).
-  5. System displays Step 3 (**Ready**): honest summary of connected sources & imported item counts (or `"Local manual mode"`).
-  6. Student clicks **Open Radar** → System sets `kv['onboardingDone'] = 'true'` and navigates to Radar (`UC-04.1`).
+  3. System displays Step 2 (**Choose Starting Source**): 4 clear equal options — **Connect Moodle** (`UC-05.1`), **Connect Gmail** (`UC-06.1`), **Import Timetable Image / ICS** (`UC-07.1` / `UC-06.4`), or **Start Manually (Offline)**. The Timetable option reflects imported weekly class slots (`slotCount > 0`) rather than raw Moodle-synced course count.
+  4. Authenticating a network source validates credentials and persists tokens, then starts its first baseline sync (`isBaseline = true`, `INV-06`) **non-blockingly in the background** so the student can immediately connect another source, import a timetable, or continue to Step 3 without waiting. Only the actively authenticating control is disabled during sign-in; each source tile renders honest live syncing/queued/synced/warning status.
+  5. System displays Step 3 (**Ready**): honest summary of connected sources & imported item counts (or `"Local manual mode"`), plus a calm inline background-sync progress note if initial sync is still running while keeping **Open Radar** immediately enabled.
+  6. Student clicks **Open Radar** → System sets `kv['onboardingDone'] = 'true'` and navigates to Radar (`UC-04.1`). Connecting a source or importing a timetable during onboarding does **not** prematurely finalize `onboardingDone`.
 - **Alternative Flows:**
   - **A1 (Skip setup on Step 1):** Student clicks **Skip for now** → System creates default active `Semester` (`Current Term`), sets `onboardingDone = true`, opens Radar empty state.
 - **Exception / Failure Paths:**

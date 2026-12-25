@@ -50,6 +50,8 @@ class AppState {
     this.gmailAuthExpired = false,
     this.isSyncing = false,
     this.activeSyncSource,
+    this.currentSyncSource,
+    this.queuedSources = const {},
     this.lastSyncSummary,
     this.syncErrors = const [],
     this.recentSyncRuns = const [],
@@ -98,6 +100,8 @@ class AppState {
   final bool gmailAuthExpired;
   final bool isSyncing;
   final String? activeSyncSource;
+  final String? currentSyncSource;
+  final Set<String> queuedSources;
   final String? lastSyncSummary;
   final List<String> syncErrors;
   final List<SyncRun> recentSyncRuns;
@@ -125,6 +129,18 @@ class AppState {
   );
 
   int get unseenChangeCount => changes.where((c) => !c.seen).length;
+
+  bool isSourceSyncing(String source) =>
+      isSyncing && currentSyncSource == source;
+
+  bool isSourceQueued(String source) => queuedSources.contains(source);
+
+  SyncRun? latestRunFor(String source) {
+    for (final r in recentSyncRuns) {
+      if (r.source == source) return r;
+    }
+    return null;
+  }
 
   List<Assessment> radarAssessments([DateTime? ref]) =>
       sortForRadar(assessments, ref ?? DateTime.now());
@@ -177,6 +193,9 @@ class AppState {
     bool? isSyncing,
     String? activeSyncSource,
     bool clearActiveSource = false,
+    String? currentSyncSource,
+    bool clearCurrentSource = false,
+    Set<String>? queuedSources,
     String? lastSyncSummary,
     List<String>? syncErrors,
     List<SyncRun>? recentSyncRuns,
@@ -226,6 +245,8 @@ class AppState {
     gmailAuthExpired: gmailAuthExpired ?? this.gmailAuthExpired,
     isSyncing: isSyncing ?? this.isSyncing,
     activeSyncSource: clearActiveSource ? null : (activeSyncSource ?? this.activeSyncSource),
+    currentSyncSource: clearCurrentSource ? null : (currentSyncSource ?? this.currentSyncSource),
+    queuedSources: queuedSources ?? this.queuedSources,
     lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
     syncErrors: syncErrors ?? this.syncErrors,
     recentSyncRuns: recentSyncRuns ?? this.recentSyncRuns,

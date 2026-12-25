@@ -17,6 +17,7 @@ import '../radar/assessment_form_sheet.dart';
 import '../radar/radar_screen.dart';
 import '../schedule/schedule_screen.dart';
 import '../settings/settings_screen.dart';
+import '../shared/busy_label.dart';
 import 'command_palette.dart';
 import 'desktop_sidebar.dart';
 import 'mobile_add_sheet.dart';
@@ -172,53 +173,53 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       final s = next.valueOrNull;
       if (s != null) _syncPlatformServices(s);
     });
-
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final c = context.obs;
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 960;
     final isTablet = width >= 600 && !isDesktop;
     final dockInspector = width >= 820;
-
     final liveSelected = _selectedAssessment == null
         ? null
         : appState.assessments.cast<Assessment?>().firstWhere((a) => a?.id == _selectedAssessment!.id, orElse: () => null);
-
+    final hasMobileBanner = !isDesktop && !isTablet && ShellStatusBanners.hasVisibleBanner(appState);
     final tabBody = AmbientObservatoryBackdrop(
       mode: appState.themeMode,
-      child: Column(children: [
-        ShellStatusBanners(onOpenSettings: () => setState(() => _tab = AppTab.settings)),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 170),
-            child: KeyedSubtree(
-              key: ValueKey(_tab),
-              child: switch (_tab) {
-                AppTab.radar => RadarScreen(
-                  selectedId: liveSelected?.id,
-                  onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-                  onSelectChange: (ev) => _inspectChange(ev, dockInspector),
-                  onOpenSettings: () => setState(() => _tab = AppTab.settings),
-                  onOpenSchedule: () => setState(() => _tab = AppTab.schedule),
-                  onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
-                  onOpenPalette: () => _openPalette(appState, dockInspector),
-                ),
-                AppTab.schedule => ScheduleScreen(
-                  initialDate: _scheduleFocusDate,
-                  focusNonce: _scheduleFocusSeq,
-                  onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-                ),
-                AppTab.courses => CoursesScreen(
-                  focusedCourseId: _focusedCourseId,
-                  focusNonce: _courseFocusSeq,
-                  onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-                  onOpenPalette: () => _openPalette(appState, dockInspector),
-                ),
-                AppTab.settings => const SettingsScreen(),
-              },
-            ),
+      child: Stack(children: [
+        Column(children: [
+          ShellStatusBanners(onOpenSettings: () => setState(() => _tab = AppTab.settings)),
+          Expanded(
+            child: MediaQuery.removePadding(context: context, removeTop: hasMobileBanner, child: AnimatedSwitcher(
+              duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 170),
+              child: KeyedSubtree(
+                key: ValueKey(_tab),
+                child: switch (_tab) {
+                  AppTab.radar => RadarScreen(
+                    selectedId: liveSelected?.id,
+                    onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
+                    onSelectChange: (ev) => _inspectChange(ev, dockInspector),
+                    onOpenSettings: () => setState(() => _tab = AppTab.settings),
+                    onOpenSchedule: () => setState(() => _tab = AppTab.schedule),
+                    onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
+                    onOpenPalette: () => _openPalette(appState, dockInspector),
+                  ),
+                  AppTab.schedule => ScheduleScreen(
+                    initialDate: _scheduleFocusDate, focusNonce: _scheduleFocusSeq,
+                    onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
+                  ),
+                  AppTab.courses => CoursesScreen(
+                    focusedCourseId: _focusedCourseId, focusNonce: _courseFocusSeq,
+                    onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
+                    onOpenPalette: () => _openPalette(appState, dockInspector),
+                  ),
+                  AppTab.settings => const SettingsScreen(),
+                },
+              ),
+            )),
           ),
-        ),
+        ]),
+        if (appState.isSyncing)
+          Positioned(top: (!isDesktop && !isTablet) ? MediaQuery.paddingOf(context).top : 0, left: 0, right: 0, child: const ObservatorySyncHairline()),
       ]),
     );
 

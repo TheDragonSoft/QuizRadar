@@ -13,6 +13,12 @@ class ShellStatusBanners extends ConsumerWidget {
 
   final VoidCallback onOpenSettings;
 
+  static bool hasVisibleBanner(AppState s) =>
+      s.isViewingArchived ||
+      s.moodleAuthExpired ||
+      s.gmailAuthExpired ||
+      s.upgradedFromV6;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final semState = ref.watch(semesterNotifierProvider).valueOrNull;
@@ -30,7 +36,8 @@ class ShellStatusBanners extends ConsumerWidget {
     }
 
     final c = context.obs;
-    return Column(
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (isArchived)
@@ -78,6 +85,12 @@ class ShellStatusBanners extends ConsumerWidget {
                 .dismissV6UpgradeBanner(),
           ),
       ],
+    );
+
+    if (!isMobile) return content;
+    return ColoredBox(
+      color: c.canvas,
+      child: SafeArea(bottom: false, child: content),
     );
   }
 }

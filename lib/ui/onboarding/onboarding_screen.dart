@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,7 +12,7 @@ import 'onboarding_chrome.dart';
 import 'onboarding_steps.dart';
 
 /// 3-step guided first-run setup (`UC-01.1`) adapted for Desktop Lunar Split,
-/// Tablet Canopy Deck, and Mobile Starry Sky — zero login walls.
+/// Tablet Canopy Deck, and Mobile Starry Sky — zero login walls, non-blocking sync.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -31,13 +33,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   String? _startDateIso;
   String? _endDateIso;
   bool _showMoodleForm = false;
-  bool _connecting = false;
+  bool _savingTerm = false;
+  bool _signingInMoodle = false;
+  bool _signingInGoogle = false;
+  bool _finishing = false;
   String? _termError;
   String? _gmailError;
 
   static String _defaultTermName(DateTime now) {
     final season = now.month >= 8 ? 'Fall' : (now.month >= 5 ? 'Summer' : 'Spring');
     return '$season ${now.year}';
+  }
+
+  static bool _hasSyncWarning(AppState s, String source) {
+    final latest = s.latestRunFor(source);
+    if (latest == null) return false;
+    return latest.status == SyncRunStatus.failedTransient ||
+        latest.status == SyncRunStatus.authExpired ||
+        latest.status == SyncRunStatus.partialSuccess;
   }
 
   @override
@@ -69,6 +82,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _saveTermAndNext() async {
+    if (_savingTerm) return;
     final name = _termCtrl.text.trim();
     if (name.isEmpty) {
       setState(() => _termError = 'Enter a semester name (e.g. Spring 2027).');
@@ -80,7 +94,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       setState(() => _termError = 'End date must be after start date.');
       return;
     }
-    setState(() => _termError = null);
+    setState(() { _savingTerm = true; _termError = null; });
     try {
       final semNotifier = ref.read(semesterNotifierProvider.notifier);
       final active = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
@@ -96,46 +110,47 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       if (mounted) setState(() => _step = 1);
     } catch (e) {
       if (mounted) setState(() => _termError = formatUserError(e));
+    } finally {
+      if (mounted) setState(() => _savingTerm = false);
     }
   }
 
   Future<void> _connectMoodle() async {
-    if (_connecting) return;
+    if (_signingInMoodle) return;
     if (!_moodle.validate(useToken: false)) {
       if (_gmailError != null) setState(() => _gmailError = null);
       return;
     }
-    setState(() {
-      _connecting = true;
-      _gmailError = null;
-    });
+    final auth = ref.read(authNotifierProvider.notifier);
+    final sync = ref.read(syncNotifierProvider.notifier);
+    setState(() { _signingInMoodle = true; _gmailError = null; });
     try {
-      await ref.read(authNotifierProvider.notifier).connectMoodle(
+      await auth.connectMoodle(
         baseUrl: _moodle.urlCtrl.text,
         username: _moodle.userCtrl.text,
         password: _moodle.passCtrl.text,
       );
-      if (!mounted) return;
-      _moodle.passCtrl.clear();
-      _moodle.clearErrors();
-      await ref.read(syncNotifierProvider.notifier).syncAllSources();
-      if (mounted) setState(() => _showMoodleForm = false);
+      unawaited(sync.syncSingleSource('moodle'));
+      if (mounted) {
+        _moodle.passCtrl.clear();
+        _moodle.clearErrors();
+        setState(() => _showMoodleForm = false);
+      }
     } catch (e) {
       if (mounted) _moodle.applyError(context, e);
     } finally {
-      if (mounted) setState(() => _connecting = false);
+      if (mounted) setState(() => _signingInMoodle = false);
     }
   }
 
   Future<void> _connectGoogle() async {
-    if (_connecting) return;
-    setState(() {
-      _connecting = true;
-      _gmailError = null;
-    });
+    if (_signingInGoogle) return;
+    final auth = ref.read(authNotifierProvider.notifier);
+    final sync = ref.read(syncNotifierProvider.notifier);
+    setState(() { _signingInGoogle = true; _gmailError = null; });
     try {
-      await ref.read(authNotifierProvider.notifier).connectGoogle();
-      await ref.read(syncNotifierProvider.notifier).syncAllSources();
+      await auth.connectGoogle();
+      unawaited(sync.syncSingleSource('gmail'));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -146,11 +161,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       });
       scrollBannerIntoView(context, _gmailErrorKey);
     } finally {
-      if (mounted) setState(() => _connecting = false);
+      if (mounted) setState(() => _signingInGoogle = false);
     }
   }
 
-  Future<void> _finish() => ref.read(settingsNotifierProvider.notifier).completeOnboarding();
+  Future<void> _finish() async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
+    try {
+      await ref.read(settingsNotifierProvider.notifier).completeOnboarding();
+    } finally {
+      if (mounted) setState(() => _finishing = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +190,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           endDateIso: _endDateIso,
           themeMode: appState.themeMode,
           error: _termError,
+          savingTerm: _savingTerm,
           onPickStartDate: () => _pickDate(isStart: true),
           onPickEndDate: () => _pickDate(isStart: false),
           onSelectTheme: (m) => ref.read(settingsNotifierProvider.notifier).setTheme(m),
@@ -177,8 +201,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           moodleConnected: appState.moodleConnected,
           gmailConnected: appState.gmailConnected,
           courseCount: appState.courses.length,
+          assessmentCount: appState.assessments.length,
+          slotCount: appState.slots.length,
           showMoodleForm: _showMoodleForm,
-          connecting: _connecting,
+          signingInMoodle: _signingInMoodle,
+          signingInGoogle: _signingInGoogle,
+          moodleSyncing: appState.isSourceSyncing('moodle'),
+          moodleQueued: appState.isSourceQueued('moodle'),
+          moodleWarning: _hasSyncWarning(appState, 'moodle'),
+          gmailSyncing: appState.isSourceSyncing('gmail'),
+          gmailQueued: appState.isSourceQueued('gmail'),
+          gmailWarning: _hasSyncWarning(appState, 'gmail'),
           moodleController: _moodle,
           gmailError: _gmailError,
           gmailErrorKey: _gmailErrorKey,
@@ -203,6 +236,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         _ => OnboardingReadyStep(
           termName: _termCtrl.text.trim(),
           appState: appState,
+          finishing: _finishing,
           onBack: () => setState(() => _step = 1),
           onOpenRadar: _finish,
         ),

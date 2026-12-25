@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 import 'mobile_sky_painter.dart';
 
 /// Full-bleed edge-to-edge celestial constellation sky header for Mobile (`< 600px`).
@@ -190,11 +191,7 @@ class _TopCircleIcon extends StatelessWidget {
               alignment: Alignment.center,
               children: [
                 isSpinning
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
+                    ? const ObservatorySpinner(size: 15, color: Colors.white)
                     : Icon(icon, size: 18, color: Colors.white),
                 if (showDot)
                   Positioned(

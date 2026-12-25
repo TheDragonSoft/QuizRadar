@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../shared/busy_label.dart';
+
 /// Official Google Identity styled "Sign in with Google" button featuring
 /// the 4-color Google "G" mark and authentic light/dark neutral surfaces.
 class GoogleSignInButton extends StatelessWidget {
@@ -30,27 +32,27 @@ class GoogleSignInButton extends StatelessWidget {
       child: InkWell(
         onTap: busy ? null : onPressed,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (busy)
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: fg),
-                )
+                ObservatorySpinner(size: 18, color: fg)
               else
                 const GoogleGMark(size: 18),
               const SizedBox(width: 12),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.1,
-                  color: fg,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
+                    color: fg,
+                  ),
                 ),
               ),
             ],

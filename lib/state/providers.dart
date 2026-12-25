@@ -50,3 +50,8 @@ final googleOAuthProvider = Provider<GoogleOAuthClient>(
 final onlineCheckProvider = Provider<Future<bool> Function()>(
   (ref) => () async => true,
 );
+
+/// Per-source timeout guard for `SyncNotifier` (overridable in unit tests).
+final syncSourceTimeoutProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 45),
+);

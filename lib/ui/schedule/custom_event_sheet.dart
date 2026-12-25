@@ -5,6 +5,7 @@ import '../../core/models/models.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 import 'schedule_screen.dart';
 
 /// Add / Edit / Delete personal calendar event sheet (`UC-03.9`).
@@ -191,7 +192,7 @@ class _CustomEventBodyState extends ConsumerState<_CustomEventBody> {
                   FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                     onPressed: _saving ? null : _save,
-                    child: Text(_saving ? 'Saving…' : 'Save'),
+                    child: _saving ? const BusyLabel('Saving…') : const Text('Save'),
                   ),
                 ],
               ),

@@ -5,6 +5,7 @@ import '../../core/models/models.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 import 'schedule_screen.dart';
 
 /// Opens the Per-Date Exception sheet (`UC-03.6` Cancel, `UC-03.7` Move Time/Room)
@@ -277,7 +278,7 @@ class _ExceptionSheetBodyState extends ConsumerState<_ExceptionSheetBody> {
                   FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                     onPressed: _saving ? null : _save,
-                    child: Text(_saving ? 'Saving…' : 'Save'),
+                    child: _saving ? const BusyLabel('Saving…') : const Text('Save'),
                   ),
                 ],
               ),

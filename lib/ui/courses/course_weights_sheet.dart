@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 
 /// Opens the syllabus grading weights & attendance target editor (`UC-02.9`).
 Future<void> showCourseWeightsSheet(BuildContext context, Course course) {
@@ -220,7 +221,7 @@ class _CourseWeightsSheetState extends ConsumerState<_CourseWeightsSheet> {
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: (_saving || total > 100) ? null : _save,
-                    child: Text(_saving ? 'Saving…' : 'Save'),
+                    child: _saving ? const BusyLabel('Saving…') : const Text('Save'),
                   ),
                 ],
               ),

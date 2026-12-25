@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/backup/backup_service.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 
 /// Adaptive Restore Backup sheet with pre-commit exact counts preview,
 /// `.qradar` decryption, and Merge vs Replace commit (`UC-11.4`).
@@ -147,7 +148,7 @@ class _RestoreBackupSheetBodyState
             FilledButton.tonal(
               style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
               onPressed: _busy ? null : _inspect,
-              child: Text(_busy ? 'Decrypting…' : 'Unlock backup'),
+              child: _busy ? const BusyLabel('Decrypting…') : const Text('Unlock backup'),
             ),
           ],
           if (_preview != null) ...[
@@ -196,7 +197,7 @@ class _RestoreBackupSheetBodyState
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                   onPressed: _busy ? null : _apply,
-                  child: Text(_busy ? 'Restoring…' : 'Restore now'),
+                  child: _busy ? const BusyLabel('Restoring…') : const Text('Restore now'),
                 ),
               ],
             ],

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/busy_label.dart';
 
 /// Sync Health Diagnostics & per-source single-flight Retry card (`UC-10.2`).
 class SettingsSyncDiagnosticsCard extends ConsumerStatefulWidget {
@@ -114,7 +115,7 @@ class _SettingsSyncDiagnosticsCardState
                       ? null
                       : () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
                   icon: appState.activeSyncSource == 'all'
-                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const ObservatorySpinner(size: 14)
                       : const Icon(Icons.sync_rounded, size: 16),
                   label: const Text('Sync all now'),
                 ),
@@ -128,8 +129,8 @@ class _SettingsSyncDiagnosticsCardState
                 lastSyncText: _timeLabel(src.latest?.startedAtIso),
                 statusText: _statusLabel(src.latest?.status),
                 itemsText: src.latest == null ? '' : _itemsLabel(src.latest!.itemsFetched),
-                isRetrying: appState.activeSyncSource == src.id,
-                disableRetry: appState.isSyncing || !src.connected || isReadOnly,
+                isRetrying: appState.activeSyncSource == src.id || appState.isSourceSyncing(src.id) || appState.isSourceQueued(src.id),
+                disableRetry: (appState.activeSyncSource == src.id || appState.isSourceSyncing(src.id) || appState.isSourceQueued(src.id)) || !src.connected || isReadOnly,
                 onRetry: () => _retrySource(src.id, src.label),
               ),
             const SizedBox(height: 4),
@@ -140,7 +141,7 @@ class _SettingsSyncDiagnosticsCardState
                 onTap: () => setState(() => _showRuns = !_showRuns),
                 borderRadius: ObservatoryRadius.chip,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Row(
                     children: [
                       Expanded(
@@ -244,9 +245,7 @@ class _SourceHealthRow extends StatelessWidget {
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(minimumSize: const Size(64, 44)),
               onPressed: disableRetry ? null : onRetry,
-              child: isRetrying
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Retry'),
+              child: isRetrying ? const ObservatorySpinner(size: 14) : const Text('Retry'),
             ),
           ),
         ],

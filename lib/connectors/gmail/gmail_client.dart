@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 
 import '../../core/models/models.dart';
 import '../../core/parse/announcement_parser.dart';
 import '../connector.dart';
 import 'gmail_message_filter.dart';
+import 'gmail_sync_helpers.dart';
 
 class GmailSyncResult {
   const GmailSyncResult({
@@ -38,8 +37,8 @@ class GmailClient {
           Dio(
             BaseOptions(
               baseUrl: 'https://gmail.googleapis.com/gmail/v1/users/me',
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 25),
+              connectTimeout: const Duration(seconds: 12),
+              receiveTimeout: const Duration(seconds: 20),
             ),
           ),
       _parser = parser ?? const AnnouncementParser();
@@ -47,10 +46,14 @@ class GmailClient {
   final Dio _dio;
   final AnnouncementParser _parser;
 
-  Future<String?> fetchProfileEmail(String accessToken) async {
+  Future<String?> fetchProfileEmail(
+    String accessToken, {
+    CancelToken? cancelToken,
+  }) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '/profile',
       options: _auth(accessToken),
+      cancelToken: cancelToken,
     );
     return res.data?['emailAddress'] as String?;
   }
@@ -64,7 +67,18 @@ class GmailClient {
     int? lastCheckedEpoch,
     List<String> previousSeenIds = const [],
     bool isBaseline = false,
+    CancelToken? cancelToken,
   }) async {
+    void checkCancel() {
+      if (cancelToken?.isCancelled ?? false) {
+        throw DioException.requestCancelled(
+          requestOptions: RequestOptions(path: '/messages'),
+          reason: 'Gmail sync cancelled',
+        );
+      }
+    }
+
+    checkCancel();
     final nowEpoch = nowUtc.millisecondsSinceEpoch ~/ 1000;
     final sinceEpoch = lastCheckedEpoch != null
         ? (lastCheckedEpoch - 300).clamp(0, nowEpoch)
@@ -75,31 +89,41 @@ class GmailClient {
       schedule: schedule,
     );
 
-    final errors = <String>[];
     final messageIds = <String>[];
     try {
       final listRes = await _dio.get<Map<String, dynamic>>(
         '/messages',
         queryParameters: {'q': query, 'maxResults': 50},
         options: _auth(accessToken),
+        cancelToken: cancelToken,
       );
       for (final m in (listRes.data?['messages'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()) {
         final id = m['id']?.toString();
         if (id != null && id.isNotEmpty) messageIds.add(id);
       }
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) rethrow;
+      final kind = GmailSyncHelpers.classifyError(e);
+      return _earlyFail(kind, previousSeenIds, lastCheckedEpoch ?? nowEpoch);
     } catch (e) {
-      final kind = _classifyError(e);
-      return GmailSyncResult(
-        payload: SyncPayload(
-          errors: [_friendlyError(kind, isMessageLevel: false)],
-          errorKind: kind,
-        ),
-        newChangeEvents: const [],
-        seenIds: previousSeenIds,
-        checkedEpoch: lastCheckedEpoch ?? nowEpoch,
-        errorKind: kind,
-        advanceCursor: false,
+      final kind = GmailSyncHelpers.classifyError(e);
+      return _earlyFail(kind, previousSeenIds, lastCheckedEpoch ?? nowEpoch);
+    }
+
+    checkCancel();
+    final batch = await GmailSyncHelpers.fetchMessagesBounded(
+      dio: _dio,
+      messageIds: messageIds,
+      authOptions: _auth(accessToken),
+      cancelToken: cancelToken,
+    );
+    checkCancel();
+    if (batch.abortKind == ConnectorErrorKind.authExpired) {
+      return _earlyFail(
+        ConnectorErrorKind.authExpired,
+        previousSeenIds,
+        lastCheckedEpoch ?? nowEpoch,
       );
     }
 
@@ -113,96 +137,66 @@ class GmailClient {
         .whereType<String>()
         .toSet();
 
-    var abortKind = ConnectorErrorKind.none;
-    for (final id in messageIds) {
-      try {
-        final msgRes = await _dio.get<Map<String, dynamic>>(
-          '/messages/$id',
-          queryParameters: {'format': 'full'},
-          options: _auth(accessToken),
-        );
-        final msg = msgRes.data;
-        if (msg == null) continue;
-        processedIds.add(id);
+    for (var i = 0; i < messageIds.length; i++) {
+      final msg = batch.messages[i];
+      if (msg == null) continue;
+      final id = messageIds[i];
+      processedIds.add(id);
 
-        final threadId = msg['threadId']?.toString() ?? id;
-        final labels = (msg['labelIds'] as List<dynamic>? ?? const [])
-            .map((e) => e.toString())
-            .toSet();
-        final payload = msg['payload'] as Map<String, dynamic>? ?? const {};
-        final headers = GmailMessageFilter.extractHeaders(payload);
-        final from = headers['from'] ?? '';
-        final subject = headers['subject'] ?? '(No Subject)';
-        final date = headers['date'] ?? '';
+      final threadId = msg['threadId']?.toString() ?? id;
+      final labels = (msg['labelIds'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toSet();
+      final payload = msg['payload'] as Map<String, dynamic>? ?? const {};
+      final headers = GmailMessageFilter.extractHeaders(payload);
+      final from = headers['from'] ?? '';
+      final subject = headers['subject'] ?? '(No Subject)';
+      final date = headers['date'] ?? '';
 
-        final isUniOrStaff =
-            (universityDomain != null &&
-                universityDomain.isNotEmpty &&
-                from.toLowerCase().contains(universityDomain.toLowerCase())) ||
-            staffEmails.any((s) => from.toLowerCase().contains(s));
+      final isUniOrStaff =
+          (universityDomain != null &&
+              universityDomain.isNotEmpty &&
+              from.toLowerCase().contains(universityDomain.toLowerCase())) ||
+          staffEmails.any((s) => from.toLowerCase().contains(s));
 
-        final body = GmailMessageFilter.stripQuotedReply(
-          GmailMessageFilter.extractBody(payload),
-        );
-        if (GmailMessageFilter.shouldDropMessage(
-          from: from,
+      final body = GmailMessageFilter.stripQuotedReply(
+        GmailMessageFilter.extractBody(payload),
+      );
+      if (GmailMessageFilter.shouldDropMessage(
+        from: from,
+        subject: subject,
+        body: body,
+        labels: labels,
+        isUniOrStaff: isUniOrStaff,
+        studentEmail: studentEmail,
+      )) {
+        continue;
+      }
+
+      threadUrlById[id] = 'https://mail.google.com/mail/u/0/#inbox/$threadId';
+      fetchedEmails.add(
+        RawEmail(
+          id: id,
           subject: subject,
+          from: from,
+          date: date,
           body: body,
-          labels: labels,
-          isUniOrStaff: isUniOrStaff,
-          studentEmail: studentEmail,
-        )) {
-          continue;
-        }
+          snippet: msg['snippet']?.toString(),
+        ),
+      );
 
-        threadUrlById[id] = 'https://mail.google.com/mail/u/0/#inbox/$threadId';
-        fetchedEmails.add(
-          RawEmail(
-            id: id,
-            subject: subject,
-            from: from,
-            date: date,
-            body: body,
-            snippet: msg['snippet']?.toString(),
+      if (!isBaseline && !seenSet.contains(id) && isUniOrStaff) {
+        changeEvents.add(
+          ChangeEvent(
+            id: 'chg:gmail:$id',
+            kind: ChangeKind.professorEmail,
+            title: subject,
+            summary: 'From ${GmailMessageFilter.shortSender(from)}',
+            detail: body.length > 320 ? '${body.substring(0, 320)}…' : body,
+            entityId: 'gmail:$id',
+            detectedAtIso: nowUtc.toUtc().toIso8601String(),
           ),
         );
-
-        if (!isBaseline && !seenSet.contains(id) && isUniOrStaff) {
-          changeEvents.add(
-            ChangeEvent(
-              id: 'chg:gmail:$id',
-              kind: ChangeKind.professorEmail,
-              title: subject,
-              summary: 'From ${GmailMessageFilter.shortSender(from)}',
-              detail: body.length > 320 ? '${body.substring(0, 320)}…' : body,
-              entityId: 'gmail:$id',
-              detectedAtIso: nowUtc.toUtc().toIso8601String(),
-            ),
-          );
-        }
-      } catch (e) {
-        final kind = _classifyError(e);
-        if (kind == ConnectorErrorKind.authExpired) {
-          return GmailSyncResult(
-            payload: SyncPayload(
-              errors: [_friendlyError(kind, isMessageLevel: false)],
-              errorKind: kind,
-            ),
-            newChangeEvents: const [],
-            seenIds: previousSeenIds,
-            checkedEpoch: lastCheckedEpoch ?? nowEpoch,
-            errorKind: kind,
-            advanceCursor: false,
-          );
-        }
-        if (kind == ConnectorErrorKind.rateLimited) {
-          abortKind = kind;
-          errors.add(
-            'Gmail rate limit reached; remaining messages will retry next sync.',
-          );
-          break;
-        }
-        errors.add(_friendlyError(kind, isMessageLevel: true));
       }
     }
 
@@ -219,21 +213,38 @@ class GmailClient {
     final boundedSeen = nextSeen.length > 500
         ? nextSeen.sublist(nextSeen.length - 500)
         : nextSeen;
-    final canAdvance = errors.isEmpty && abortKind == ConnectorErrorKind.none;
+    final canAdvance =
+        batch.errors.isEmpty && batch.abortKind == ConnectorErrorKind.none;
 
     return GmailSyncResult(
       payload: SyncPayload(
         assessments: enriched,
-        errors: errors,
-        errorKind: abortKind,
+        errors: batch.errors,
+        errorKind: batch.abortKind,
       ),
       newChangeEvents: changeEvents,
       seenIds: boundedSeen,
       checkedEpoch: canAdvance ? nowEpoch : (lastCheckedEpoch ?? nowEpoch),
-      errorKind: abortKind,
+      errorKind: batch.abortKind,
       advanceCursor: canAdvance,
     );
   }
+
+  GmailSyncResult _earlyFail(
+    ConnectorErrorKind kind,
+    List<String> previousSeenIds,
+    int checkedEpoch,
+  ) => GmailSyncResult(
+    payload: SyncPayload(
+      errors: [GmailSyncHelpers.friendlyError(kind, isMessageLevel: false)],
+      errorKind: kind,
+    ),
+    newChangeEvents: const [],
+    seenIds: previousSeenIds,
+    checkedEpoch: checkedEpoch,
+    errorKind: kind,
+    advanceCursor: false,
+  );
 
   Assessment _attachThreadUrl(Assessment a, Map<String, String> urls) {
     if (a.sourceUrl != null && a.sourceUrl!.isNotEmpty) return a;
@@ -242,44 +253,6 @@ class GmailClient {
     }
     return a;
   }
-
-  ConnectorErrorKind _classifyError(Object error) {
-    if (error is DioException) {
-      final status = error.response?.statusCode;
-      if (status == 401 || status == 403) return ConnectorErrorKind.authExpired;
-      if (status == 429) return ConnectorErrorKind.rateLimited;
-      final body = error.response?.data?.toString().toLowerCase() ?? '';
-      if (body.contains('invalid_grant') || body.contains('invalid credentials')) {
-        return ConnectorErrorKind.authExpired;
-      }
-      if (error.error is SocketException ||
-          error.type == DioExceptionType.connectionError) {
-        return ConnectorErrorKind.offline;
-      }
-      if (error.type == DioExceptionType.connectionTimeout ||
-          error.type == DioExceptionType.receiveTimeout ||
-          error.type == DioExceptionType.badCertificate) {
-        return ConnectorErrorKind.tlsOrNetwork;
-      }
-    }
-    return ConnectorErrorKind.transient;
-  }
-
-  String _friendlyError(
-    ConnectorErrorKind kind, {
-    required bool isMessageLevel,
-  }) => switch (kind) {
-    ConnectorErrorKind.authExpired =>
-      'Google session expired. Reconnect in Settings.',
-    ConnectorErrorKind.rateLimited =>
-      'Gmail rate limit reached. Sync will retry automatically.',
-    ConnectorErrorKind.offline => 'No network connection while reaching Gmail.',
-    ConnectorErrorKind.tlsOrNetwork =>
-      'Could not reach Gmail securely or the connection timed out. Try again shortly.',
-    _ => isMessageLevel
-        ? 'Could not read one Gmail message. Sync will retry next time.'
-        : 'Could not load Gmail messages. Try syncing again.',
-  };
 
   Options _auth(String token) =>
       Options(headers: {'Authorization': 'Bearer $token'});

@@ -277,7 +277,6 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
           await _db.saveSlot(toSave);
         }
       }
-      await _db.setConfig('onboarding_done', '1');
       await reload();
     }, bumpsEpoch: true);
   }

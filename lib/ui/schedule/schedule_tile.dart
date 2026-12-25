@@ -21,12 +21,11 @@ class ScheduleSessionTile extends StatelessWidget {
     final c = context.obs;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = parseHexColor(session.colorHex);
-    final fill = session.isCancelled
-        ? c.surfaceElevated
-        : c.subjectTileFill(accent, isDark: isDark);
+    final fill = session.isCancelled ? c.surfaceElevated : c.surface;
     final border = session.isCancelled
         ? c.hairline
-        : accent.withValues(alpha: 0.45);
+        : accent.withValues(alpha: isDark ? 0.55 : 0.42);
+    final secondaryInk = isDark ? const Color(0xFFCBD5E1) : c.inkMuted;
     final roomText = session.room?.trim().isNotEmpty == true
         ? session.room!.trim()
         : kUnknownDisplay;
@@ -38,82 +37,81 @@ class ScheduleSessionTile extends StatelessWidget {
           '${session.provenanceLabel != null ? ', ${session.provenanceLabel}' : ''}',
       child: Material(
         color: fill,
-        borderRadius: ObservatoryRadius.chip,
+        borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.hardEdge,
         child: InkWell(
           onTap: onTap,
           child: Container(
             decoration: BoxDecoration(
-              borderRadius: ObservatoryRadius.chip,
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: border),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  width: 3,
-                  color: session.isCancelled ? c.hairlineStrong : accent,
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 4, 5, 4),
-                    child: LayoutBuilder(
-                      builder: (ctx, box) {
-                        final compact = box.maxHeight < 46;
-                        return ClipRect(
-                          child: SingleChildScrollView(
-                            physics: const NeverScrollableScrollPhysics(),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  session.courseName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: session.isCancelled ? c.inkMuted : c.ink,
-                                    decoration: session.isCancelled
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                  ),
+            padding: const EdgeInsets.fromLTRB(8, 6, 7, 5),
+            child: LayoutBuilder(
+              builder: (ctx, box) {
+                final compact = box.maxHeight < 42;
+                return ClipRect(
+                  child: SingleChildScrollView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: session.isCancelled ? c.hairlineStrong : accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                session.courseName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: session.isCancelled ? c.inkMuted : c.ink,
+                                  decoration: session.isCancelled ? TextDecoration.lineThrough : null,
                                 ),
-                                if (!compact)
-                                  Text(
-                                    '${session.startTime}–${session.endTime} · $roomText',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: ObservatoryType.mono(
-                                      context,
-                                      size: 10,
-                                      color: c.inkMuted,
-                                    ),
-                                  ),
-                                if (box.maxHeight >= 60 &&
-                                    session.provenanceLabel != null)
-                                  Text(
-                                    session.provenanceLabel!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
-                                      color: session.isCancelled
-                                          ? c.critical
-                                          : c.high,
-                                    ),
-                                  ),
-                              ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (!compact)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              '${session.startTime}–${session.endTime} · $roomText',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ObservatoryType.mono(context, size: 10, color: secondaryInk),
                             ),
                           ),
-                        );
-                      },
+                        if (box.maxHeight >= 56 && session.provenanceLabel != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              session.provenanceLabel!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: session.isCancelled ? c.critical : c.solarGold,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                );
+              },
             ),
           ),
         ),
@@ -138,6 +136,7 @@ class ScheduleCustomEventTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final secondaryInk = isDark ? const Color(0xFFCBD5E1) : c.inkMuted;
     final timeStr = event.startTime != null
         ? '${event.startTime}${event.endTime != null ? '–${event.endTime}' : ''}'
         : '';
@@ -145,52 +144,42 @@ class ScheduleCustomEventTile extends StatelessWidget {
       button: onTap != null,
       label: 'Personal event: ${event.title}${timeStr.isNotEmpty ? ', $timeStr' : ''}',
       child: Material(
-        color: c.eventAccent.withValues(alpha: isDark ? 0.18 : 0.10),
-        borderRadius: ObservatoryRadius.chip,
+        color: c.surface,
+        borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.hardEdge,
         child: InkWell(
           onTap: onTap,
           child: Container(
             decoration: BoxDecoration(
-              borderRadius: ObservatoryRadius.chip,
-              border: Border.all(color: c.eventAccent.withValues(alpha: 0.48)),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: c.eventAccent.withValues(alpha: 0.50)),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(width: 3, color: c.eventAccent),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.event_rounded, size: 11, color: c.eventAccent),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                event.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.ink),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (timeStr.isNotEmpty)
-                          Text(
-                            timeStr,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: ObservatoryType.mono(context, size: 10, color: c.inkMuted),
-                          ),
-                      ],
+                Row(
+                  children: [
+                    Container(width: 7, height: 7, decoration: BoxDecoration(color: c.eventAccent, shape: BoxShape.circle)),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        event.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.ink),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
+                if (timeStr.isNotEmpty)
+                  Text(
+                    timeStr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ObservatoryType.mono(context, size: 10, color: secondaryInk),
+                  ),
               ],
             ),
           ),

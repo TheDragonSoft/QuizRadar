@@ -15,6 +15,9 @@ class MobileRadarFilterPills extends StatelessWidget {
     required this.onSelectBucket,
     required this.onToggleConflicts,
     required this.onOpenFiltersSheet,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
+    this.showFiltersPill = true,
+    this.includeDismissed = false,
   });
 
   final RadarTimeBucket bucket;
@@ -24,6 +27,9 @@ class MobileRadarFilterPills extends StatelessWidget {
   final ValueChanged<RadarTimeBucket> onSelectBucket;
   final VoidCallback onToggleConflicts;
   final VoidCallback onOpenFiltersSheet;
+  final EdgeInsetsGeometry padding;
+  final bool showFiltersPill;
+  final bool includeDismissed;
 
   @override
   Widget build(BuildContext context) {
@@ -92,46 +98,17 @@ class MobileRadarFilterPills extends StatelessWidget {
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: padding,
       child: Row(
         children: [
-          pill(
-            label: 'Upcoming',
-            active: !conflictActive && bucket == RadarTimeBucket.upcoming,
-            onTap: () => onSelectBucket(RadarTimeBucket.upcoming),
-          ),
-          if (conflictCount > 0)
-            pill(
-              label: 'Conflicts',
-              active: conflictActive,
-              countBadge: conflictCount,
-              onTap: onToggleConflicts,
-            ),
-          pill(
-            label: 'Next 48h',
-            active: !conflictActive && bucket == RadarTimeBucket.next48h,
-            onTap: () => onSelectBucket(RadarTimeBucket.next48h),
-          ),
-          pill(
-            label: 'This week',
-            active: !conflictActive && bucket == RadarTimeBucket.thisWeek,
-            onTap: () => onSelectBucket(RadarTimeBucket.thisWeek),
-          ),
-          pill(
-            label: 'Date TBA',
-            active: !conflictActive && bucket == RadarTimeBucket.undated,
-            onTap: () => onSelectBucket(RadarTimeBucket.undated),
-          ),
-          pill(
-            label: 'Past',
-            active: !conflictActive && bucket == RadarTimeBucket.past,
-            onTap: () => onSelectBucket(RadarTimeBucket.past),
-          ),
-          pill(
-            label: extraFilterCount > 0 ? 'Filters ($extraFilterCount)' : 'Filters',
-            active: extraFilterCount > 0,
-            onTap: onOpenFiltersSheet,
-          ),
+          pill(label: 'Upcoming', active: !conflictActive && bucket == RadarTimeBucket.upcoming, onTap: () => onSelectBucket(RadarTimeBucket.upcoming)),
+          if (conflictCount > 0) pill(label: 'Conflicts', active: conflictActive, countBadge: conflictCount, onTap: onToggleConflicts),
+          pill(label: 'Next 48h', active: !conflictActive && bucket == RadarTimeBucket.next48h, onTap: () => onSelectBucket(RadarTimeBucket.next48h)),
+          pill(label: 'This week', active: !conflictActive && bucket == RadarTimeBucket.thisWeek, onTap: () => onSelectBucket(RadarTimeBucket.thisWeek)),
+          pill(label: 'Date TBA', active: !conflictActive && bucket == RadarTimeBucket.undated, onTap: () => onSelectBucket(RadarTimeBucket.undated)),
+          pill(label: 'Past', active: !conflictActive && bucket == RadarTimeBucket.past, onTap: () => onSelectBucket(RadarTimeBucket.past)),
+          if (includeDismissed) pill(label: 'Dismissed', active: !conflictActive && bucket == RadarTimeBucket.dismissed, onTap: () => onSelectBucket(RadarTimeBucket.dismissed)),
+          if (showFiltersPill) pill(label: extraFilterCount > 0 ? 'Filters ($extraFilterCount)' : 'Filters', active: extraFilterCount > 0, onTap: onOpenFiltersSheet),
         ],
       ),
     );

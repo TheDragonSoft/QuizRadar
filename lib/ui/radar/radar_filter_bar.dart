@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import 'radar_mobile_filters.dart';
 
 enum RadarTimeBucket {
   upcoming('Upcoming'),
@@ -138,39 +139,30 @@ class RadarFilterBar extends StatelessWidget {
     );
   }
 
-  Widget _bucketChip(RadarTimeBucket b) => Padding(
-    padding: const EdgeInsets.only(right: 6),
-    child: ChoiceChip(
-      label: Text(b.label),
-      selected: bucket == b,
-      onSelected: (_) => onBucketChanged(b),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final extraFilters = (typeFilter != RadarTypeFilter.all && typeFilter != RadarTypeFilter.conflicts ? 1 : 0) +
+        (courseFilter != null ? 1 : 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _bucketChip(RadarTimeBucket.upcoming),
-              if (conflictCount > 0)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: FilterChip(
-                    label: Text('Conflicts ($conflictCount)'),
-                    selected: typeFilter == RadarTypeFilter.conflicts,
-                    onSelected: (sel) => onTypeChanged(sel ? RadarTypeFilter.conflicts : RadarTypeFilter.all),
-                  ),
-                ),
-              for (final b in RadarTimeBucket.values)
-                if (b != RadarTimeBucket.upcoming) _bucketChip(b),
-            ],
+        MobileRadarFilterPills(
+          bucket: bucket,
+          typeFilter: typeFilter,
+          conflictCount: conflictCount,
+          extraFilterCount: extraFilters,
+          padding: EdgeInsets.zero,
+          showFiltersPill: false,
+          includeDismissed: true,
+          onSelectBucket: (b) {
+            if (typeFilter == RadarTypeFilter.conflicts) onTypeChanged(RadarTypeFilter.all);
+            onBucketChanged(b);
+          },
+          onToggleConflicts: () => onTypeChanged(
+            typeFilter == RadarTypeFilter.conflicts ? RadarTypeFilter.all : RadarTypeFilter.conflicts,
           ),
+          onOpenFiltersSheet: () => _openMobileFiltersSheet(context),
         ),
         const SizedBox(height: 8),
         LayoutBuilder(

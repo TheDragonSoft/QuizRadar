@@ -16,6 +16,8 @@ import 'radar_empty_and_alerts.dart';
 import 'radar_filter_bar.dart';
 import 'radar_filters_helper.dart';
 import 'radar_mobile_body.dart';
+import 'radar_mobile_card.dart';
+import 'radar_mobile_filters.dart';
 
 /// Academic Radar master workspace (`UC-04.1`–`04.2`, `UC-08.6`, `UC-09.1`–`09.2`).
 class RadarScreen extends ConsumerStatefulWidget {
@@ -203,21 +205,15 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
           const SizedBox(height: 12),
         ],
         RadarFilterBar(
-          bucket: _bucket,
-          typeFilter: _typeFilter,
-          courseFilter: _courseFilter,
-          courses: appState.courses,
-          searchCtrl: _searchCtrl,
-          conflictCount: conflictCount,
+          bucket: _bucket, typeFilter: _typeFilter, courseFilter: _courseFilter,
+          courses: appState.courses, searchCtrl: _searchCtrl, conflictCount: conflictCount,
           onBucketChanged: (b) => setState(() => _bucket = b),
           onTypeChanged: (t) => setState(() => _typeFilter = t),
           onCourseChanged: (cid) => setState(() => _courseFilter = cid),
           onSearchChanged: (_) => setState(() {}),
           onReset: () => setState(() {
-            _bucket = RadarTimeBucket.upcoming;
-            _typeFilter = RadarTypeFilter.all;
-            _courseFilter = null;
-            _searchCtrl.clear();
+            _bucket = RadarTimeBucket.upcoming; _typeFilter = RadarTypeFilter.all;
+            _courseFilter = null; _searchCtrl.clear();
           }),
         ),
         const SizedBox(height: 12),
@@ -232,14 +228,21 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
             onAddAssessment: () => showAssessmentFormSheet(context),
           )
         else
-          for (final a in visible)
-            Padding(
-              key: ValueKey('card_${a.id}'),
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Builder(
-                builder: (_) {
-                  final (doneTopics, totalTopics) = topicProgressFor(a, appState);
-                  return RadarAssessmentCard(
+          ...() {
+            final grouped = <Widget>[];
+            String? lastGroup;
+            for (final a in visible) {
+              final g = mobileRadarGroupLabel(a, now);
+              if (g != lastGroup) {
+                grouped.add(Padding(padding: const EdgeInsets.only(top: 4), child: MobileDateSplitter(label: g)));
+                lastGroup = g;
+              }
+              final (doneTopics, totalTopics) = topicProgressFor(a, appState);
+              grouped.add(
+                Padding(
+                  key: ValueKey('card_${a.id}'),
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: RadarAssessmentCard(
                     assessment: a,
                     course: appState.schedule.findCourse(a.courseId),
                     isSelected: widget.selectedId == a.id,
@@ -248,18 +251,17 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                     isReadOnly: isReadOnly,
                     completedTopicsCount: doneTopics,
                     totalTopicsCount: totalTopics,
-                    onTap: () {
-                      _listFocusNode.requestFocus();
-                      widget.onSelectAssessment(a);
-                    },
+                    onTap: () { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
                     onToggleDone: () => _toggleDoneWithUndo(a),
                     onDismissOrRestore: () => _dismissOrRestoreWithUndo(a),
                     onTogglePin: () => ref.read(radarNotifierProvider.notifier).togglePin(a.id),
                     onEdit: () => showAssessmentFormSheet(context, existing: a),
-                  );
-                },
-              ),
-            ),
+                  ),
+                ),
+              );
+            }
+            return grouped;
+          }(),
         if (appState.syncErrors.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(appState.syncErrors.first, style: TextStyle(fontSize: 12, color: c.critical)),

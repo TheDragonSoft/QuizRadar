@@ -6,8 +6,9 @@ import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
 
-/// Subject-first assessment card (`UC-04.1`, `UC-04.6`–`04.8`) with human dates,
-/// honest checklist/weight metadata, restrained urgency depth, and swipe actions.
+/// Subject-first tactile 18px assessment card (`UC-04.1`, `UC-04.6`–`04.8`):
+/// soft colored subject pill, bold exam title, bottom mono metadata + topic dots.
+/// Matches the mobile Radar visual language with desktop hover/selection & menu.
 class RadarAssessmentCard extends StatelessWidget {
   const RadarAssessmentCard({
     super.key,
@@ -28,17 +29,9 @@ class RadarAssessmentCard extends StatelessWidget {
 
   final Assessment assessment;
   final Course? course;
-  final bool isSelected;
-  final bool hasOverride;
-  final bool isCompact;
-  final bool isReadOnly;
-  final int completedTopicsCount;
-  final int totalTopicsCount;
-  final VoidCallback onTap;
-  final VoidCallback onToggleDone;
-  final VoidCallback onDismissOrRestore;
-  final VoidCallback onTogglePin;
-  final VoidCallback onEdit;
+  final bool isSelected, hasOverride, isCompact, isReadOnly;
+  final int completedTopicsCount, totalTopicsCount;
+  final VoidCallback onTap, onToggleDone, onDismissOrRestore, onTogglePin, onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -55,228 +48,244 @@ class RadarAssessmentCard extends StatelessWidget {
         assessment.effectiveConfidence == ConfidenceTier.conflicted;
 
     final days = assessment.daysUntil(now);
-    final isUrgent48h = !isDone && !isDismissed && days != null && days >= 0 && days <= 2;
     final countdown = formatCountdownLabel(days, compact: true);
-    final urgencyCol = isConflict
-        ? c.critical
-        : (isDone ? c.calm : c.urgencyColor(assessment.urgencyAt(now)));
     final dateText = formatHumanDateTime(assessment.dateIso, assessment.startTime, now: now);
+    final roomText = formatRoomLabel(assessment.room);
+    final secondaryInk = isDark ? const Color(0xFFCBD5E1) : c.inkMuted;
 
-    // Restrained optical Z-depth strictly on urgent (<48h) or conflicted cards
     final borderColor = isSelected
         ? c.accent
         : isConflict
-            ? c.critical.withValues(alpha: 0.55)
-            : isUrgent48h
-                ? c.critical.withValues(alpha: 0.36)
-                : c.hairline;
-    final cardShadow = (isConflict || isUrgent48h)
-        ? [
-            BoxShadow(
-              color: c.critical.withValues(alpha: isDark ? 0.13 : 0.08),
-              blurRadius: 11,
-              offset: const Offset(0, 2),
-            ),
-          ]
-        : null;
+            ? c.critical.withValues(alpha: 0.50)
+            : c.hairline;
 
-    final card = Semantics(
+    final (statusLabel, statusFg, statusBg, statusBorder) = isConflict
+        ? ('Conflict', c.critical, c.critical.withValues(alpha: 0.14), c.critical.withValues(alpha: 0.36))
+        : isDone
+            ? (lifecycle.label, c.calm, c.calm.withValues(alpha: 0.14), c.calm.withValues(alpha: 0.32))
+            : assessment.submissionStatus == SubmissionStatus.notSubmitted
+                ? ('Not submitted', c.solarGold, c.solarGold.withValues(alpha: 0.14), Colors.transparent)
+                : (assessment.source.label, secondaryInk, c.surfaceElevated, c.hairline);
+
+    return Semantics(
       selected: isSelected,
-      child: DecoratedBox(
-        decoration: BoxDecoration(borderRadius: ObservatoryRadius.card, boxShadow: cardShadow),
-        child: Material(
-          color: isSelected ? c.surfaceElevated : c.surface,
-          borderRadius: ObservatoryRadius.card,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: ObservatoryRadius.card,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: ObservatoryRadius.card,
-                border: Border.all(color: borderColor, width: isSelected ? 1.5 : 1),
-              ),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Material(
+        color: isSelected ? c.surfaceElevated : c.surface,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(15, 13, 10, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: borderColor, width: isSelected ? 1.5 : 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Container(
-                      width: 4,
-                      decoration: BoxDecoration(
-                        color: isDismissed ? c.hairlineStrong : subjectColor,
-                        borderRadius: const BorderRadius.horizontal(left: Radius.circular(11)),
-                      ),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    if (assessment.isPinned) ...[
+                      Icon(Icons.push_pin_rounded, size: 14, color: c.solarGold),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: subjectColor.withValues(alpha: isDark ? 0.15 : 0.10),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Row(
-                              children: [
-                                if (assessment.isPinned) ...[
-                                  Icon(Icons.push_pin_rounded, size: 14, color: c.solarGold),
-                                  const SizedBox(width: 5),
-                                ],
-                                Expanded(
-                                  child: Text(
-                                    subjectLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDismissed ? c.inkMuted : c.ink,
-                                      decoration: isDone ? TextDecoration.lineThrough : null,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: urgencyCol.withValues(alpha: 0.13),
-                                    borderRadius: ObservatoryRadius.chip,
-                                  ),
-                                  child: Text(
-                                    isDone ? lifecycle.label : countdown,
-                                    style: ObservatoryType.mono(
-                                      context,
-                                      size: 11.5,
-                                      weight: FontWeight.w600,
-                                      color: urgencyCol,
-                                    ),
-                                  ),
-                                ),
-                                if (!isReadOnly)
-                                  PopupMenuButton<String>(
-                                    tooltip: 'Actions for ${assessment.title}',
-                                    icon: Icon(Icons.more_vert_rounded, size: 18, color: c.inkMuted),
-                                    onSelected: (act) {
-                                      HapticFeedback.selectionClick();
-                                      switch (act) {
-                                        case 'done': onToggleDone();
-                                        case 'edit': onEdit();
-                                        case 'pin': onTogglePin();
-                                        case 'dismiss': onDismissOrRestore();
-                                      }
-                                    },
-                                    itemBuilder: (_) => [
-                                      PopupMenuItem(value: 'done', child: Text(isDone ? 'Mark active' : 'Mark done')),
-                                      const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                                      PopupMenuItem(value: 'pin', child: Text(assessment.isPinned ? 'Unpin' : 'Pin')),
-                                      PopupMenuItem(value: 'dismiss', child: Text(isDismissed ? 'Restore' : 'Dismiss')),
-                                    ],
-                                  ),
-                              ],
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: isDismissed ? c.inkMuted : subjectColor,
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              assessment.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 13.5, color: isDismissed ? c.inkMuted : c.ink),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(dateText, style: ObservatoryType.mono(context, size: 11.5)),
-                                Text(formatRoomLabel(assessment.room), style: ObservatoryType.mono(context, size: 11.5)),
-                                Text(assessment.type.label, style: TextStyle(fontSize: 11.5, color: c.inkMuted)),
-                                if (totalTopicsCount > 0)
-                                  Text(
-                                    '$completedTopicsCount/$totalTopicsCount topics',
-                                    style: ObservatoryType.mono(
-                                      context,
-                                      size: 11,
-                                      color: completedTopicsCount == totalTopicsCount ? c.calm : c.inkMuted,
-                                    ),
-                                  ),
-                                if (assessment.weightPercent != null && assessment.weightPercent! > 0)
-                                  Text(
-                                    '${assessment.weightPercent!.toStringAsFixed(0)}%',
-                                    style: ObservatoryType.mono(context, size: 11, color: c.inkMuted),
-                                  ),
-                                if (isConflict)
-                                  _Badge('Conflict', c.critical)
-                                else if (assessment.effectiveConfidence == ConfidenceTier.inferred)
-                                  _Badge('Inferred', c.high)
-                                else if (assessment.effectiveConfidence == ConfidenceTier.corroborated)
-                                  _Badge('Confirmed', c.calm),
-                                if (hasOverride) _Badge('Edited by you', c.accent),
-                              ],
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                subjectLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Color.lerp(subjectColor, Colors.white, 0.32)!
+                                      : Color.lerp(subjectColor, Colors.black, 0.12)!,
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       ),
                     ),
+                    const Spacer(),
+                    if (!isDone && !isDismissed && countdown.isNotEmpty) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: c.surfaceElevated,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: c.hairline),
+                        ),
+                        child: Text(
+                          countdown,
+                          style: ObservatoryType.mono(context, size: 11, weight: FontWeight.w700, color: secondaryInk),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: statusBg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: statusBorder == Colors.transparent ? null : Border.all(color: statusBorder),
+                      ),
+                      child: Text(statusLabel, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: statusFg)),
+                    ),
+                    if (!isReadOnly)
+                      PopupMenuButton<String>(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        tooltip: 'Actions for ${assessment.title}',
+                        icon: Icon(Icons.more_vert_rounded, size: 18, color: c.inkMuted),
+                        onSelected: (act) {
+                          HapticFeedback.selectionClick();
+                          switch (act) {
+                            case 'done': onToggleDone();
+                            case 'edit': onEdit();
+                            case 'pin': onTogglePin();
+                            case 'dismiss': onDismissOrRestore();
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: 'done', child: Text(isDone ? 'Mark active' : 'Mark done')),
+                          const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                          PopupMenuItem(value: 'pin', child: Text(assessment.isPinned ? 'Unpin' : 'Pin')),
+                          PopupMenuItem(value: 'dismiss', child: Text(isDismissed ? 'Restore' : 'Dismiss')),
+                        ],
+                      ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Text(
+                    assessment.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                      color: isDismissed ? c.inkMuted : c.ink,
+                      decoration: isDone ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Divider(height: 1, color: c.hairline),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.only(right: 5),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '$dateText · $roomText',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ObservatoryType.mono(context, size: 11.5, color: secondaryInk),
+                        ),
+                      ),
+                      if (hasOverride) ...[
+                        const SizedBox(width: 6),
+                        _ChipTag('Edited by you', c.accent),
+                      ] else if (!isConflict && assessment.effectiveConfidence == ConfidenceTier.inferred) ...[
+                        const SizedBox(width: 6),
+                        _ChipTag('Inferred', c.high),
+                      ] else if (!isConflict && assessment.effectiveConfidence == ConfidenceTier.corroborated) ...[
+                        const SizedBox(width: 6),
+                        _ChipTag('Confirmed', c.calm),
+                      ],
+                      if (totalTopicsCount > 0) ...[
+                        const SizedBox(width: 8),
+                        _DesktopTopicDots(done: completedTopicsCount, total: totalTopicsCount),
+                      ] else if (assessment.weightPercent != null && assessment.weightPercent! > 0) ...[
+                        const SizedBox(width: 8),
+                        _ChipTag('${assessment.weightPercent!.toStringAsFixed(0)}%', secondaryInk),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
-
-    if (!isCompact || isReadOnly) return card;
-
-    return Dismissible(
-      key: ValueKey('swipe_${assessment.id}'),
-      background: _SwipeBg(color: c.calm, icon: Icons.check_circle_outline, label: isDone ? 'Active' : 'Done', alignLeft: true),
-      secondaryBackground: _SwipeBg(color: c.high, icon: Icons.visibility_off_outlined, label: isDismissed ? 'Restore' : 'Dismiss', alignLeft: false),
-      confirmDismiss: (dir) async {
-        await HapticFeedback.lightImpact();
-        if (dir == DismissDirection.startToEnd) {
-          onToggleDone();
-        } else {
-          onDismissOrRestore();
-        }
-        return false;
-      },
-      child: card,
-    );
   }
 }
 
-class _Badge extends StatelessWidget {
-  const _Badge(this.label, this.color);
+class _ChipTag extends StatelessWidget {
+  const _ChipTag(this.label, this.color);
   final String label;
   final Color color;
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
     decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.12),
-      borderRadius: ObservatoryRadius.chip,
+      color: color.withValues(alpha: 0.13),
+      borderRadius: BorderRadius.circular(999),
     ),
-    child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+    child: Text(label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color)),
   );
 }
 
-class _SwipeBg extends StatelessWidget {
-  const _SwipeBg({required this.color, required this.icon, required this.label, required this.alignLeft});
-  final Color color;
-  final IconData icon;
-  final String label;
-  final bool alignLeft;
+class _DesktopTopicDots extends StatelessWidget {
+  const _DesktopTopicDots({required this.done, required this.total});
+  final int done, total;
 
   @override
-  Widget build(BuildContext context) => Container(
-    alignment: alignLeft ? Alignment.centerLeft : Alignment.centerRight,
-    padding: const EdgeInsets.symmetric(horizontal: 18),
-    decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: ObservatoryRadius.card),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 18, color: color),
-        const SizedBox(width: 6),
-        Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    final dotCount = total.clamp(1, 5);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: c.surfaceElevated,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: c.hairline),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < dotCount; i++) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: i < done ? c.accent : Colors.transparent,
+                border: Border.all(color: i < done ? c.accent : c.inkMuted, width: 1.3),
+              ),
+            ),
+            if (i < dotCount - 1) const SizedBox(width: 3),
+          ],
+          const SizedBox(width: 5),
+          Text('$done/$total', style: ObservatoryType.mono(context, size: 11, weight: FontWeight.w700, color: c.ink)),
+        ],
+      ),
+    );
+  }
 }

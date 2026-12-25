@@ -222,8 +222,8 @@ class _RailItem extends StatelessWidget {
               if (badgeCount > 0)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(99)),
-                  child: Text('$badgeCount', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onPrimary)),
+                  decoration: BoxDecoration(color: const Color(0xFFDC2626), borderRadius: BorderRadius.circular(99)),
+                  child: Text('$badgeCount', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
                 ),
             ],
           ),

@@ -97,7 +97,7 @@ class _DesktopCosmosStage extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.22),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: ObservatoryRadius.pill,
                     border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
                   ),
                   child: Row(
@@ -121,7 +121,7 @@ class _DesktopCosmosStage extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: ObservatoryRadius.pill,
                     border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
                   ),
                   child: Text(
@@ -151,10 +151,12 @@ class _DesktopCosmosStage extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.all(28),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xEB080C16) : c.surface.withValues(alpha: 0.96),
+                            color: isDark
+                                ? ObservatoryColors.obsidianNight.surface.withValues(alpha: 0.92)
+                                : c.surface.withValues(alpha: 0.96),
                             borderRadius: BorderRadius.circular(24),
                             border: Border.all(
-                              color: isDark ? const Color(0xFF1F2D48) : c.hairline,
+                              color: isDark ? ObservatoryColors.obsidianNight.hairlineStrong : c.hairline,
                               width: 1.1,
                             ),
                             boxShadow: [
@@ -189,8 +191,10 @@ class _EditorialStoryColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = themeMode != AppThemeMode.solarDawn;
+    final dark = ObservatoryColors.obsidianNight;
+    final dawn = ObservatoryColors.solarDawn;
     const headColor = Colors.white;
-    final subColor = isDark ? const Color(0xFFCBD5E1) : Colors.white.withValues(alpha: 0.88);
+    final subColor = isDark ? dark.inkSecondary : Colors.white.withValues(alpha: 0.88);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,18 +203,18 @@ class _EditorialStoryColumn extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
-            color: (isDark ? const Color(0xFF1E3A8A) : Colors.white).withValues(alpha: isDark ? 0.35 : 0.82),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: (isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB)).withValues(alpha: 0.35)),
+            color: (isDark ? dawn.accent : Colors.white).withValues(alpha: isDark ? 0.35 : 0.82),
+            borderRadius: ObservatoryRadius.pill,
+            border: Border.all(color: (isDark ? dark.accent : dawn.accent).withValues(alpha: 0.35)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.auto_awesome_rounded, size: 13, color: Color(0xFFF59E0B)),
+              Icon(Icons.auto_awesome_rounded, size: 13, color: dark.solarGold),
               const SizedBox(width: 7),
               Text(
                 'Celestial Observatory · Local-First',
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: isDark ? const Color(0xFFBFDBFE) : const Color(0xFF1E3A8A)),
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: isDark ? dark.accent : dawn.accent),
               ),
             ],
           ),
@@ -248,20 +252,24 @@ class _TrustChip extends StatelessWidget {
   final bool isDark;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-    decoration: BoxDecoration(
-      color: isDark ? const Color(0xCC0A0F1C) : Colors.white.withValues(alpha: 0.78),
-      borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: isDark ? const Color(0xFF1D2940) : const Color(0xFFCBD5E1)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.verified_user_outlined, size: 13, color: Color(0xFF10B981)),
-        const SizedBox(width: 6),
-        Text(label, style: ObservatoryType.mono(context, size: 11, color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155))),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final dark = ObservatoryColors.obsidianNight;
+    final dawn = ObservatoryColors.solarDawn;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: isDark ? dark.surface.withValues(alpha: 0.80) : Colors.white.withValues(alpha: 0.78),
+        borderRadius: ObservatoryRadius.pill,
+        border: Border.all(color: isDark ? dark.hairlineStrong : dawn.hairlineStrong),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.verified_user_rounded, size: 13, color: dark.calm),
+          const SizedBox(width: 6),
+          Text(label, style: ObservatoryType.mono(context, size: 11, color: isDark ? dark.inkSecondary : dawn.inkSecondary)),
+        ],
+      ),
+    );
+  }
 }

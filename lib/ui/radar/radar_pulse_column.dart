@@ -53,7 +53,7 @@ class RadarPulseColumn extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final colBg = isDark ? const Color(0xFF03050A) : c.rail.withValues(alpha: 0.72);
+    final colBg = isDark ? c.commandBar : c.rail.withValues(alpha: 0.72);
     final nextCourse = nextUp == null ? null : appState.schedule.findCourse(nextUp!.courseId);
 
     return Container(
@@ -79,7 +79,7 @@ class RadarPulseColumn extends StatelessWidget {
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
               color: c.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: ObservatoryRadius.sheet,
               border: Border.all(color: c.hairline),
             ),
             child: MiniMonthCalendar(

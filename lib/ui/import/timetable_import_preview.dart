@@ -29,7 +29,7 @@ class SharedImageBanner extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: c.surfaceElevated,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: ObservatoryRadius.card,
         border: Border.all(color: c.hairline),
       ),
       child: Row(
@@ -193,7 +193,7 @@ class TimetableResultPreview extends StatelessWidget {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: c.solarGold.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: ObservatoryRadius.card,
                 border: Border.all(color: c.solarGold.withValues(alpha: 0.5)),
               ),
               child: Column(

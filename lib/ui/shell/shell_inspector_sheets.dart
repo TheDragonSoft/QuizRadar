@@ -29,13 +29,24 @@ void showAssessmentInspectorSheet(BuildContext context, Assessment assessment) {
       builder: (ctx, sc) => Container(
         decoration: BoxDecoration(
           color: ctx.obs.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          border: Border.all(color: ctx.obs.hairline),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(ObservatoryRadius.lg)),
+          border: Border(
+            top: BorderSide(color: ctx.obs.hairlineStrong),
+            left: BorderSide(color: ctx.obs.hairline),
+            right: BorderSide(color: ctx.obs.hairline),
+          ),
         ),
-        child: AssessmentInspector(
-          assessment: assessment,
-          scrollController: sc,
-          onClose: () => Navigator.of(ctx).pop(),
+        child: Column(
+          children: [
+            const _SheetDragHandle(),
+            Expanded(
+              child: AssessmentInspector(
+                assessment: assessment,
+                scrollController: sc,
+                onClose: () => Navigator.of(ctx).pop(),
+              ),
+            ),
+          ],
         ),
       ),
     ),
@@ -64,14 +75,45 @@ void showChangeInspectorSheet(BuildContext context, ChangeEvent event) {
     builder: (ctx) => Container(
       decoration: BoxDecoration(
         color: ctx.obs.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        border: Border.all(color: ctx.obs.hairline),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(ObservatoryRadius.lg)),
+        border: Border(
+          top: BorderSide(color: ctx.obs.hairlineStrong),
+          left: BorderSide(color: ctx.obs.hairline),
+          right: BorderSide(color: ctx.obs.hairline),
+        ),
       ),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-      child: SingleChildScrollView(
-        child: ChangeInspector(
-          event: event,
-          onClose: () => Navigator.of(ctx).pop(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _SheetDragHandle(),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+              child: ChangeInspector(
+                event: event,
+                onClose: () => Navigator.of(ctx).pop(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _SheetDragHandle extends StatelessWidget {
+  const _SheetDragHandle();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10, bottom: 6),
+    child: Center(
+      child: Container(
+        width: 36,
+        height: 4,
+        decoration: BoxDecoration(
+          color: context.obs.hairlineStrong,
+          borderRadius: ObservatoryRadius.pill,
         ),
       ),
     ),
@@ -83,8 +125,8 @@ void _showTabletSideSheet(BuildContext context, WidgetBuilder builder) {
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Close inspector',
-    barrierColor: Colors.black.withValues(alpha: 0.36),
-    transitionDuration: const Duration(milliseconds: 180),
+    barrierColor: Theme.of(context).colorScheme.shadow.withValues(alpha: 0.36),
+    transitionDuration: ObservatoryMotion.resolve(context, ObservatoryMotion.sheetEnter),
     pageBuilder: (ctx, _, __) => Align(
       alignment: Alignment.centerRight,
       child: SafeArea(
@@ -104,10 +146,18 @@ void _showTabletSideSheet(BuildContext context, WidgetBuilder builder) {
         ),
       ),
     ),
-    transitionBuilder: (_, anim, __, page) => SlideTransition(
-      position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero)
-          .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-      child: page,
-    ),
+    transitionBuilder: (ctx, anim, __, page) {
+      if (ObservatoryMotion.isReduced(ctx)) return page;
+      return SlideTransition(
+        position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: anim,
+            curve: ObservatoryMotion.enterCurve,
+            reverseCurve: ObservatoryMotion.exitCurve,
+          ),
+        ),
+        child: page,
+      );
+    },
   );
 }

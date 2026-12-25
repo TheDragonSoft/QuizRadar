@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import '../shell/mobile_chrome.dart';
 
 /// Mobile Courses Hub (`< 600px`) with constellation sky header and tactile
-/// 18px metric cards matching the approved hybrid phone UI.
+/// metric cards matching the approved hybrid phone UI.
 class MobileCoursesView extends StatelessWidget {
   const MobileCoursesView({
     super.key,
@@ -62,12 +63,12 @@ class MobileCoursesView extends StatelessWidget {
               if (canMerge)
                 InkWell(
                   onTap: () => onMergeCourse(appState.courses.first),
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: ObservatoryRadius.pill,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.60),
-                      borderRadius: BorderRadius.circular(999),
+                      color: ObservatorySkyTokens.glassPillDark,
+                      borderRadius: ObservatoryRadius.pill,
                       border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
                     ),
                     child: const Text(
@@ -80,14 +81,19 @@ class MobileCoursesView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        if (appState.courses.isEmpty)
+        if (appState.courses.isEmpty && appState.isSyncing)
+          const Padding(
+            padding: EdgeInsets.all(ObservatorySpace.lg),
+            child: CoursesListSkeleton(),
+          )
+        else if (appState.courses.isEmpty)
           Padding(
             padding: const EdgeInsets.all(16),
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: c.surface,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: ObservatoryRadius.sheet,
                 border: Border.all(color: c.hairline),
               ),
               child: Column(
@@ -180,90 +186,75 @@ class _MobileCourseCard extends StatelessWidget {
       if (!course.id.startsWith('course_') && (course.instructorName == null || course.instructorName!.isEmpty)) course.id,
     ].join(' · ');
 
-    return Material(
-      color: c.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(15, 13, 12, 13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: c.hairline),
-          ),
-          child: Column(
+    return ObservatoryInteractiveCard(
+      onTap: onTap,
+      haptic: true,
+      borderRadius: ObservatoryRadius.sheet,
+      padding: const EdgeInsets.fromLTRB(15, 13, 12, 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          course.displayName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink),
-                        ),
-                        if (metaLine.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(metaLine, style: TextStyle(fontSize: 12, color: c.inkMuted)),
-                        ],
-                      ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      course.displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink),
                     ),
-                  ),
-                  if (attPct != null) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                      decoration: BoxDecoration(
-                        color: (belowAtt ? c.critical : c.calm).withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: (belowAtt ? c.critical : c.calm).withValues(alpha: 0.35)),
-                      ),
-                      child: Text(
-                        '${attPct.toStringAsFixed(1)}% Att.',
-                        style: ObservatoryType.mono(
-                          context,
-                          size: 11,
-                          weight: FontWeight.w800,
-                          color: belowAtt ? c.critical : c.calm,
-                        ),
-                      ),
-                    ),
+                    if (metaLine.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(metaLine, style: TextStyle(fontSize: 12, color: c.inkMuted)),
+                    ],
                   ],
-                  if (!isReadOnly)
-                    PopupMenuButton<String>(
-                      padding: EdgeInsets.zero,
-                      tooltip: 'Options for ${course.displayName}',
-                      icon: Icon(Icons.more_vert_rounded, size: 18, color: c.inkMuted),
-                      onSelected: (v) {
-                        if (v == 'edit') onEdit();
-                        if (v == 'merge') onMerge();
-                        if (v == 'delete') onDelete();
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        if (canMerge) const PopupMenuItem(value: 'merge', child: Text('Merge duplicate…')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete', style: TextStyle(color: c.critical))),
-                      ],
-                    ),
-                ],
+                ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(child: _MetricTile(label: latestGradeLabel, value: latestGrade, mono: true)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _MetricTile(label: 'Upcoming', value: nextTitle, mono: false)),
-                ],
-              ),
+              if (attPct != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                  decoration: BoxDecoration(
+                    color: (belowAtt ? c.critical : c.calm).withValues(alpha: 0.14),
+                    borderRadius: ObservatoryRadius.pill,
+                    border: Border.all(color: (belowAtt ? c.critical : c.calm).withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    '${attPct.toStringAsFixed(1)}% Att.',
+                    style: ObservatoryType.mono(context, size: 11, weight: FontWeight.w800, color: belowAtt ? c.critical : c.calm),
+                  ),
+                ),
+              ],
+              if (!isReadOnly)
+                ObservatoryPopupMenuButton<String>(
+                  tooltip: 'Options for ${course.displayName}',
+                  onSelected: (v) {
+                    if (v == 'edit') onEdit();
+                    if (v == 'merge') onMerge();
+                    if (v == 'delete') onDelete();
+                  },
+                  actions: [
+                    const ObservatoryMenuAction(value: 'edit', label: 'Edit', icon: Icons.edit_rounded),
+                    if (canMerge)
+                      const ObservatoryMenuAction(value: 'merge', label: 'Merge duplicate…', icon: Icons.merge_rounded),
+                    const ObservatoryMenuAction(value: 'delete', label: 'Delete', icon: Icons.delete_outline_rounded, destructive: true, dividerBefore: true),
+                  ],
+                ),
             ],
           ),
-        ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _MetricTile(label: latestGradeLabel, value: latestGrade, mono: true)),
+              const SizedBox(width: 8),
+              Expanded(child: _MetricTile(label: 'Upcoming', value: nextTitle, mono: false)),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -279,7 +270,7 @@ class _MetricTile extends StatelessWidget {
     final c = context.obs;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(color: c.surfaceElevated, borderRadius: BorderRadius.circular(12), border: Border.all(color: c.hairline)),
+      decoration: BoxDecoration(color: c.surfaceElevated, borderRadius: ObservatoryRadius.card, border: Border.all(color: c.hairline)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: c.inkMuted)),
         const SizedBox(height: 2),

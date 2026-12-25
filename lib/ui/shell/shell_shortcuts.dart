@@ -5,6 +5,7 @@ import '../../core/models/models.dart';
 import '../../platform/android_share.dart';
 import '../../state/app_controller.dart';
 import '../import/timetable_import_dialog.dart';
+import '../shared/observatory_ui.dart';
 import 'app_shell.dart';
 
 /// Builds global keyboard shortcut bindings for `AppShell` (`UC-10.4`),
@@ -69,34 +70,32 @@ Future<void> handleSharedImageIntake(
 }) async {
   if (!event.hasImage) {
     final msg = event.error?.userMessage ?? SharedImageError.readFailed.userMessage;
-    ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(msg)));
+    showObservatoryToast(context, msg, isError: true);
     return;
   }
   if (semState?.isViewingArchived ?? false) {
     final activeName = semState?.activeSemester.name ?? kDefaultSemesterName;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: const Text('You are viewing an archived semester (read-only).'),
-        action: SnackBarAction(
-          label: 'Switch to $activeName & import',
-          onPressed: () {
-            onReturnToActive();
-            showTimetableImport(
-              context,
-              initialBytes: event.bytes,
-              initialMimeType: event.mimeType,
-              initialFileName: event.filename,
-            );
-          },
-        ),
-      ));
+    showObservatoryToast(
+      context,
+      'You are viewing an archived semester (read-only).',
+      actionLabel: 'Switch to $activeName & import',
+      onAction: () {
+        onReturnToActive();
+        showTimetableImport(
+          context,
+          initialBytes: event.bytes,
+          initialMimeType: event.mimeType,
+          initialFileName: event.filename,
+        );
+      },
+    );
     return;
   }
   if (isTimetableImportOpen) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Close the current timetable import before sharing another image.')));
+    showObservatoryToast(
+      context,
+      'Close the current timetable import before sharing another image.',
+    );
     return;
   }
   await showTimetableImport(

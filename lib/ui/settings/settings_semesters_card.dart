@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import 'settings_semester_editor_dialog.dart';
 
 /// Semesters management card (`UC-01.3`–`UC-01.7`): Create, Edit, Switch Active,
@@ -12,45 +13,22 @@ class SettingsSemestersCard extends ConsumerWidget {
   const SettingsSemestersCard({super.key, required this.onStatus});
   final ValueChanged<String> onStatus;
 
-  Future<void> _confirmArchive(
-    BuildContext context,
-    WidgetRef ref,
-    Semester sem,
-  ) async {
-    final preview = await ref
-        .read(semesterNotifierProvider.notifier)
-        .previewArchive(sem.id);
+  Future<void> _confirmArchive(BuildContext context, WidgetRef ref, Semester sem) async {
+    final preview = await ref.read(semesterNotifierProvider.notifier).previewArchive(sem.id);
     if (!context.mounted) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Archive ${sem.name}?'),
-        content: Text(preview.summary()),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Archive'),
-          ),
-        ],
-      ),
+    final ok = await showObservatoryConfirmDialog(
+      context,
+      title: 'Archive ${sem.name}?',
+      body: preview.summary(),
+      confirmLabel: 'Archive',
     );
-    if (ok != true) return;
+    if (!ok) return;
     await ref.read(semesterNotifierProvider.notifier).archiveSemester(sem.id);
     onStatus('Archived ${sem.name}.');
   }
 
-  Future<void> _confirmDelete(
-    BuildContext context,
-    WidgetRef ref,
-    Semester sem,
-  ) async {
-    final preview = await ref
-        .read(semesterNotifierProvider.notifier)
-        .previewDelete(sem.id);
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref, Semester sem) async {
+    final preview = await ref.read(semesterNotifierProvider.notifier).previewDelete(sem.id);
     if (!context.mounted) return;
     var acknowledged = !preview.requiresExplicitConfirmation;
     final ok = await showDialog<bool>(
@@ -58,13 +36,23 @@ class SettingsSemestersCard extends ConsumerWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final c = ctx.obs;
-          return AlertDialog(
-            title: Text('Delete ${sem.name}?'),
-            content: Column(
+          return ObservatoryDialogFrame(
+            title: 'Delete ${sem.name}?',
+            icon: Icons.warning_amber_rounded,
+            iconColor: c.critical,
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: c.critical, foregroundColor: Theme.of(ctx).colorScheme.onError),
+                onPressed: acknowledged ? () => Navigator.pop(ctx, true) : null,
+                child: const Text('Delete'),
+              ),
+            ],
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(preview.summary()),
+                Text(preview.summary(), style: Theme.of(ctx).textTheme.bodyMedium),
                 if (preview.requiresExplicitConfirmation) ...[
                   const SizedBox(height: 10),
                   CheckboxListTile(
@@ -72,25 +60,11 @@ class SettingsSemestersCard extends ConsumerWidget {
                     controlAffinity: ListTileControlAffinity.leading,
                     value: acknowledged,
                     onChanged: (v) => setState(() => acknowledged = v ?? false),
-                    title: const Text(
-                      'I understand this permanently deletes this semester and its assessments.',
-                      style: TextStyle(fontSize: 13),
-                    ),
+                    title: const Text('I understand this permanently deletes this semester and its assessments.', style: TextStyle(fontSize: 13)),
                   ),
                 ],
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: c.critical),
-                onPressed: acknowledged ? () => Navigator.pop(ctx, true) : null,
-                child: const Text('Delete'),
-              ),
-            ],
           );
         },
       ),
@@ -251,25 +225,22 @@ class _SemesterRow extends StatelessWidget {
             TextButton(onPressed: onSwitchActive, child: const Text('Activate')),
           if (sem.isArchived && !isViewing)
             TextButton(onPressed: onInspect, child: const Text('Inspect')),
-          PopupMenuButton<String>(
+          ObservatoryPopupMenuButton<String>(
             tooltip: 'Options for ${sem.name}',
-            icon: Icon(Icons.more_vert_rounded, size: 18, color: c.inkMuted),
             onSelected: (v) {
               if (v == 'edit') onEdit();
               if (v == 'archive') onArchiveToggle();
               if (v == 'delete') onDelete();
             },
-            itemBuilder: (_) => [
-              if (!sem.isArchived) const PopupMenuItem(value: 'edit', child: Text('Edit')),
-              PopupMenuItem(
+            actions: [
+              if (!sem.isArchived) const ObservatoryMenuAction(value: 'edit', label: 'Edit', icon: Icons.edit_rounded),
+              ObservatoryMenuAction(
                 value: 'archive',
-                child: Text(sem.isArchived ? 'Unarchive' : 'Archive'),
+                label: sem.isArchived ? 'Unarchive' : 'Archive',
+                icon: sem.isArchived ? Icons.unarchive_rounded : Icons.archive_rounded,
               ),
               if (canDelete)
-                PopupMenuItem(
-                  value: 'delete',
-                  child: Text('Delete', style: TextStyle(color: c.critical)),
-                ),
+                const ObservatoryMenuAction(value: 'delete', label: 'Delete', icon: Icons.delete_outline_rounded, destructive: true, dividerBefore: true),
             ],
           ),
         ],

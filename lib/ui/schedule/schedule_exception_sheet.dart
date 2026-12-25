@@ -5,7 +5,7 @@ import '../../core/models/models.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 import 'schedule_screen.dart';
 
 /// Opens the Per-Date Exception sheet (`UC-03.6` Cancel, `UC-03.7` Move Time/Room)
@@ -28,30 +28,17 @@ Future<void> showScheduleExceptionSheet(
         backgroundColor: ctx.obs.surface,
         shape: RoundedRectangleBorder(
           borderRadius: ObservatoryRadius.sheet,
-          side: BorderSide(color: ctx.obs.hairline),
+          side: BorderSide(color: ctx.obs.hairlineStrong),
         ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: body,
-        ),
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460), child: body),
       ),
     );
   }
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-      child: Container(
-        decoration: BoxDecoration(
-          color: ctx.obs.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          border: Border.all(color: ctx.obs.hairline),
-        ),
-        child: body,
-      ),
+  return showObservatorySheet<void>(
+    context,
+    builder: (_) => ObservatorySheetFrame(
+      contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: body,
     ),
   );
 }
@@ -209,10 +196,12 @@ class _ExceptionSheetBodyState extends ConsumerState<_ExceptionSheetBody> {
             ),
             const SizedBox(height: 12),
           ] else if (courses.isNotEmpty) ...[
-            DropdownButtonFormField<String>(
+            Text('Course', style: Theme.of(context).textTheme.labelMedium),
+            const SizedBox(height: 5),
+            ObservatoryDropdown<String>(
               isExpanded: true,
-              initialValue: courses.any((x) => x.id == _courseId) ? _courseId : courses.first.id,
-              decoration: const InputDecoration(labelText: 'Course'),
+              semanticLabel: 'Course',
+              value: courses.any((x) => x.id == _courseId) ? _courseId! : courses.first.id,
               items: [
                 for (final crs in courses)
                   DropdownMenuItem(value: crs.id, child: Text(crs.displayName, overflow: TextOverflow.ellipsis)),

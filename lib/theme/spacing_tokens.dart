@@ -18,5 +18,12 @@ class ObservatoryRadius {
   static const BorderRadius chip = BorderRadius.all(Radius.circular(sm));
   static const BorderRadius card = BorderRadius.all(Radius.circular(md));
   static const BorderRadius sheet = BorderRadius.all(Radius.circular(lg));
-  static const BorderRadius pill = BorderRadius.all(Radius.circular(99));
+  static const BorderRadius pill = BorderRadius.all(Radius.circular(999));
+}
+
+/// Touch and pointer hit-target minimums for mobile and desktop surfaces.
+class ObservatoryTouch {
+  static const double mobileMin = 48.0;
+  static const double desktopMin = 36.0;
+  static const double gap = 8.0;
 }

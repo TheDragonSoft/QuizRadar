@@ -4,27 +4,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 
 /// Opens the Add / Edit Course modal sheet (`UC-02.1`, `UC-02.2`, `UC-02.5`).
 Future<void> showCourseEditorSheet(
   BuildContext context, {
   Course? existing,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  backgroundColor: Colors.transparent,
-  builder: (ctx) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-    child: Container(
-      decoration: BoxDecoration(
-        color: ctx.obs.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        border: Border.all(color: ctx.obs.hairline),
-      ),
-      child: _CourseEditorBody(existing: existing),
-    ),
+}) => showObservatorySheet<void>(
+  context,
+  builder: (_) => ObservatorySheetFrame(
+    title: existing != null ? 'Edit course' : 'Add course',
+    showCloseButton: true,
+    contentPadding: EdgeInsets.zero,
+    child: _CourseEditorBody(existing: existing),
   ),
 );
 
@@ -130,8 +122,6 @@ class _CourseEditorBodyState extends ConsumerState<_CourseEditorBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(isEdit ? 'Edit course' : 'Add course', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 14),
           TextField(
             controller: _nameCtrl,
             decoration: const InputDecoration(labelText: 'Full subject name', hintText: 'e.g. Software Engineering'),

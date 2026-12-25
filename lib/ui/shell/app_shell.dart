@@ -11,21 +11,21 @@ import '../../theme/ambient_starfield.dart';
 import '../../theme/tokens.dart';
 import '../courses/course_editor_sheet.dart';
 import '../courses/courses_screen.dart';
-import '../detail/detail_inspector.dart';
 import '../import/timetable_import_dialog.dart';
 import '../radar/assessment_form_sheet.dart';
 import '../radar/radar_screen.dart';
+import '../schedule/custom_event_sheet.dart';
 import '../schedule/schedule_screen.dart';
 import '../settings/settings_screen.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 import 'command_palette.dart';
 import 'desktop_sidebar.dart';
 import 'mobile_add_sheet.dart';
 import 'mobile_floating_dock.dart';
+import 'shell_inspector_pane.dart';
 import 'shell_inspector_sheets.dart';
 import 'shell_shortcuts.dart';
 import 'shell_status_banners.dart';
-import '../schedule/custom_event_sheet.dart';
 
 enum AppTab { radar, schedule, courses, settings }
 
@@ -190,7 +190,15 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
           ShellStatusBanners(onOpenSettings: () => setState(() => _tab = AppTab.settings)),
           Expanded(
             child: MediaQuery.removePadding(context: context, removeTop: hasMobileBanner, child: AnimatedSwitcher(
-              duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 170),
+              duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
+              switchInCurve: ObservatoryMotion.enterCurve,
+              switchOutCurve: ObservatoryMotion.exitCurve,
+              transitionBuilder: (child, anim) => ObservatoryMotion.isReduced(context)
+                  ? child
+                  : FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim), child: child),
+                    ),
               child: KeyedSubtree(
                 key: ValueKey(_tab),
                 child: switch (_tab) {
@@ -223,20 +231,13 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       ]),
     );
 
-    final inspectorPane = (dockInspector && (liveSelected != null || _selectedChange != null))
-        ? [
-            VerticalDivider(width: 1, thickness: 1, color: c.hairline),
-            SizedBox(
-              width: width >= 1180 ? 390.0 : (isDesktop ? 340.0 : 320.0),
-              child: Material(
-                color: c.surface,
-                child: liveSelected != null
-                    ? AssessmentInspector(assessment: liveSelected, onClose: () => setState(() => _selectedAssessment = null))
-                    : SingleChildScrollView(child: ChangeInspector(event: _selectedChange!, onClose: () => setState(() => _selectedChange = null))),
-              ),
-            ),
-          ]
-        : const <Widget>[];
+    final inspectorPane = dockInspector
+        ? ShellInspectorPane(
+            width: width >= 1180 ? 390.0 : (isDesktop ? 340.0 : 320.0),
+            assessment: liveSelected, change: liveSelected == null ? _selectedChange : null,
+            onClose: () => setState(() { _selectedAssessment = null; _selectedChange = null; }),
+          )
+        : const SizedBox.shrink();
 
     return CallbackShortcuts(
       bindings: buildShellShortcuts(
@@ -258,7 +259,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
                 ),
                 VerticalDivider(width: 1, thickness: 1, color: c.hairline),
                 Expanded(child: tabBody),
-                ...inspectorPane,
+                inspectorPane,
               ])
             : isTablet
                 ? SafeArea(child: Row(children: [
@@ -270,25 +271,22 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
                     ),
                     VerticalDivider(width: 1, thickness: 1, color: c.hairline),
                     Expanded(child: tabBody),
-                    ...inspectorPane,
+                    inspectorPane,
                   ]))
                 : Stack(children: [
                     Positioned.fill(child: tabBody),
                     if (MediaQuery.viewInsetsOf(context).bottom < 100)
-                      Positioned(
-                        left: 0, right: 0, bottom: 0,
-                        child: MobileFloatingDock(
-                          activeTab: _tab, unseenCount: appState.unseenChangeCount, isReadOnly: appState.isViewingArchived,
-                          onSelectTab: (t) => setState(() => _tab = t),
-                          onTapFab: () => showMobileFabAddSheet(
-                            context, activeTab: _tab,
-                            onAddAssessment: () => _openNewAssessment(appState),
-                            onAddCourse: () => showCourseEditorSheet(context),
-                            onImportTimetable: () => showTimetableImport(context),
-                            onAddPersonalEvent: () => showCustomEventSheet(context),
-                          ),
+                      Positioned(left: 0, right: 0, bottom: 0, child: MobileFloatingDock(
+                        activeTab: _tab, unseenCount: appState.unseenChangeCount, isReadOnly: appState.isViewingArchived,
+                        onSelectTab: (t) => setState(() => _tab = t),
+                        onTapFab: () => showMobileFabAddSheet(
+                          context, activeTab: _tab,
+                          onAddAssessment: () => _openNewAssessment(appState),
+                          onAddCourse: () => showCourseEditorSheet(context),
+                          onImportTimetable: () => showTimetableImport(context),
+                          onAddPersonalEvent: () => showCustomEventSheet(context),
                         ),
-                      ),
+                      )),
                   ]),
       )),
     );

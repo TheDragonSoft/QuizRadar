@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
@@ -8,6 +7,7 @@ import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../radar/assessment_form_sheet.dart';
 import '../shared/external_link_launcher.dart';
+import '../shared/observatory_ui.dart';
 import 'detail_checklist_notes.dart';
 import 'detail_provenance_conflict.dart';
 
@@ -71,30 +71,26 @@ class AssessmentInspector extends ConsumerWidget {
         // Quick action bar (disabled cleanly on archived terms)
         Semantics(
           enabled: !isReadOnly,
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: isReadOnly ? null : () { HapticFeedback.selectionClick(); ref.read(radarNotifierProvider.notifier).markSubmitted(live.id, submitted: !isDone); },
-                icon: Icon(isDone ? Icons.undo_rounded : Icons.check_rounded, size: 17),
-                label: Text(isDone ? 'Mark active' : 'Mark done'),
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: isReadOnly ? null : () => showAssessmentFormSheet(context, existing: live),
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Edit'),
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: isReadOnly ? null : () { HapticFeedback.selectionClick(); ref.read(radarNotifierProvider.notifier).togglePin(live.id); },
-                icon: Icon(live.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, size: 16, color: live.isPinned ? c.solarGold : null),
-                label: Text(live.isPinned ? 'Pinned' : 'Pin'),
-              ),
-            ],
-          ),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: isReadOnly ? null : () { observatoryHaptic(); ref.read(radarNotifierProvider.notifier).markSubmitted(live.id, submitted: !isDone); },
+              icon: _swapped(context, Icon(isDone ? Icons.undo_rounded : Icons.check_rounded, key: ValueKey(isDone), size: 17)),
+              label: _swapped(context, Text(isDone ? 'Mark active' : 'Mark done', key: ValueKey(isDone))),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: isReadOnly ? null : () => showAssessmentFormSheet(context, existing: live),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('Edit'),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: isReadOnly ? null : () { observatoryHaptic(); ref.read(radarNotifierProvider.notifier).togglePin(live.id); },
+              icon: _swapped(context, Icon(live.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, key: ValueKey(live.isPinned), size: 16, color: live.isPinned ? c.solarGold : null)),
+              label: _swapped(context, Text(live.isPinned ? 'Pinned' : 'Pin', key: ValueKey(live.isPinned))),
+            ),
+          ]),
         ),
         const SizedBox(height: 14),
 
@@ -184,6 +180,14 @@ class AssessmentInspector extends ConsumerWidget {
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: () async {
+                  final ok = await showObservatoryConfirmDialog(
+                    context,
+                    title: 'Delete assessment?',
+                    body: 'Removes "${live.title}" from your radar and schedule. This cannot be undone.',
+                    confirmLabel: 'Delete',
+                    destructive: true,
+                  );
+                  if (!ok || !context.mounted) return;
                   await ref.read(appControllerProvider.notifier).deleteAssessment(live.id);
                   if (context.mounted) onClose();
                 },
@@ -261,6 +265,9 @@ class ChangeInspector extends ConsumerWidget {
     );
   }
 }
+
+Widget _swapped(BuildContext context, Widget child) =>
+    AnimatedSwitcher(duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast), child: child);
 
 class _FactRow extends StatelessWidget {
   const _FactRow(this.label, this.value);

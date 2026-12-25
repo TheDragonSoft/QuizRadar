@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import '../shell/mobile_chrome.dart';
 import 'mobile_settings_subpage.dart';
 
@@ -24,8 +25,8 @@ class MobileSettingsHub extends StatelessWidget {
 
   void _openSubpage(BuildContext context, MobileSettingsSubpageKind kind) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MobileSettingsSubpage(kind: kind),
+      observatoryPageRoute<void>(
+        (_) => MobileSettingsSubpage(kind: kind),
       ),
     );
   }
@@ -69,13 +70,14 @@ class MobileSettingsHub extends StatelessWidget {
               Container(
                 decoration: BoxDecoration(
                   color: c.surface,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: ObservatoryRadius.sheet,
                   border: Border.all(color: c.hairline),
                 ),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
                     _HubRow(
-                      icon: Icons.calendar_month_outlined,
+                      icon: Icons.calendar_month_rounded,
                       title: 'Semesters & Week Parity',
                       subtitle: '$semName · Manage academic terms',
                       onTap: () => _openSubpage(context, MobileSettingsSubpageKind.semesters),
@@ -90,21 +92,21 @@ class MobileSettingsHub extends StatelessWidget {
                     ),
                     Divider(height: 1, indent: 60, color: c.hairline),
                     _HubRow(
-                      icon: Icons.notifications_none_rounded,
+                      icon: Icons.notifications_rounded,
                       title: 'Notifications & Quiet Hours',
                       subtitle: 'Reminders, overnight quiet hours & sync',
                       onTap: () => _openSubpage(context, MobileSettingsSubpageKind.notifications),
                     ),
                     Divider(height: 1, indent: 60, color: c.hairline),
                     _HubRow(
-                      icon: Icons.lock_outline_rounded,
+                      icon: Icons.lock_rounded,
                       title: 'Backups & Sync Diagnostics',
                       subtitle: 'Encrypted .qradar archive & health log',
                       onTap: () => _openSubpage(context, MobileSettingsSubpageKind.backupsDiagnostics),
                     ),
                     Divider(height: 1, indent: 60, color: c.hairline),
                     _HubRow(
-                      icon: Icons.auto_awesome_outlined,
+                      icon: Icons.auto_awesome_rounded,
                       title: 'Timetable AI & App Updates',
                       subtitle: 'Offline OCR, BYOK AI & release channel',
                       onTap: () => _openSubpage(context, MobileSettingsSubpageKind.aiUpdates),
@@ -138,55 +140,54 @@ class _HubRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    return InkWell(
+    return ObservatoryHoverTile(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: c.surfaceElevated,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: c.hairline),
-              ),
-              child: Icon(icon, size: 18, color: c.accent),
+      haptic: true,
+      borderRadius: BorderRadius.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: c.surfaceElevated,
+              borderRadius: BorderRadius.circular(ObservatoryRadius.sm),
+              border: Border.all(color: c.hairline),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink)),
-                  const SizedBox(height: 1.5),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: c.inkMuted),
-                  ),
-                ],
-              ),
-            ),
-            if (trailingPill != null) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: c.calm.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: c.calm.withValues(alpha: 0.32)),
+            child: Icon(icon, size: 18, color: c.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink)),
+                const SizedBox(height: 1.5),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: c.inkMuted),
                 ),
-                child: Text(trailingPill!, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.calm)),
-              ),
-            ],
+              ],
+            ),
+          ),
+          if (trailingPill != null) ...[
             const SizedBox(width: 6),
-            Icon(Icons.chevron_right_rounded, size: 20, color: c.inkMuted),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: c.calm.withValues(alpha: 0.14),
+                borderRadius: ObservatoryRadius.pill,
+                border: Border.all(color: c.calm.withValues(alpha: 0.32)),
+              ),
+              child: Text(trailingPill!, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.calm)),
+            ),
           ],
-        ),
+          const SizedBox(width: 6),
+          Icon(Icons.chevron_right_rounded, size: 20, color: c.inkMuted),
+        ],
       ),
     );
   }

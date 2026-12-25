@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
+import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
 import '../shared/inline_error_banner.dart';
 import '../shared/moodle_credentials_fields.dart';
@@ -183,64 +184,72 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       step: _step,
       themeMode: appState.themeMode,
       termPreview: _termCtrl.text,
-      child: switch (_step) {
-        0 => OnboardingTermStep(
-          termNameCtrl: _termCtrl,
-          startDateIso: _startDateIso,
-          endDateIso: _endDateIso,
-          themeMode: appState.themeMode,
-          error: _termError,
-          savingTerm: _savingTerm,
-          onPickStartDate: () => _pickDate(isStart: true),
-          onPickEndDate: () => _pickDate(isStart: false),
-          onSelectTheme: (m) => ref.read(settingsNotifierProvider.notifier).setTheme(m),
-          onContinue: _saveTermAndNext,
-          onSkip: _finish,
+      child: AnimatedSwitcher(
+        duration: ObservatoryMotion.resolve(context, ObservatoryMotion.standard),
+        switchInCurve: ObservatoryMotion.enterCurve,
+        switchOutCurve: ObservatoryMotion.exitCurve,
+        child: KeyedSubtree(
+          key: ValueKey(_step),
+          child: switch (_step) {
+            0 => OnboardingTermStep(
+              termNameCtrl: _termCtrl,
+              startDateIso: _startDateIso,
+              endDateIso: _endDateIso,
+              themeMode: appState.themeMode,
+              error: _termError,
+              savingTerm: _savingTerm,
+              onPickStartDate: () => _pickDate(isStart: true),
+              onPickEndDate: () => _pickDate(isStart: false),
+              onSelectTheme: (m) => ref.read(settingsNotifierProvider.notifier).setTheme(m),
+              onContinue: _saveTermAndNext,
+              onSkip: _finish,
+            ),
+            1 => OnboardingSourcesStep(
+              moodleConnected: appState.moodleConnected,
+              gmailConnected: appState.gmailConnected,
+              courseCount: appState.courses.length,
+              assessmentCount: appState.assessments.length,
+              slotCount: appState.slots.length,
+              showMoodleForm: _showMoodleForm,
+              signingInMoodle: _signingInMoodle,
+              signingInGoogle: _signingInGoogle,
+              moodleSyncing: appState.isSourceSyncing('moodle'),
+              moodleQueued: appState.isSourceQueued('moodle'),
+              moodleWarning: _hasSyncWarning(appState, 'moodle'),
+              gmailSyncing: appState.isSourceSyncing('gmail'),
+              gmailQueued: appState.isSourceQueued('gmail'),
+              gmailWarning: _hasSyncWarning(appState, 'gmail'),
+              moodleController: _moodle,
+              gmailError: _gmailError,
+              gmailErrorKey: _gmailErrorKey,
+              onToggleMoodleForm: () => setState(() {
+                _showMoodleForm = !_showMoodleForm;
+                if (!_showMoodleForm) _moodle.clearErrors();
+              }),
+              onConnectMoodle: _connectMoodle,
+              onConnectGoogle: _connectGoogle,
+              onImportTimetable: () => showTimetableImport(context),
+              onBack: () => setState(() {
+                _step = 0;
+                _moodle.clearErrors();
+                _gmailError = null;
+              }),
+              onContinue: () => setState(() {
+                _step = 2;
+                _moodle.clearErrors();
+                _gmailError = null;
+              }),
+            ),
+            _ => OnboardingReadyStep(
+              termName: _termCtrl.text.trim(),
+              appState: appState,
+              finishing: _finishing,
+              onBack: () => setState(() => _step = 1),
+              onOpenRadar: _finish,
+            ),
+          },
         ),
-        1 => OnboardingSourcesStep(
-          moodleConnected: appState.moodleConnected,
-          gmailConnected: appState.gmailConnected,
-          courseCount: appState.courses.length,
-          assessmentCount: appState.assessments.length,
-          slotCount: appState.slots.length,
-          showMoodleForm: _showMoodleForm,
-          signingInMoodle: _signingInMoodle,
-          signingInGoogle: _signingInGoogle,
-          moodleSyncing: appState.isSourceSyncing('moodle'),
-          moodleQueued: appState.isSourceQueued('moodle'),
-          moodleWarning: _hasSyncWarning(appState, 'moodle'),
-          gmailSyncing: appState.isSourceSyncing('gmail'),
-          gmailQueued: appState.isSourceQueued('gmail'),
-          gmailWarning: _hasSyncWarning(appState, 'gmail'),
-          moodleController: _moodle,
-          gmailError: _gmailError,
-          gmailErrorKey: _gmailErrorKey,
-          onToggleMoodleForm: () => setState(() {
-            _showMoodleForm = !_showMoodleForm;
-            if (!_showMoodleForm) _moodle.clearErrors();
-          }),
-          onConnectMoodle: _connectMoodle,
-          onConnectGoogle: _connectGoogle,
-          onImportTimetable: () => showTimetableImport(context),
-          onBack: () => setState(() {
-            _step = 0;
-            _moodle.clearErrors();
-            _gmailError = null;
-          }),
-          onContinue: () => setState(() {
-            _step = 2;
-            _moodle.clearErrors();
-            _gmailError = null;
-          }),
-        ),
-        _ => OnboardingReadyStep(
-          termName: _termCtrl.text.trim(),
-          appState: appState,
-          finishing: _finishing,
-          onBack: () => setState(() => _step = 1),
-          onOpenRadar: _finish,
-        ),
-      },
+      ),
     );
   }
 }

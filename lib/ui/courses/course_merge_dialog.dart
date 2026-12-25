@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 
 /// Safe Course Delete dialog showing exact cascade counts & Moodle resync
 /// suppression toggle (`UC-02.3`).
@@ -23,9 +24,25 @@ Future<bool> showDeleteCourseDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
         final c = ctx.obs;
-        return AlertDialog(
-          title: Text('Delete ${course.displayName}?'),
-          content: Column(
+        return ObservatoryDialogFrame(
+          title: 'Delete ${course.displayName}?',
+          icon: Icons.warning_amber_rounded,
+          iconColor: c.critical,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: c.critical,
+                foregroundColor: Theme.of(ctx).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete course'),
+            ),
+          ],
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -48,17 +65,6 @@ Future<bool> showDeleteCourseDialog(
               ],
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: c.critical),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete course'),
-            ),
-          ],
         );
       },
     ),
@@ -95,80 +101,10 @@ Future<bool> showMergeCoursesDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
         final c = ctx.obs;
-        return AlertDialog(
-          title: const Text('Merge duplicate course'),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Keep "${primary.displayName}" and merge another course into it:',
-                  style: TextStyle(fontSize: 13, color: c.inkMuted),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: selectedDupId,
-                  decoration: const InputDecoration(labelText: 'Course to merge & remove'),
-                  items: [
-                    for (final o in others)
-                      DropdownMenuItem(
-                        value: o.id,
-                        child: Text(o.displayName, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (v) async {
-                    if (v == null) return;
-                    final nextPreview = await ref
-                        .read(coursesNotifierProvider.notifier)
-                        .previewMergeCourses(
-                          primaryCourseId: primary.id,
-                          duplicateCourseId: v,
-                        );
-                    if (!ctx.mounted) return;
-                    setState(() {
-                      selectedDupId = v;
-                      preview = nextPreview;
-                    });
-                  },
-                ),
-                if (preview != null) ...[
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: c.surfaceElevated,
-                      borderRadius: ObservatoryRadius.chip,
-                      border: Border.all(color: c.hairline),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Combined preview',
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.ink),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          preview!.summary(),
-                          style: TextStyle(fontSize: 12.5, color: c.inkMuted),
-                        ),
-                        if (preview!.mergedAliases.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            'Aliases: ${preview!.mergedAliases.join(', ')}',
-                            style: ObservatoryType.mono(context, size: 11.5),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
+        return ObservatoryDialogFrame(
+          title: 'Merge duplicate course',
+          subtitle: 'Keep "${primary.displayName}" and merge another course into it.',
+          maxWidth: 460,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -179,6 +115,75 @@ Future<bool> showMergeCoursesDialog(
               child: const Text('Merge courses'),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Course to merge & remove',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.inkMuted),
+              ),
+              const SizedBox(height: 6),
+              ObservatoryDropdown<String>(
+                value: selectedDupId,
+                isExpanded: true,
+                semanticLabel: 'Course to merge and remove',
+                items: [
+                  for (final o in others)
+                    DropdownMenuItem(
+                      value: o.id,
+                      child: Text(o.displayName, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (v) async {
+                  if (v == null) return;
+                  final nextPreview = await ref
+                      .read(coursesNotifierProvider.notifier)
+                      .previewMergeCourses(
+                        primaryCourseId: primary.id,
+                        duplicateCourseId: v,
+                      );
+                  if (!ctx.mounted) return;
+                  setState(() {
+                    selectedDupId = v;
+                    preview = nextPreview;
+                  });
+                },
+              ),
+              if (preview != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: c.surfaceElevated,
+                    borderRadius: ObservatoryRadius.chip,
+                    border: Border.all(color: c.hairline),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Combined preview',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.ink),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        preview!.summary(),
+                        style: TextStyle(fontSize: 12.5, color: c.inkMuted),
+                      ),
+                      if (preview!.mergedAliases.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Aliases: ${preview!.mergedAliases.join(', ')}',
+                          style: ObservatoryType.mono(context, size: 11.5),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
         );
       },
     ),

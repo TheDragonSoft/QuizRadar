@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 
 /// Celestial Observatory 2-theme visual picker card (`Solar Dawn` & `Obsidian Night`).
 class SettingsAppearanceCard extends StatelessWidget {
@@ -71,72 +72,65 @@ class _ThemeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final p = ObservatoryColors.forMode(mode);
-    return Semantics(
-      button: true,
+    return ObservatoryInteractiveCard(
       selected: selected,
-      label: '${mode.label} theme',
-      child: Material(
-        color: selected ? c.accentSoft : c.surfaceElevated,
-        borderRadius: ObservatoryRadius.card,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: ObservatoryRadius.card,
-          child: Container(
+      haptic: true,
+      borderRadius: ObservatoryRadius.card,
+      padding: const EdgeInsets.all(6),
+      backgroundColor: c.surfaceElevated,
+      selectedBackgroundColor: c.accentSoft,
+      borderColor: borderColor,
+      selectedBorderColor: c.accent,
+      semanticLabel: '${mode.label} theme',
+      semanticSelected: selected,
+      onTap: onTap,
+      child: Column(
+        children: [
+          Container(
+            height: 44,
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              borderRadius: ObservatoryRadius.card,
-              border: Border.all(color: borderColor, width: selected ? 1.8 : 1),
+              color: p.canvas,
+              borderRadius: ObservatoryRadius.chip,
+              border: Border.all(color: p.hairline),
             ),
-            child: Column(
+            child: Row(
               children: [
                 Container(
-                  height: 44,
-                  padding: const EdgeInsets.all(6),
+                  width: 12,
                   decoration: BoxDecoration(
-                    color: p.canvas,
-                    borderRadius: ObservatoryRadius.chip,
-                    border: Border.all(color: p.hairline),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 12,
-                        decoration: BoxDecoration(
-                          color: p.accent,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: p.surface,
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: p.hairline),
-                          ),
-                        ),
-                      ),
-                    ],
+                    color: p.accent,
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-                const SizedBox(height: 6),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    mode.label,
-                    maxLines: 1,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? c.accent : c.ink,
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: p.hairline),
                     ),
                   ),
                 ),
               ],
             ),
           ),
-        ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              mode.label,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? c.accent : c.ink,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

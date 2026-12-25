@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import '../shell/desktop_command_bar.dart';
 import 'mobile_settings_view.dart';
 import 'settings_ai_card.dart';
@@ -89,11 +90,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
         if (isDesktopSettings) {
           final navItems = [
-            (_SettingsSection.appearanceAndTerms, 'General & Semesters', Icons.palette_outlined, false),
-            (_SettingsSection.moodle, 'Moodle', Icons.school_outlined, appState.moodleConnected),
-            (_SettingsSection.googleBackup, 'Google & Backup', Icons.cloud_outlined, appState.gmailConnected),
-            (_SettingsSection.alerts, 'Alerts & Sync', Icons.notifications_outlined, false),
-            (_SettingsSection.aiAndFeeds, 'Timetable AI & Feeds', Icons.auto_awesome_outlined, false),
+            (_SettingsSection.appearanceAndTerms, 'General & Semesters', Icons.palette_rounded, false),
+            (_SettingsSection.moodle, 'Moodle', Icons.school_rounded, appState.moodleConnected),
+            (_SettingsSection.googleBackup, 'Google & Backup', Icons.cloud_rounded, appState.gmailConnected),
+            (_SettingsSection.alerts, 'Alerts & Sync', Icons.notifications_rounded, false),
+            (_SettingsSection.aiAndFeeds, 'Timetable AI & Feeds', Icons.auto_awesome_rounded, false),
             (_SettingsSection.updates, 'Updates', Icons.system_update_alt_rounded, false),
           ];
 
@@ -143,16 +144,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     VerticalDivider(width: 1, thickness: 1, color: c.hairline),
                     Expanded(
-                      child: IndexedStack(
-                        index: _activeSection.index,
-                        children: [
-                          wrapSection([appearanceCard, const SizedBox(height: 16), semestersCard]),
-                          wrapSection([moodleCard]),
-                          wrapSection([googleCard]),
-                          wrapSection([alertsCard, const SizedBox(height: 16), backgroundCard, const SizedBox(height: 16), diagnosticsCard]),
-                          wrapSection([aiCard, const SizedBox(height: 16), icsCard]),
-                          wrapSection([updatesCard]),
-                        ],
+                      child: AnimatedSwitcher(
+                        duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
+                        switchInCurve: ObservatoryMotion.enterCurve,
+                        switchOutCurve: ObservatoryMotion.exitCurve,
+                        child: KeyedSubtree(
+                          key: ValueKey(_activeSection),
+                          child: switch (_activeSection) {
+                            _SettingsSection.appearanceAndTerms =>
+                              wrapSection([appearanceCard, const SizedBox(height: 16), semestersCard]),
+                            _SettingsSection.moodle => wrapSection([moodleCard]),
+                            _SettingsSection.googleBackup => wrapSection([googleCard]),
+                            _SettingsSection.alerts => wrapSection([
+                              alertsCard,
+                              const SizedBox(height: 16),
+                              backgroundCard,
+                              const SizedBox(height: 16),
+                              diagnosticsCard,
+                            ]),
+                            _SettingsSection.aiAndFeeds =>
+                              wrapSection([aiCard, const SizedBox(height: 16), icsCard]),
+                            _SettingsSection.updates => wrapSection([updatesCard]),
+                          },
+                        ),
                       ),
                     ),
                   ],
@@ -218,39 +232,34 @@ class _SettingsNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    return Material(
-      color: selected ? c.accentSoft : Colors.transparent,
+    return ObservatoryHoverTile(
+      selected: selected,
       borderRadius: ObservatoryRadius.chip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: ObservatoryRadius.chip,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
-            children: [
-              Icon(icon, size: 17, color: selected ? c.accent : c.inkMuted),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? c.ink : c.inkMuted,
-                  ),
-                ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: selected ? c.accent : c.inkMuted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? c.ink : c.inkMuted,
               ),
-              if (connectedDot)
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(color: c.calm, shape: BoxShape.circle),
-                ),
-            ],
+            ),
           ),
-        ),
+          if (connectedDot)
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: c.calm, shape: BoxShape.circle),
+            ),
+        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import '../shell/mobile_chrome.dart';
 import 'radar_changes_strip.dart';
 import 'radar_empty_and_alerts.dart';
@@ -70,16 +71,15 @@ class MobileRadarBody extends StatelessWidget {
   final ValueChanged<ChangeEvent> onSelectChange;
 
   void _openActivitySheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+    showObservatorySheet<void>(
+      context,
+      builder: (ctx) => ObservatorySheetFrame(
+        title: unseenChanges.isEmpty ? 'What changed' : null,
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        child: SingleChildScrollView(
           child: unseenChanges.isEmpty
               ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
+                  padding: EdgeInsets.symmetric(vertical: 16),
                   child: Text('All caught up — no unread updates.'),
                 )
               : RadarChangesStrip(
@@ -94,74 +94,17 @@ class MobileRadarBody extends StatelessWidget {
     );
   }
 
-  void _openFiltersSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) {
-        final c = ctx.obs;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text('Filter assessments', style: Theme.of(ctx).textTheme.titleMedium),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: () { onResetFilters(); Navigator.pop(ctx); },
-                      child: const Text('Reset'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text('Type', style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final t in RadarTypeFilter.values)
-                      if (t != RadarTypeFilter.conflicts || conflictCount > 0)
-                        ChoiceChip(
-                          label: Text(t == RadarTypeFilter.conflicts ? 'Conflicts ($conflictCount)' : t.label),
-                          selected: typeFilter == t,
-                          onSelected: (_) { onTypeChanged(t); Navigator.pop(ctx); },
-                        ),
-                  ],
-                ),
-                if (appState.courses.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  Text('Course', style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('All courses'),
-                        selected: courseFilter == null,
-                        onSelected: (_) { onCourseChanged(null); Navigator.pop(ctx); },
-                      ),
-                      for (final course in appState.courses)
-                        ChoiceChip(
-                          label: Text(course.displayName, overflow: TextOverflow.ellipsis),
-                          selected: courseFilter == course.id,
-                          onSelected: (_) { onCourseChanged(course.id); Navigator.pop(ctx); },
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+  void _openFiltersSheet(BuildContext context) => showRadarFiltersSheet(
+    context,
+    typeFilter: typeFilter,
+    courseFilter: courseFilter,
+    courses: appState.courses,
+    conflictCount: conflictCount,
+    showReset: true,
+    onReset: onResetFilters,
+    onTypeChanged: onTypeChanged,
+    onCourseChanged: onCourseChanged,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -225,12 +168,15 @@ class MobileRadarBody extends StatelessWidget {
             onTapConflict: conflictCount > 0 ? onToggleConflicts : null,
           ),
         ),
-        if (searchOpen)
-          Padding(
+        AnimatedCrossFade(
+          duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
+          sizeCurve: ObservatoryMotion.enterCurve,
+          crossFadeState: searchOpen ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+          firstChild: Padding(
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
             child: TextField(
               controller: searchCtrl,
-              autofocus: true,
+              autofocus: searchOpen,
               onChanged: onSearchChanged,
               decoration: InputDecoration(
                 isDense: true,
@@ -246,6 +192,8 @@ class MobileRadarBody extends StatelessWidget {
               ),
             ),
           ),
+          secondChild: const SizedBox.shrink(),
+        ),
         const SizedBox(height: 4),
         MobileRadarFilterPills(
           bucket: bucket,
@@ -260,7 +208,16 @@ class MobileRadarBody extends StatelessWidget {
           onOpenFiltersSheet: () => _openFiltersSheet(context),
         ),
         const SizedBox(height: 6),
-        if (visible.isEmpty)
+        if (visible.isEmpty && appState.assessments.isEmpty && appState.isSyncing)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: RadarListSkeleton(
+              count: 4,
+              statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
+              statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
+            ),
+          )
+        else if (visible.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: RadarEmptyState(

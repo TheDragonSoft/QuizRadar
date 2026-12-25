@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import 'app_shell.dart';
 
-/// Floating matte pill bottom navigation dock + circular Cobalt `+` FAB (`< 600px`).
+/// Floating matte pill bottom navigation dock + circular primary `+` FAB (`< 600px`).
 /// Uses a clean matte surface (zero liquid-glass gloss) and a flat matte alert badge.
 class MobileFloatingDock extends StatelessWidget {
   const MobileFloatingDock({
@@ -27,9 +27,8 @@ class MobileFloatingDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dockBg = isDark ? const Color(0xFF0D121D) : Colors.white;
-    final dockBorder = isDark ? const Color(0xFF202B40) : const Color(0xFFDDD7C9);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Padding(
@@ -41,12 +40,12 @@ class MobileFloatingDock extends StatelessWidget {
               height: 62,
               padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
-                color: dockBg,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: dockBorder),
+                color: c.dockSurface,
+                borderRadius: ObservatoryRadius.pill,
+                border: Border.all(color: c.dockBorder),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.65 : 0.11),
+                    color: scheme.shadow.withValues(alpha: isDark ? 0.65 : 0.11),
                     blurRadius: 22,
                     offset: const Offset(0, 8),
                   ),
@@ -57,35 +56,43 @@ class MobileFloatingDock extends StatelessWidget {
                   _DockTab(
                     label: 'Radar',
                     icon: Icons.radar_outlined,
-                    activeIcon: Icons.radar,
+                    activeIcon: Icons.radar_rounded,
                     selected: activeTab == AppTab.radar,
                     badgeCount: unseenCount,
-                    dockBg: dockBg,
-                    onTap: () { HapticFeedback.selectionClick(); onSelectTab(AppTab.radar); },
+                    onTap: () {
+                      observatoryHaptic();
+                      onSelectTab(AppTab.radar);
+                    },
                   ),
                   _DockTab(
                     label: 'Schedule',
                     icon: Icons.calendar_today_outlined,
                     activeIcon: Icons.calendar_today_rounded,
                     selected: activeTab == AppTab.schedule,
-                    dockBg: dockBg,
-                    onTap: () { HapticFeedback.selectionClick(); onSelectTab(AppTab.schedule); },
+                    onTap: () {
+                      observatoryHaptic();
+                      onSelectTab(AppTab.schedule);
+                    },
                   ),
                   _DockTab(
                     label: 'Courses',
-                    icon: Icons.bookmark_border_rounded,
-                    activeIcon: Icons.bookmark_rounded,
+                    icon: Icons.school_outlined,
+                    activeIcon: Icons.school_rounded,
                     selected: activeTab == AppTab.courses,
-                    dockBg: dockBg,
-                    onTap: () { HapticFeedback.selectionClick(); onSelectTab(AppTab.courses); },
+                    onTap: () {
+                      observatoryHaptic();
+                      onSelectTab(AppTab.courses);
+                    },
                   ),
                   _DockTab(
                     label: 'Settings',
                     icon: Icons.tune_outlined,
                     activeIcon: Icons.tune_rounded,
                     selected: activeTab == AppTab.settings,
-                    dockBg: dockBg,
-                    onTap: () { HapticFeedback.selectionClick(); onSelectTab(AppTab.settings); },
+                    onTap: () {
+                      observatoryHaptic();
+                      onSelectTab(AppTab.settings);
+                    },
                   ),
                 ],
               ),
@@ -93,22 +100,31 @@ class MobileFloatingDock extends StatelessWidget {
           ),
           if (!isReadOnly) ...[
             const SizedBox(width: 10),
-            Tooltip(
-              message: 'Add',
-              child: Material(
-                color: const Color(0xFF2563EB),
-                shape: CircleBorder(
-                  side: BorderSide(color: c.accent.withValues(alpha: 0.35)),
-                ),
-                elevation: 6,
-                shadowColor: const Color(0xFF1D4ED8).withValues(alpha: 0.38),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () { HapticFeedback.lightImpact(); onTapFab(); },
-                  child: const SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: Icon(Icons.add_rounded, size: 26, color: Colors.white),
+            ObservatoryPressScale(
+              child: Tooltip(
+                message: 'Add',
+                child: Material(
+                  color: scheme.primary,
+                  shape: CircleBorder(
+                    side: BorderSide(color: c.accent.withValues(alpha: 0.35)),
+                  ),
+                  elevation: 6,
+                  shadowColor: c.accent.withValues(alpha: 0.38),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      observatoryHaptic(impact: true);
+                      onTapFab();
+                    },
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 26,
+                        color: scheme.onPrimary,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -126,7 +142,6 @@ class _DockTab extends StatelessWidget {
     required this.icon,
     required this.activeIcon,
     required this.selected,
-    required this.dockBg,
     required this.onTap,
     this.badgeCount = 0,
   });
@@ -135,7 +150,6 @@ class _DockTab extends StatelessWidget {
   final IconData icon;
   final IconData activeIcon;
   final bool selected;
-  final Color dockBg;
   final VoidCallback onTap;
   final int badgeCount;
 
@@ -143,28 +157,59 @@ class _DockTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final fg = selected ? c.accent : c.inkMuted;
+    final morphDuration = ObservatoryMotion.resolve(
+      context,
+      ObservatoryMotion.fast,
+    );
+    final badgeFg = ObservatoryColors.solarDawn.surface;
+
     return Expanded(
       child: Material(
-        color: selected ? c.accentSoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
+        color: Colors.transparent,
+        borderRadius: ObservatoryRadius.pill,
         child: InkWell(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: ObservatoryRadius.pill,
           onTap: onTap,
-          child: SizedBox(
+          child: AnimatedContainer(
+            duration: morphDuration,
+            curve: ObservatoryMotion.morphCurve,
             height: 52,
+            decoration: BoxDecoration(
+              color: selected ? c.accentSoft : Colors.transparent,
+              borderRadius: ObservatoryRadius.pill,
+            ),
             child: Stack(
               alignment: Alignment.center,
               children: [
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(selected ? activeIcon : icon, size: 20, color: fg),
+                    AnimatedSwitcher(
+                      duration: morphDuration,
+                      switchInCurve: ObservatoryMotion.enterCurve,
+                      switchOutCurve: ObservatoryMotion.exitCurve,
+                      child: Icon(
+                        selected ? activeIcon : icon,
+                        key: ValueKey(selected),
+                        size: 20,
+                        color: fg,
+                      ),
+                    ),
                     const SizedBox(height: 2),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: fg),
+                    AnimatedDefaultTextStyle(
+                      duration: morphDuration,
+                      curve: ObservatoryMotion.enterCurve,
+                      style: TextStyle(
+                        fontFamily: ObservatoryType.sansFamily,
+                        fontSize: 10.5,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                        color: fg,
+                      ),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
@@ -176,17 +221,17 @@ class _DockTab extends StatelessWidget {
                       constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFDC2626),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: dockBg, width: 1.5),
+                        color: c.badgeCritical,
+                        borderRadius: ObservatoryRadius.pill,
+                        border: Border.all(color: c.dockSurface, width: 1.5),
                       ),
                       child: Center(
                         child: Text(
                           badgeCount > 9 ? '9+' : '$badgeCount',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                            color: badgeFg,
                             height: 1.1,
                           ),
                         ),

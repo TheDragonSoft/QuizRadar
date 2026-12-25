@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 import 'schedule_screen.dart';
 import 'slot_editor_fields.dart';
 
@@ -31,59 +32,27 @@ Future<void> showSlotEditor(
       builder: (ctx) => Dialog(
         backgroundColor: ctx.obs.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: ctx.obs.hairline),
+          borderRadius: ObservatoryRadius.sheet,
+          side: BorderSide(color: ctx.obs.hairlineStrong),
         ),
         insetPadding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: FocusTraversalGroup(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(22),
-              child: form,
-            ),
+            child: SingleChildScrollView(padding: const EdgeInsets.all(22), child: form),
           ),
         ),
       ),
     );
   }
 
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-      child: Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(ctx).height * 0.90,
-        ),
-        decoration: BoxDecoration(
-          color: ctx.obs.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          border: Border.all(color: ctx.obs.hairline),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: ctx.obs.hairlineStrong,
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                child: form,
-              ),
-            ),
-          ],
-        ),
+  return showObservatorySheet<void>(
+    context,
+    builder: (ctx) => ObservatorySheetFrame(
+      contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
+        child: SingleChildScrollView(child: form),
       ),
     ),
   );

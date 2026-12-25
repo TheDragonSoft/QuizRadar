@@ -27,17 +27,24 @@ All colors live strictly in `lib/theme/color_tokens.dart` (`ObservatoryColors` `
 |---|---|---|---|
 | `canvas` | `#F8F6F0` | `#000000` | Primary window/page backdrop |
 | `rail` | `#F2EFE7` | `#05070C` | Desktop navigation sidebar |
+| `commandBar` | `#F2EFE7` | `#03050A` | Top command / app bar chrome |
+| `dockSurface` | `#FFFFFF` | `#0D121D` | Floating dock & anchored control panels |
+| `dockBorder` | `#DDD7C9` | `#202B40` | Crisp 1px perimeter border for docks |
 | `surface` | `#FFFFFF` | `#090C13` | Cards, inspector, sheets |
 | `surfaceElevated` | `#F6F3EB` | `#101623` | Active selection, nested strips |
 | `hairline` | `#E4DFD2` | `#1A2233` | 1px structural dividers |
 | `ink` | `#141923` | `#F8FAFC` | Primary text (≥ 12:1 contrast) |
+| `inkSecondary` | `#334155` | `#CBD5E1` | Secondary body copy, dialog content |
 | `inkMuted` | `#5A6475` | `#8898B3` | Secondary metadata (≥ 4.5:1 AA) |
 | `accent` | `#1D4ED8` | `#60A5FA` | Primary interactive action |
 | `solarGold` | `#B45309` | `#FBBF24` | Celestial highlight, pinned items, live/important accent |
 | `critical` | `#B91C1C` | `#F87171` | ≤ 48h urgent / conflict / auth error |
+| `badgeCritical` | `#DC2626` | `#DC2626` | Unread alert count & critical status pips |
 | `calm` | `#047857` | `#34D399` | Submitted, corroborated, synced |
 | `liveCoral` | `#E11D48` | `#FB7185` | Schedule live-time line & current-time pill |
 | `eventAccent` | `#BE185D` | `#F472B6` | Personal / custom calendar events on Schedule |
+| `shimmerBase` | `#ECE7DA` | `#0F141F` | Skeleton placeholder resting fill |
+| `shimmerHighlight` | `#F6F3EB` | `#182030` | Skeleton placeholder sheen peak |
 
 ### Curated Subject Accent Palette (10 Distinct Course Colors)
 Every course gets a deterministic or user-chosen color from a 10-color accessible set (Sapphire, Amber, Emerald, Coral, Violet, Teal, Ochre, Indigo, Rose, Cyan) with paired light-mode and dark-mode surface tint tokens so text on schedule tiles always passes **WCAG AA ≥ 4.5:1**.
@@ -56,8 +63,8 @@ All fonts are bundled offline in `assets/fonts/` (zero runtime CDN font fetches)
 - **Data & Time Monospace:** `JetBrainsMono` (`Variable.ttf`, `FontFeature.tabularFigures()`)
   - Strictly for dates, countdowns (`2d`, `14:00–15:30`), room codes, course codes, scores (`18 / 20`), percentages (`86.5%`), and keyboard shortcuts (`Ctrl+K`).
 - **Spacing Scale (`spacing_tokens.dart`):** `4 / 8 / 12 / 16 / 24 / 32` px.
-- **Border Radii:** `8px` (chips/inputs), `12px` (cards/tiles), `16px` (sheets/dialogs).
-- **Touch & Pointer Ergonomics:** Minimum `48×48dp` hit targets on mobile; crisp hover/focus rings (`2px accent`) and full Tab/Arrow/Shortcut support on desktop.
+- **Border Radii:** `8px` (chips/inputs), `12px` (cards/tiles), `16px` (sheets/dialogs), `999px` (pills).
+- **Touch & Pointer Ergonomics (`ObservatoryTouch`):** `48dp` minimum hit targets on mobile, `36px` minimum on desktop, `8px` minimum gap between interactive targets, crisp hover/focus rings (`2px accent`), and full Tab/Arrow/Shortcut support on desktop.
 
 ---
 
@@ -66,8 +73,19 @@ All fonts are bundled offline in `assets/fonts/` (zero runtime CDN font fetches)
 | Breakpoint | Width | Shell Pattern | Radar Pattern | Schedule Pattern |
 |---|---|---|---|---|
 | **Mobile** | `< 600px` | Bottom Navigation Bar (4 tabs: Radar, Schedule, Courses, Settings) | Single-column + push Detail | 3-Day / Day default + `DayEventsSheet` |
-| **Tablet** | `600–1024px` | Compact Navigation Rail | Single-column or split inspector | Week view |
-| **Desktop** | `> 1024px` | Collapsible Sidebar (`228px`) with Sync status + Semester pill + `Ctrl+K` trigger | **2-Pane Master-Detail** (List + live Detail Inspector) | Full 7-Day / 5-Day Week Grid + right inspector |
+| **Tablet** | `600–959px` | Compact Navigation Rail | Single-column (`< 820px`) or docked inspector (`>= 820px`) | Week view |
+| **Desktop** | `>= 960px` | Collapsible Sidebar (`228px`) with Sync status + Semester pill + `Ctrl+K` trigger | **2-Pane Master-Detail** (List + live docked inspector `>= 820px`) | Full 7-Day / 5-Day Week Grid + right inspector |
+
+---
+
+## 4b. Unified Overlay & Submenu Grammar
+
+All transient surfaces inherit cohesive Material 3 component themes from `lib/theme/theme_component_themes.dart` (`Solar Dawn` & `Obsidian Night`):
+- **Command / App Bars (`appBarTheme`):** `c.commandBar` surface, zero elevation/surface tint, `1px` `c.hairline` bottom rule, `18px w700` display title.
+- **Popovers & Menus (`popupMenuTheme`, `menuTheme`, `dropdownMenuTheme`):** `c.surface` fill, `c.hairlineStrong` `1px` border, `12px` radius, `elevation: 6` with subtle theme-tuned drop shadow, `6px` vertical inner padding.
+- **Modal Sheets & Dialogs (`bottomSheetTheme`, `dialogTheme`):** `c.surface` fill, `16px` radius, `c.hairline` / `c.hairlineStrong` border, dark scrim (`0.62` dark / `0.36–0.38` light), `c.inkSecondary` body copy.
+- **Toasts & Tooltips (`snackBarTheme`, `tooltipTheme`):** Floating `c.surfaceElevated` (dark) or `c.ink` (light) containers with high-contrast text, crisp borders in dark mode, `450ms` tooltip wait.
+- **Controls (`filledButton`, `outlinedButton`, `textButton`, `iconButton`, `switch`, `checkbox`, `tabBar`, `listTile`):** Consistent `c.surfaceHover` hover/focus overlays, `c.accentSoft` press state, `c.accent` selected indicator, `c.hairlineStrong` resting borders.
 
 ---
 
@@ -106,9 +124,16 @@ assets/brand/
 
 ## 6. Motion & Microcopy Voice
 
-### Motion Rules
-- **Fast, purposeful transitions:** `160–220ms` `Curves.easeOutCubic` for panel/tab switches; `120ms` for hover/press states.
-- **Respect OS Reduced Motion:** When `MediaQuery.disableAnimations` is true, disable sky parallax/twinkle and cross-fade transitions cleanly.
+### Motion Rules (`ObservatoryMotion`)
+All durations, curves, and reduced-motion guards live in `lib/theme/motion_tokens.dart`:
+- **Scale:** `micro` `110ms` (press/toggle), `fast` `160ms` (hover/filter/chip), `standard` `220ms` (panel/tab/route), `sheetEnter` `260ms`, `sheetExit` `180ms`, `shimmer` `1450ms`.
+- **Curves & Press:** `enterCurve` (`Curves.easeOutCubic`), `exitCurve` (`Curves.easeInCubic`), `morphCurve` (`Curves.easeInOutCubicEmphasized`), `pressScale` (`0.985`).
+- **Stagger & Route Transitions:** `ObservatoryMotion.staggerDelay(context, index)` caps at 6 items (`32ms` step); `ObservatoryPageTransitionsBuilder` performs a subtle directional horizontal slide (`0.06` -> `0`) + fade.
+- **Respect OS Reduced Motion:** `ObservatoryMotion.isReduced(context)` collapses durations to `Duration.zero`, disables sky parallax/twinkle, and returns route children immediately without motion.
+
+### Skeleton Restraint Rules
+- Use `c.shimmerBase` → `c.shimmerHighlight` (`1450ms` cycle) strictly for initial cold loads when no cached local SQLite rows exist — never flash skeletons on warm local reads or background refreshes.
+- Match final row/card geometry within `1:1` height so layout never jumps when data lands, and freeze shimmer to static `c.shimmerBase` under reduced motion.
 
 ### Plain, Honest Microcopy Voice
 - Write like a calm, reliable assistant — **never** cute, corporate, or robotic:

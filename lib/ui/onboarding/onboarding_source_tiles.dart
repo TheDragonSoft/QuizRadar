@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
 import '../settings/google_sign_in_button.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 
 /// Shared source status tile & per-source builders for Onboarding Step 2.
 class OnboardingSourceTile extends StatelessWidget {
@@ -27,42 +27,38 @@ class OnboardingSourceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    return Material(
-      color: c.surfaceElevated,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: borderColor),
-          ),
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: c.ink),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: TextStyle(fontSize: 11.5, color: c.inkMuted)),
-                  ],
-                ),
+    return ObservatoryInteractiveCard(
+      onTap: onTap,
+      haptic: true,
+      borderRadius: ObservatoryRadius.card,
+      backgroundColor: c.surfaceElevated,
+      borderColor: borderColor,
+      padding: EdgeInsets.zero,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: c.ink),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: TextStyle(fontSize: 11.5, color: c.inkMuted)),
+                ],
               ),
-              if (showChevron) ...[
-                const SizedBox(width: 6),
-                Icon(trailingIcon, size: 18, color: c.inkMuted),
-              ],
+            ),
+            if (showChevron) ...[
+              const SizedBox(width: 6),
+              Icon(trailingIcon, size: 18, color: c.inkMuted),
             ],
-          ),
+          ],
         ),
       ),
     );

@@ -44,11 +44,11 @@ class MobileStarryTopBar extends StatelessWidget {
     final topPad = MediaQuery.paddingOf(context).top;
     final isDawn = themeMode == AppThemeMode.solarDawn;
     final pillBg = isDawn
-        ? const Color(0xFF102359).withValues(alpha: 0.36)
-        : const Color(0xFF0F172A).withValues(alpha: 0.78);
+        ? ObservatorySkyTokens.glassFillDawn
+        : ObservatorySkyTokens.glassPillDark;
     final pillBorder = isDawn
         ? Colors.white.withValues(alpha: 0.28)
-        : const Color(0xFF94A3B8).withValues(alpha: 0.22);
+        : ObservatoryColors.obsidianNight.inkMuted.withValues(alpha: 0.26);
 
     return Stack(
       children: [
@@ -126,7 +126,7 @@ class MobileStarryTopBar extends StatelessWidget {
                     _TopCircleIcon(
                       tooltip: searchOpen ? 'Close search' : 'Search',
                       icon: searchOpen ? Icons.close_rounded : Icons.search_rounded,
-                      bg: searchOpen ? const Color(0xFF1D4ED8) : pillBg,
+                      bg: searchOpen ? ObservatoryColors.solarDawn.accent : pillBg,
                       border: searchOpen ? Colors.white.withValues(alpha: 0.45) : pillBorder,
                       onPressed: onToggleSearch,
                     ),
@@ -201,9 +201,12 @@ class _TopCircleIcon extends StatelessWidget {
                       width: 7,
                       height: 7,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFDC2626),
+                        color: context.obs.badgeCritical,
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFF0D121D), width: 1.2),
+                        border: Border.all(
+                          color: ObservatoryColors.obsidianNight.dockSurface,
+                          width: 1.2,
+                        ),
                       ),
                     ),
                   ),

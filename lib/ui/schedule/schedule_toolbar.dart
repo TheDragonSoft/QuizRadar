@@ -37,8 +37,16 @@ class ScheduleToolbar extends StatelessWidget {
     final c = context.obs;
     final compact = MediaQuery.sizeOf(context).width < 680;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(compact ? 14 : 20, 14, compact ? 14 : 20, 10),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final barBg = isDark ? const Color(0xFF03050A) : c.rail;
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(compact ? 14 : 22, 10, compact ? 14 : 22, 10),
+      decoration: BoxDecoration(
+        color: barBg,
+        border: Border(bottom: BorderSide(color: c.hairline)),
+      ),
       child: Wrap(
         spacing: 10,
         runSpacing: 8,
@@ -120,11 +128,11 @@ class ScheduleToolbar extends StatelessWidget {
                     PopupMenuItem(value: 'import', child: Text('Import timetable screenshot')),
                   ],
                   child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    height: 38,
+                    padding: const EdgeInsets.symmetric(horizontal: 15),
                     decoration: BoxDecoration(
                       color: Theme.of(context).colorScheme.primary,
-                      borderRadius: ObservatoryRadius.chip,
+                      borderRadius: BorderRadius.circular(999),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,

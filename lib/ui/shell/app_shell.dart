@@ -72,25 +72,20 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     );
     final initial = ref.read(appControllerProvider).valueOrNull;
     if (initial != null) _syncPlatformServices(initial);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _shareService.consumeInitialShare();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _shareService.consumeInitialShare(); });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      final current = ref.read(appControllerProvider).valueOrNull;
-      if (current != null) _widgetService.sync(current);
-    }
+    if (state != AppLifecycleState.resumed) return;
+    final current = ref.read(appControllerProvider).valueOrNull;
+    if (current != null) _widgetService.sync(current);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _bgSync.dispose();
-    _tray.detach();
-    _shareService.detach();
+    _bgSync.dispose(); _tray.detach(); _shareService.detach();
     super.dispose();
   }
 
@@ -118,9 +113,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   Future<void> _handleSharedImageEvent(SharedImageEvent event) async {
     if (!mounted) return;
     await handleSharedImageIntake(
-      context,
-      event: event,
-      semState: ref.read(semesterNotifierProvider).valueOrNull,
+      context, event: event, semState: ref.read(semesterNotifierProvider).valueOrNull,
       onReturnToActive: () => ref.read(semesterNotifierProvider.notifier).returnToActiveSemester(),
     );
   }
@@ -132,8 +125,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   }
 
   void _openNewAssessment(AppState appState) {
-    if (appState.isViewingArchived) return;
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (appState.isViewingArchived || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     showAssessmentFormSheet(context);
   }
 
@@ -170,6 +162,10 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       ? setState(() { _selectedChange = c; _selectedAssessment = null; })
       : showChangeInspectorSheet(context, c);
 
+  void _toggleTheme(AppState appState) => ref.read(settingsNotifierProvider.notifier).setTheme(
+    appState.themeMode == AppThemeMode.solarDawn ? AppThemeMode.obsidianNight : AppThemeMode.solarDawn,
+  );
+
   @override
   Widget build(BuildContext context) {
     ref.listen<AsyncValue<AppState>>(appControllerProvider, (_, next) {
@@ -204,6 +200,8 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
                   onSelectChange: (ev) => _inspectChange(ev, dockInspector),
                   onOpenSettings: () => setState(() => _tab = AppTab.settings),
                   onOpenSchedule: () => setState(() => _tab = AppTab.schedule),
+                  onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
+                  onOpenPalette: () => _openPalette(appState, dockInspector),
                 ),
                 AppTab.schedule => ScheduleScreen(
                   initialDate: _scheduleFocusDate,
@@ -214,6 +212,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
                   focusedCourseId: _focusedCourseId,
                   focusNonce: _courseFocusSeq,
                   onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
+                  onOpenPalette: () => _openPalette(appState, dockInspector),
                 ),
                 AppTab.settings => const SettingsScreen(),
               },
@@ -244,57 +243,53 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
         onNewAssessment: () => _openNewAssessment(appState), onSelectTab: (t) => setState(() => _tab = t),
         onEscape: () { if (_selectedAssessment != null || _selectedChange != null) setState(() { _selectedAssessment = null; _selectedChange = null; }); },
       ),
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          backgroundColor: c.canvas,
-          body: isDesktop
-              ? Row(children: [
-                  DesktopSidebar(
-                    activeTab: _tab, appState: appState,
-                    onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
-                    onOpenPalette: () => _openPalette(appState, dockInspector),
-                    onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-                    onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
-                    onSync: _triggerManualSync,
-                  ),
-                  VerticalDivider(width: 1, thickness: 1, color: c.hairline),
-                  Expanded(child: tabBody),
-                  ...inspectorPane,
-                ])
-              : isTablet
-                  ? SafeArea(child: Row(children: [
-                      TabletCompactRail(
-                        activeTab: _tab, appState: appState,
-                        onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
-                        onOpenPalette: () => _openPalette(appState, dockInspector),
-                        onSync: _triggerManualSync,
-                      ),
-                      VerticalDivider(width: 1, thickness: 1, color: c.hairline),
-                      Expanded(child: tabBody),
-                      ...inspectorPane,
-                    ]))
-                  : Stack(children: [
-                      Positioned.fill(child: tabBody),
-                      if (MediaQuery.viewInsetsOf(context).bottom < 100)
-                        Positioned(
-                          left: 0, right: 0, bottom: 0,
-                          child: MobileFloatingDock(
-                            activeTab: _tab, unseenCount: appState.unseenChangeCount,
-                            isReadOnly: appState.isViewingArchived,
-                            onSelectTab: (t) => setState(() => _tab = t),
-                            onTapFab: () => showMobileFabAddSheet(
-                              context, activeTab: _tab,
-                              onAddAssessment: () => _openNewAssessment(appState),
-                              onAddCourse: () => showCourseEditorSheet(context),
-                              onImportTimetable: () => showTimetableImport(context),
-                              onAddPersonalEvent: () => showCustomEventSheet(context),
-                            ),
+      child: Focus(autofocus: true, child: Scaffold(
+        backgroundColor: c.canvas,
+        body: isDesktop
+            ? Row(children: [
+                DesktopSidebar(
+                  activeTab: _tab, appState: appState,
+                  onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
+                  onOpenPalette: () => _openPalette(appState, dockInspector),
+                  onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
+                  onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
+                  onSync: _triggerManualSync, onToggleTheme: () => _toggleTheme(appState),
+                ),
+                VerticalDivider(width: 1, thickness: 1, color: c.hairline),
+                Expanded(child: tabBody),
+                ...inspectorPane,
+              ])
+            : isTablet
+                ? SafeArea(child: Row(children: [
+                    TabletCompactRail(
+                      activeTab: _tab, appState: appState,
+                      onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
+                      onOpenPalette: () => _openPalette(appState, dockInspector),
+                      onSync: _triggerManualSync, onToggleTheme: () => _toggleTheme(appState),
+                    ),
+                    VerticalDivider(width: 1, thickness: 1, color: c.hairline),
+                    Expanded(child: tabBody),
+                    ...inspectorPane,
+                  ]))
+                : Stack(children: [
+                    Positioned.fill(child: tabBody),
+                    if (MediaQuery.viewInsetsOf(context).bottom < 100)
+                      Positioned(
+                        left: 0, right: 0, bottom: 0,
+                        child: MobileFloatingDock(
+                          activeTab: _tab, unseenCount: appState.unseenChangeCount, isReadOnly: appState.isViewingArchived,
+                          onSelectTab: (t) => setState(() => _tab = t),
+                          onTapFab: () => showMobileFabAddSheet(
+                            context, activeTab: _tab,
+                            onAddAssessment: () => _openNewAssessment(appState),
+                            onAddCourse: () => showCourseEditorSheet(context),
+                            onImportTimetable: () => showTimetableImport(context),
+                            onAddPersonalEvent: () => showCustomEventSheet(context),
                           ),
                         ),
-                    ]),
-        ),
-      ),
+                      ),
+                  ]),
+      )),
     );
   }
 }

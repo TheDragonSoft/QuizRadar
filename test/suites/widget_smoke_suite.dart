@@ -509,7 +509,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     // Tap the rendered class card -> opens ScheduleExceptionSheet -> choose Edit weekly slot.
-    await tester.tap(find.text('Embedded Systems Design').first);
+    await tester.tap(find.text('Embedded Systems Design').last);
     await tester.pump(const Duration(milliseconds: 350));
     await tester.ensureVisible(find.text('Edit weekly slot'));
     await tester.pump(const Duration(milliseconds: 100));
@@ -533,7 +533,7 @@ void main() {
     expect(find.textContaining('C305'), findsWidgets);
 
     // Re-open and delete -> immediate Undo SnackBar -> Undo restores slot.
-    await tester.tap(find.text('Embedded Systems Design').first);
+    await tester.tap(find.text('Embedded Systems Design').last);
     await tester.pump(const Duration(milliseconds: 350));
     await tester.ensureVisible(find.text('Edit weekly slot'));
     await tester.pump(const Duration(milliseconds: 100));

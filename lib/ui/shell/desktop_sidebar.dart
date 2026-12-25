@@ -5,13 +5,12 @@ import '../../state/app_controller.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
 import 'app_shell.dart';
-import 'sidebar_week_preview.dart';
-import 'sidebar_widgets.dart';
 
 export 'tablet_rail.dart';
 
-/// Full Celestial Observatory sidebar (`> 1024px`) with Semester Switcher pill,
-/// `Ctrl+K` trigger, Mini Calendar, Week preview, and Sync status.
+/// Concept 3 Lunar Icon Rail (`>= 960px` Desktop): calm `72px` vertical rail
+/// with observatory emblem, compact nav pills, matte coral badge, and bottom
+/// Sync / Theme / Settings controls.
 class DesktopSidebar extends StatelessWidget {
   const DesktopSidebar({
     super.key,
@@ -22,6 +21,7 @@ class DesktopSidebar extends StatelessWidget {
     required this.onSelectAssessment,
     required this.onOpenScheduleDate,
     required this.onSync,
+    required this.onToggleTheme,
   });
 
   final AppTab activeTab;
@@ -31,6 +31,7 @@ class DesktopSidebar extends StatelessWidget {
   final ValueChanged<Assessment> onSelectAssessment;
   final ValueChanged<DateTime> onOpenScheduleDate;
   final VoidCallback onSync;
+  final VoidCallback onToggleTheme;
 
   @override
   Widget build(BuildContext context) {
@@ -39,140 +40,82 @@ class DesktopSidebar extends StatelessWidget {
         appState.gmailConnected ||
         appState.icsFeedUrls.isNotEmpty;
     final canSync = !appState.isSyncing && !appState.isViewingArchived;
+    final isDark = appState.themeMode != AppThemeMode.solarDawn;
 
     return Material(
       color: c.rail,
       child: SizedBox(
-        width: 236,
+        width: 72,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Row(
-                  children: [
-                    ObservatoryEmblem(
-                      mode: appState.themeMode,
-                      size: 24,
-                      isSyncing: appState.isSyncing,
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text(
-                        'QuizRadar',
-                        style: ObservatoryType.display(context, size: 19),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+              Tooltip(
+                message: 'QuizRadar',
+                child: ObservatoryEmblem(
+                  mode: appState.themeMode,
+                  size: 32,
+                  isSyncing: appState.isSyncing,
                 ),
               ),
-              const SizedBox(height: 10),
-              SemesterSwitcherPill(onManageSemesters: () => onSelect(AppTab.settings)),
-              const SizedBox(height: 8),
-              Material(
-                color: c.surface,
-                borderRadius: ObservatoryRadius.chip,
-                child: InkWell(
-                  onTap: onOpenPalette,
-                  borderRadius: ObservatoryRadius.chip,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      borderRadius: ObservatoryRadius.chip,
-                      border: Border.all(color: c.hairline),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.search_rounded, size: 16, color: c.inkMuted),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text('Jump to…', style: TextStyle(fontSize: 12.5, color: c.inkMuted), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: c.surfaceElevated,
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(color: c.hairline),
-                          ),
-                          child: Text('Ctrl+K', style: ObservatoryType.mono(context, size: 10)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              const SizedBox(height: 18),
+              _LunarNavItem(
+                icon: Icons.radar_rounded,
+                label: 'Radar',
+                shortcutHint: 'Ctrl+1',
+                badgeCount: appState.unseenChangeCount,
+                selected: activeTab == AppTab.radar,
+                onTap: () => onSelect(AppTab.radar),
               ),
-              const SizedBox(height: 10),
-              _RailItem(icon: Icons.radar_rounded, label: 'Radar', shortcutHint: 'Ctrl+1', badgeCount: appState.unseenChangeCount, selected: activeTab == AppTab.radar, onTap: () => onSelect(AppTab.radar)),
-              const SizedBox(height: 2),
-              _RailItem(icon: Icons.calendar_view_week_rounded, label: 'Schedule', shortcutHint: 'Ctrl+2', selected: activeTab == AppTab.schedule, onTap: () => onSelect(AppTab.schedule)),
-              const SizedBox(height: 2),
-              _RailItem(icon: Icons.school_rounded, label: 'Courses', shortcutHint: 'Ctrl+3', selected: activeTab == AppTab.courses, onTap: () => onSelect(AppTab.courses)),
-              const SizedBox(height: 10),
-              Divider(height: 1, color: c.hairline),
-              const SizedBox(height: 10),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (ctx, constraints) => SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (constraints.maxHeight >= 340) ...[
-                          MiniMonthCalendar(
-                            assessments: appState.assessments,
-                            onSelectDate: (date) {
-                              final iso = '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-                              final hit = appState.assessments.cast<Assessment?>().firstWhere((a) => a?.dateIso == iso, orElse: () => null);
-                              if (hit != null) {
-                                onSelectAssessment(hit);
-                              } else {
-                                onOpenScheduleDate(date);
-                              }
-                            },
-                          ),
-                          const SizedBox(height: 12),
-                          Divider(height: 1, color: c.hairline),
-                          const SizedBox(height: 10),
-                        ],
-                        WeekSidebarPreview(appState: appState, onSelectAssessment: onSelectAssessment),
-                      ],
-                    ),
-                  ),
+              const SizedBox(height: 6),
+              _LunarNavItem(
+                icon: Icons.calendar_view_week_rounded,
+                label: 'Schedule',
+                shortcutHint: 'Ctrl+2',
+                selected: activeTab == AppTab.schedule,
+                onTap: () => onSelect(AppTab.schedule),
+              ),
+              const SizedBox(height: 6),
+              _LunarNavItem(
+                icon: Icons.school_rounded,
+                label: 'Courses',
+                shortcutHint: 'Ctrl+3',
+                selected: activeTab == AppTab.courses,
+                onTap: () => onSelect(AppTab.courses),
+              ),
+              const Spacer(),
+              if (hasSources) ...[
+                _LunarActionIcon(
+                  tooltip: appState.isSyncing ? 'Syncing…' : 'Sync sources (Ctrl+R)',
+                  onTap: canSync ? onSync : null,
+                  highlighted: true,
+                  child: appState.isSyncing
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
+                        )
+                      : Icon(Icons.sync_rounded, size: 18, color: c.accent),
+                ),
+                const SizedBox(height: 8),
+              ],
+              _LunarActionIcon(
+                tooltip: isDark ? 'Switch to Solar Dawn' : 'Switch to Obsidian Night',
+                onTap: onToggleTheme,
+                child: Icon(
+                  isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                  size: 18,
+                  color: c.inkMuted,
                 ),
               ),
               const SizedBox(height: 8),
-              if (hasSources)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: canSync ? onSync : null,
-                        icon: appState.isSyncing
-                            ? SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: c.accent))
-                            : const Icon(Icons.sync_rounded, size: 16),
-                        label: Text(appState.isSyncing ? 'Syncing…' : 'Sync sources'),
-                      ),
-                      if (appState.lastSyncSummary != null && appState.lastSyncSummary!.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            appState.lastSyncSummary!,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: ObservatoryType.mono(context, size: 10),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              _RailItem(icon: Icons.tune_rounded, label: 'Settings', shortcutHint: 'Ctrl+4', selected: activeTab == AppTab.settings, onTap: () => onSelect(AppTab.settings)),
+              _LunarNavItem(
+                icon: Icons.tune_rounded,
+                label: 'Settings',
+                shortcutHint: 'Ctrl+4',
+                selected: activeTab == AppTab.settings,
+                onTap: () => onSelect(AppTab.settings),
+              ),
             ],
           ),
         ),
@@ -181,8 +124,8 @@ class DesktopSidebar extends StatelessWidget {
   }
 }
 
-class _RailItem extends StatelessWidget {
-  const _RailItem({
+class _LunarNavItem extends StatelessWidget {
+  const _LunarNavItem({
     required this.icon,
     required this.label,
     required this.selected,
@@ -201,37 +144,106 @@ class _RailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final tile = Material(
-      color: selected ? c.accentSoft : Colors.transparent,
-      borderRadius: ObservatoryRadius.chip,
-      child: InkWell(
-        borderRadius: ObservatoryRadius.chip,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: selected ? c.accent : c.inkMuted),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(fontSize: 13.5, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? c.ink : c.inkMuted),
+    final tile = InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: SizedBox(
+        width: 58,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  width: 44,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? c.accentSoft : Colors.transparent,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: selected ? c.accent.withValues(alpha: 0.35) : Colors.transparent,
+                    ),
+                  ),
+                  child: Icon(icon, size: 20, color: selected ? c.accent : c.inkMuted),
                 ),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -3,
+                    right: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDC2626),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$badgeCount',
+                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Colors.white),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? c.ink : c.inkMuted,
               ),
-              if (badgeCount > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(color: const Color(0xFFDC2626), borderRadius: BorderRadius.circular(99)),
-                  child: Text('$badgeCount', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
-                ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
     return shortcutHint == null
         ? tile
-        : Tooltip(message: '$label ($shortcutHint)', waitDuration: const Duration(milliseconds: 600), child: tile);
+        : Tooltip(message: '$label ($shortcutHint)', waitDuration: const Duration(milliseconds: 500), child: tile);
+  }
+}
+
+class _LunarActionIcon extends StatelessWidget {
+  const _LunarActionIcon({
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+    this.highlighted = false,
+  });
+
+  final String tooltip;
+  final VoidCallback? onTap;
+  final Widget child;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: highlighted ? c.surface : Colors.transparent,
+        borderRadius: BorderRadius.circular(13),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(13),
+          child: Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: highlighted ? c.hairline : Colors.transparent),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
   }
 }

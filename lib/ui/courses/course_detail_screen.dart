@@ -109,8 +109,8 @@ class CourseDetailBody extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(18, 14, 14, 8),
             child: Row(
               children: [
-                Container(width: 4, height: 34, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2))),
-                const SizedBox(width: 12),
+                Container(width: 11, height: 11, decoration: BoxDecoration(color: accent, shape: BoxShape.circle)),
+                const SizedBox(width: 11),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shell/desktop_command_bar.dart';
 import 'course_detail_screen.dart';
 import 'course_editor_sheet.dart';
 import 'course_hub_card.dart';
@@ -18,11 +19,13 @@ class CoursesScreen extends ConsumerStatefulWidget {
     required this.onSelectAssessment,
     this.focusedCourseId,
     this.focusNonce = 0,
+    this.onOpenPalette,
   });
 
   final ValueChanged<Assessment> onSelectAssessment;
   final String? focusedCourseId;
   final int focusNonce;
+  final VoidCallback? onOpenPalette;
 
   @override
   ConsumerState<CoursesScreen> createState() => _CoursesScreenState();
@@ -87,23 +90,6 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
         final listPane = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 16, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text('Courses', style: ObservatoryType.display(context, size: 22)),
-                  ),
-                  if (!isReadOnly)
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
-                      onPressed: () => showCourseEditorSheet(context),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add'),
-                    ),
-                ],
-              ),
-            ),
             if (appState.courses.isEmpty)
               Expanded(
                 child: Center(
@@ -140,7 +126,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
             else
               Expanded(
                 child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   itemCount: appState.courses.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (_, idx) {
@@ -185,21 +171,35 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
           ],
         );
 
-        if (!isSplit || activeCourse == null) return listPane;
+        final semName = appState.viewingSemester?.name ?? kDefaultSemesterName;
+        final content = (!isSplit || activeCourse == null)
+            ? listPane
+            : Row(
+                children: [
+                  SizedBox(width: masterWidth, child: listPane),
+                  VerticalDivider(width: 1, thickness: 1, color: c.hairline),
+                  Expanded(
+                    child: CourseDetailBody(
+                      course: activeCourse,
+                      appState: appState,
+                      onEdit: () => showCourseEditorSheet(context, existing: activeCourse),
+                      onSelectAssessment: widget.onSelectAssessment,
+                      onDeleted: () => setState(() => _selectedCourseId = null),
+                    ),
+                  ),
+                ],
+              );
 
-        return Row(
+        return Column(
           children: [
-            SizedBox(width: masterWidth, child: listPane),
-            VerticalDivider(width: 1, thickness: 1, color: c.hairline),
-            Expanded(
-              child: CourseDetailBody(
-                course: activeCourse,
-                appState: appState,
-                onEdit: () => showCourseEditorSheet(context, existing: activeCourse),
-                onSelectAssessment: widget.onSelectAssessment,
-                onDeleted: () => setState(() => _selectedCourseId = null),
-              ),
+            DesktopCommandBar(
+              title: 'Courses',
+              badgeText: '$semName · ${appState.courses.length} active',
+              onOpenPalette: widget.onOpenPalette,
+              primaryLabel: isReadOnly ? null : 'Add Course',
+              onPrimaryAction: isReadOnly ? null : () => showCourseEditorSheet(context),
             ),
+            Expanded(child: content),
           ],
         );
       },

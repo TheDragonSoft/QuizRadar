@@ -9,6 +9,7 @@ import 'custom_event_sheet.dart';
 import 'day_events_sheet.dart';
 import 'mobile_schedule_view.dart';
 import 'schedule_exception_sheet.dart';
+import 'schedule_side_panel.dart';
 import 'schedule_toolbar.dart';
 import 'schedule_week_grid.dart';
 import 'slot_editor_sheet.dart';
@@ -79,35 +80,23 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     setState(() => _anchor = _anchor.add(Duration(days: delta * dir)));
   }
 
-  Future<void> _openSlotEditor(AppState appState, {ScheduleSlot? existing}) =>
-      showSlotEditor(
-        context,
-        appState: appState,
-        existing: existing,
-        onSave: (slot, {newCourseName}) =>
-            ref.read(coursesNotifierProvider.notifier).saveSlot(slot, newCourseName: newCourseName),
-        onDelete: existing == null
-            ? null
-            : (deleted) async {
-                final coursesNotifier = ref.read(coursesNotifierProvider.notifier);
-                await coursesNotifier.deleteSlot(deleted.id);
-                if (!mounted) return;
-                final label =
-                    appState.schedule.findCourse(deleted.courseId)?.displayName ??
-                    deleted.courseId;
-                ScaffoldMessenger.of(context)
-                  ..clearSnackBars()
-                  ..showSnackBar(
-                    SnackBar(
-                      content: Text('Deleted $label slot'),
-                      action: SnackBarAction(
-                        label: 'Undo',
-                        onPressed: () => coursesNotifier.saveSlot(deleted),
-                      ),
-                    ),
-                  );
-              },
-      );
+  Future<void> _openSlotEditor(AppState appState, {ScheduleSlot? existing}) => showSlotEditor(
+    context, appState: appState, existing: existing,
+    onSave: (slot, {newCourseName}) =>
+        ref.read(coursesNotifierProvider.notifier).saveSlot(slot, newCourseName: newCourseName),
+    onDelete: existing == null ? null : (deleted) async {
+      final coursesNotifier = ref.read(coursesNotifierProvider.notifier);
+      await coursesNotifier.deleteSlot(deleted.id);
+      if (!mounted) return;
+      final label = appState.schedule.findCourse(deleted.courseId)?.displayName ?? deleted.courseId;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(
+          content: Text('Deleted $label slot'),
+          action: SnackBarAction(label: 'Undo', onPressed: () => coursesNotifier.saveSlot(deleted)),
+        ));
+    },
+  );
 
   void _openDaySheet(DateTime date, AppState appState) {
     final iso = ScheduleResolver.formatDateIso(date);
@@ -200,27 +189,16 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     return Column(
       children: [
         ScheduleToolbar(
-          rangeTitle: _rangeTitle(days),
-          viewMode: mode,
-          weekParity: parity,
-          usesIsoParity: sem?.usesIsoParityFallback ?? true,
-          isReadOnly: isReadOnly,
-          onPrev: () => _step(mode, -1),
-          onToday: () => setState(() => _anchor = DateTime.now()),
-          onNext: () => _step(mode, 1),
+          rangeTitle: _rangeTitle(days), viewMode: mode, weekParity: parity,
+          usesIsoParity: sem?.usesIsoParityFallback ?? true, isReadOnly: isReadOnly,
+          onPrev: () => _step(mode, -1), onToday: () => setState(() => _anchor = DateTime.now()), onNext: () => _step(mode, 1),
           onViewModeChanged: (m) {
             setState(() => _userPickedMode = true);
             ref.read(settingsNotifierProvider.notifier).setCalendarMode(m);
           },
           onAddSlot: () => _openSlotEditor(appState),
-          onAddExtraSession: () => showScheduleExceptionSheet(
-            context,
-            initialDateIso: ScheduleResolver.formatDateIso(_anchor),
-          ),
-          onAddPersonalEvent: () => showCustomEventSheet(
-            context,
-            initialDateIso: ScheduleResolver.formatDateIso(_anchor),
-          ),
+          onAddExtraSession: () => showScheduleExceptionSheet(context, initialDateIso: ScheduleResolver.formatDateIso(_anchor)),
+          onAddPersonalEvent: () => showCustomEventSheet(context, initialDateIso: ScheduleResolver.formatDateIso(_anchor)),
           onImportTimetable: () => showTimetableImport(context),
         ),
         if (isEmptyTimetable)
@@ -255,29 +233,45 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
           )
         else
           Expanded(
-            child: ScheduleWeekGrid(
-              days: days,
-              sessionsByDate: sessionsByDate,
-              assessmentsByDate: assessByDate,
-              eventsByDate: eventsByDate,
-              courseNameLookup: (a) =>
-                  appState.schedule.findCourse(a.courseId)?.displayName ??
-                  a.courseName ??
-                  a.type.label,
-              onTapDayHeader: (d) => _openDaySheet(d, appState),
-              onTapSession: (session) {
-                if (isReadOnly) return;
-                showScheduleExceptionSheet(
-                  context,
-                  session: session,
-                  onEditRecurringSlot: session.baseSlot == null
-                      ? null
-                      : () => _openSlotEditor(appState, existing: session.baseSlot),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final grid = ScheduleWeekGrid(
+                  days: days,
+                  sessionsByDate: sessionsByDate,
+                  assessmentsByDate: assessByDate,
+                  eventsByDate: eventsByDate,
+                  courseNameLookup: (a) =>
+                      appState.schedule.findCourse(a.courseId)?.displayName ??
+                      a.courseName ??
+                      a.type.label,
+                  onTapDayHeader: (d) => _openDaySheet(d, appState),
+                  onTapSession: (session) {
+                    if (isReadOnly) return;
+                    showScheduleExceptionSheet(
+                      context,
+                      session: session,
+                      onEditRecurringSlot: session.baseSlot == null
+                          ? null
+                          : () => _openSlotEditor(appState, existing: session.baseSlot),
+                    );
+                  },
+                  onTapAssessment: widget.onSelectAssessment,
+                  onTapCustomEvent: (ev) {
+                    if (!isReadOnly) showCustomEventSheet(context, existing: ev);
+                  },
                 );
-              },
-              onTapAssessment: widget.onSelectAssessment,
-              onTapCustomEvent: (ev) {
-                if (!isReadOnly) showCustomEventSheet(context, existing: ev);
+                if (constraints.maxWidth < 920) return grid;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ScheduleSidePanel(
+                      appState: appState,
+                      onSelectDate: (d) => setState(() => _anchor = d),
+                      onSelectAssessment: widget.onSelectAssessment,
+                    ),
+                    Expanded(child: grid),
+                  ],
+                );
               },
             ),
           ),

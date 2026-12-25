@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shell/desktop_command_bar.dart';
 import 'mobile_settings_view.dart';
 import 'settings_ai_card.dart';
 import 'settings_appearance_card.dart';
@@ -120,46 +121,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           );
 
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          final activeLabel = navItems.firstWhere((e) => e.$1 == _activeSection).$2;
+          return Column(
             children: [
-              SizedBox(
-                width: 232,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 22, 14, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 10, bottom: 16),
-                        child: Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
-                      ),
-                      for (final item in navItems)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 3),
-                          child: _SettingsNavItem(
-                            label: item.$2,
-                            icon: item.$3,
-                            selected: _activeSection == item.$1,
-                            connectedDot: item.$4,
-                            onTap: () => setState(() => _activeSection = item.$1),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              VerticalDivider(width: 1, thickness: 1, color: c.hairline),
+              DesktopCommandBar(title: 'Settings', badgeText: activeLabel),
               Expanded(
-                child: IndexedStack(
-                  index: _activeSection.index,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    wrapSection([appearanceCard, const SizedBox(height: 16), semestersCard]),
-                    wrapSection([moodleCard]),
-                    wrapSection([googleCard]),
-                    wrapSection([alertsCard, const SizedBox(height: 16), backgroundCard, const SizedBox(height: 16), diagnosticsCard]),
-                    wrapSection([aiCard, const SizedBox(height: 16), icsCard]),
-                    wrapSection([updatesCard]),
+                    SizedBox(
+                      width: 244,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 14, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final item in navItems)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: _SettingsNavItem(
+                                  label: item.$2,
+                                  icon: item.$3,
+                                  selected: _activeSection == item.$1,
+                                  connectedDot: item.$4,
+                                  onTap: () => setState(() => _activeSection = item.$1),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    VerticalDivider(width: 1, thickness: 1, color: c.hairline),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _activeSection.index,
+                        children: [
+                          wrapSection([appearanceCard, const SizedBox(height: 16), semestersCard]),
+                          wrapSection([moodleCard]),
+                          wrapSection([googleCard]),
+                          wrapSection([alertsCard, const SizedBox(height: 16), backgroundCard, const SizedBox(height: 16), diagnosticsCard]),
+                          wrapSection([aiCard, const SizedBox(height: 16), icsCard]),
+                          wrapSection([updatesCard]),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),

@@ -11,17 +11,17 @@
 - **Trigger / Entry Points:** Onboarding Step 2, Schedule → **Import Timetable**, Settings → **Import**, or Native Intake (`UC-07.5` / `UC-07.6`).
 - **Preconditions:** Selected image file (PNG, JPG, WebP) readable on device.
 - **Main Success Scenario:**
-  1. Student picks a timetable screenshot or photo.
-  2. System runs **100% on-device offline OCR** (2-pass WinRT OCR on Windows, Google ML Kit on Android) producing bounding-boxed `OcrDocument` — zero bytes sent over network.
-  3. `OcrGridDetector` identifies day headers (`Sun`..`Sat` + Arabic day headers) and time axis columns/rows (`08:00`, `8:30 AM`, period slots).
-  4. `OcrCellParser` clusters text blocks into cells, extracts course name/code, slot type (`Lecture`/`Lab`/`Tutorial`), room, group, and `Week A`/`Week B` markers.
-  5. `OcrConfidenceScorer` tags every extracted slot:
+  1. Student picks a timetable screenshot or photo (via Android Photo Picker / desktop picker) or shares an image. System sniffs magic bytes (`PNG`, `JPEG`, `WebP`, `HEIC` on Android API 30+, or `PDF` for cloud/local AI) rather than trusting filename extensions.
+  2. For images, System opens an inline **Crop & Rotate** stage inside the import sheet/dialog (defaulting to full image so 1-tap **Scan timetable** requires zero dragging, with lossless `OcrImageTransform(crop, quarterTurns)` preserved for retries).
+  3. System runs **100% on-device offline OCR** (2-pass WinRT OCR on Windows, Google ML Kit with Android `ImageDecoder` auto-EXIF/HEIC + native pre-crop/rotate on Android) producing structured `{ok, errorCode, errorMessage, passes, boxPasses}` with normalized 2D word bounding boxes — zero bytes sent over network.
+  4. `OcrSpatialGridParser` & `OcrGridDetector` parse 2D weekly column-day grids, transposed grids, and wrapped multi-line mobile rows across EN/AR day headers and 24-hour or 12-hour `AM/PM` time ranges.
+  5. `OcrCellParser` extracts course codes/titles (matching against active-semester/Moodle `knownCourses` when printed without codes), slot type (`Lecture`/`Lab`/`Tutorial`), room (`Hall`, `Lab`, `Room`, `Online`, building codes), group, and `Week A`/`Week B` markers.
+  6. `OcrConfidenceScorer` tags every extracted slot:
      - `high`: unambiguous day, valid `start < end`, matched course & room.
-     - `medium`: missing room (`null` → renders `—`, `INV-01`) or inferred end time.
-     - `low`: ambiguous cell overlap, unparseable label, or partial text.
-  6. Hands resulting `TimetableDraft` directly to Interactive Preview (`UC-07.3`) — **never** auto-writes to SQLite without user confirmation.
+     - `needsReview`: missing room (`null` → renders `—`, `INV-01`), inferred day, inferred end time from grid row, fuzzy time/code repair, or subject-name course match.
+  7. Hands resulting `TimetableDraft` directly to Interactive Preview (`UC-07.3`) — **never** auto-writes to SQLite without user confirmation.
 - **Exception / Failure Paths:**
-  - **E1 (Blurry/cropped/non-timetable image yielding 0 valid cells):** Displays honest failure (`"Couldn't detect a timetable grid in this image — try a clearer screenshot, add slots manually, or enable AI Vision assist."`) with zero fabricated slots.
+  - **E1 (Blurry/cropped/non-timetable image yielding 0 valid cells or native error):** Surfaces canonical plain-language error (`no_text_detected`, `grid_unparsed`, `timeout`, `decode_failed`, `ocr_failed`, `unsupported_mime`, `too_large`, `invalid_input`) with an **Adjust crop** recovery action and a collapsible **Show detected text (N lines)** diagnostics drawer when OCR read text — zero fabricated slots.
   - **E2 (Corrupt or unsupported image format):** Caught gracefully with file-format error message.
 - **Verification:** `test/corpus/timetable_ocr_benchmark_test.dart` (10+ bounding-box fixtures ≥ 95% accuracy).
 

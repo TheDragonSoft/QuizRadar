@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quizradar/app.dart';
 import 'package:quizradar/connectors/moodle/moodle_client.dart';
+import 'package:quizradar/core/ai/ocr_document.dart';
 import 'package:quizradar/core/db/app_store.dart';
 import 'package:quizradar/core/models/models.dart';
 import 'package:quizradar/platform/offline_ocr.dart';
@@ -92,6 +93,16 @@ class _StubOcrService extends OfflineOcrService {
 
   @override
   String get platformModelLabel => 'Offline text reader (Test)';
+
+  @override
+  Future<OcrExtractionResponse> extractDocument(
+    Uint8List imageBytes, {
+    String extension = 'png',
+    OcrImageTransform transform = OcrImageTransform.identity,
+  }) async => OcrExtractionResponse(
+    ok: true,
+    passes: [for (final p in passes) OcrPassDocument(rows: p)],
+  );
 
   @override
   Future<List<List<String>>> extractMultiPassRowLines(
@@ -336,7 +347,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Read on device'));
+    await tester.tap(find.text('Scan timetable'));
     await tester.pumpAndSettle();
     expect(find.text('Merge schedule'), findsOneWidget);
 

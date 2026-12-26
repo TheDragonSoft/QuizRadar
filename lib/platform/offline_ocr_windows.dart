@@ -1,15 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../core/ai/ocr_document.dart';
 import 'offline_ocr.dart';
 
 /// Invokes Windows 10/11 built-in `Windows.Media.Ocr.OcrEngine` in a single
-/// PowerShell 5.1 WinRT session across two complementary preprocessing passes:
-/// - Pass 1: 3× HighQualityBicubic (auto-inverted for dark-theme screenshots)
-/// - Pass 2: 4× HighQualityBicubic grayscale contrast stretch (gain 1.6,
-///   bias -0.3) to recover tiny 7–8px table cells that blur at 3×.
-Future<List<List<String>>> runWindowsOfflineOcr(
+/// PowerShell 5.1 WinRT session across two complementary preprocessing passes
+/// and returns both row lines and normalized 2D word boxes.
+Future<OcrExtractionResponse> runWindowsOfflineOcrDocument(
   Uint8List imageBytes, {
   String extension = 'png',
 }) async {
@@ -38,14 +38,20 @@ Future<List<List<String>>> runWindowsOfflineOcr(
         scriptFile.path,
         inputFile.path,
       ],
-    ).timeout(const Duration(seconds: 25));
+    ).timeout(const Duration(seconds: 35));
 
-    if (result.exitCode != 0) return const [];
+    if (result.exitCode != 0) {
+      return const OcrExtractionResponse(ok: false, errorCode: 'ocr_failed');
+    }
     final stdoutText = result.stdout.toString().trim();
-    if (stdoutText.isEmpty) return const [];
-    return OfflineOcrService.parseOcrPasses(jsonDecode(stdoutText));
+    if (stdoutText.isEmpty) {
+      return const OcrExtractionResponse(ok: true);
+    }
+    return OfflineOcrService.parseOcrResponse(jsonDecode(stdoutText));
+  } on TimeoutException {
+    return const OcrExtractionResponse(ok: false, errorCode: 'timeout');
   } catch (_) {
-    return const [];
+    return const OcrExtractionResponse(ok: false, errorCode: 'ocr_failed');
   } finally {
     try {
       if (inputFile.existsSync()) inputFile.deleteSync();
@@ -55,6 +61,12 @@ Future<List<List<String>>> runWindowsOfflineOcr(
     } catch (_) {}
   }
 }
+
+/// Legacy row-only wrapper around [runWindowsOfflineOcrDocument].
+Future<List<List<String>>> runWindowsOfflineOcr(
+  Uint8List imageBytes, {
+  String extension = 'png',
+}) async => (await runWindowsOfflineOcrDocument(imageBytes, extension: extension)).rowPasses;
 
 const String _windowsOcrScript = r'''
 param([Parameter(Mandatory=$true)][string]$ImagePath)
@@ -88,7 +100,7 @@ if ($null -eq $engine) {
   $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
 }
 if ($null -eq $engine) {
-  Write-Output '{"passes":[]}'
+  Write-Output '{"ok":false,"errorCode":"ocr_failed","passes":[],"boxPasses":[]}'
   exit 0
 }
 
@@ -162,12 +174,17 @@ function Invoke-OcrPass([System.Drawing.Bitmap]$src, [int]$scale, [bool]$invert,
       $ocr = Await-WinRt ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
 
       $words = New-Object System.Collections.ArrayList
+      $boxes = New-Object System.Collections.ArrayList
       foreach ($line in $ocr.Lines) {
         foreach ($wObj in $line.Words) {
-          [void]$words.Add([PSCustomObject]@{
-            X = [double]$wObj.BoundingRect.X
-            Y = [double]$wObj.BoundingRect.Y
-            Text = [string]$wObj.Text
+          $r = $wObj.BoundingRect
+          [void]$words.Add([PSCustomObject]@{ X = [double]$r.X; Y = [double]$r.Y; Text = [string]$wObj.Text })
+          [void]$boxes.Add(@{
+            x = [Math]::Round([double]$r.X / [double]$w, 4)
+            y = [Math]::Round([double]$r.Y / [double]$h, 4)
+            w = [Math]::Round([double]$r.Width / [double]$w, 4)
+            h = [Math]::Round([double]$r.Height / [double]$h, 4)
+            t = [string]$wObj.Text
           })
         }
       }
@@ -196,7 +213,7 @@ function Invoke-OcrPass([System.Drawing.Bitmap]$src, [int]$scale, [bool]$invert,
         $rowText = (($curWords | Sort-Object X) | ForEach-Object { $_.Text }) -join ' '
         [void]$rows.Add($rowText)
       }
-      return ,@($rows.ToArray())
+      return @{ rows = @($rows.ToArray()); boxes = @($boxes.ToArray()) }
     } finally {
       $stream.Dispose()
     }
@@ -223,17 +240,20 @@ try {
   $baseScale = if ($src.Width -lt 1200) { 3 } elseif ($src.Width -lt 1800) { 2 } else { 1 }
 
   $passes = New-Object System.Collections.ArrayList
+  $boxPasses = New-Object System.Collections.ArrayList
   $p1 = Invoke-OcrPass -src $src -scale $baseScale -invert $isDark -contrastGray $false
-  [void]$passes.Add($p1)
+  [void]$passes.Add($p1.rows)
+  [void]$boxPasses.Add($p1.boxes)
 
-  if ($isDark -or $src.Width -lt 1400) {
+  if ($isDark -or $src.Width -lt 1800) {
     $hiScale = if ($src.Width -lt 1200) { 4 } elseif ($src.Width -lt 1800) { 3 } else { 2 }
     $p2 = Invoke-OcrPass -src $src -scale $hiScale -invert $isDark -contrastGray $true
-    [void]$passes.Add($p2)
+    [void]$passes.Add($p2.rows)
+    [void]$boxPasses.Add($p2.boxes)
   }
 
-  $payload = @{ passes = @($passes.ToArray()) }
-  Write-Output (ConvertTo-Json $payload -Depth 4 -Compress)
+  $payload = @{ ok = $true; passes = @($passes.ToArray()); boxPasses = @($boxPasses.ToArray()) }
+  Write-Output (ConvertTo-Json $payload -Depth 5 -Compress)
 } finally {
   $src.Dispose()
 }

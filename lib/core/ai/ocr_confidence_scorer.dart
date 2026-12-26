@@ -14,7 +14,9 @@ enum OcrReviewReason {
   missingRoom('Room missing'),
   ambiguousCourseCode('Check course code'),
   inferredDay('Day inferred from row above'),
+  inferredEndTime('End time inferred from grid'),
   fuzzyTimeNormalization('Check time'),
+  matchedCourseByName('Check matched course'),
   unknownCourseLegend('Full course name not found');
 
   const OcrReviewReason(this.label);
@@ -109,8 +111,10 @@ class OcrConfidenceScorer {
     required ScheduleSlot slot,
     required Set<String> legendCourseIds,
     bool dayInferred = false,
+    bool endTimeInferred = false,
     bool timeNormalized = false,
     bool courseFuzzyMatched = false,
+    bool courseMatchedByName = false,
   }) {
     final reasons = <OcrReviewReason>[];
     if (slot.room == null || slot.room!.trim().isEmpty) {
@@ -119,8 +123,14 @@ class OcrConfidenceScorer {
     if (courseFuzzyMatched) {
       reasons.add(OcrReviewReason.ambiguousCourseCode);
     }
+    if (courseMatchedByName) {
+      reasons.add(OcrReviewReason.matchedCourseByName);
+    }
     if (dayInferred) {
       reasons.add(OcrReviewReason.inferredDay);
+    }
+    if (endTimeInferred) {
+      reasons.add(OcrReviewReason.inferredEndTime);
     }
     if (timeNormalized) {
       reasons.add(OcrReviewReason.fuzzyTimeNormalization);

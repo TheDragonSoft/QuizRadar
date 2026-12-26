@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quizradar/core/ai/ocr_document.dart';
 import 'package:quizradar/core/ai/vision_extractor.dart';
 import 'package:quizradar/core/models/models.dart';
 import 'package:quizradar/core/plan/planner.dart';
@@ -29,6 +30,16 @@ class _StubOcrService extends OfflineOcrService {
 
   @override
   String get platformModelLabel => 'Offline text reader (Android)';
+
+  @override
+  Future<OcrExtractionResponse> extractDocument(
+    Uint8List imageBytes, {
+    String extension = 'png',
+    OcrImageTransform transform = OcrImageTransform.identity,
+  }) async => OcrExtractionResponse(
+    ok: true,
+    passes: [for (final p in passes) OcrPassDocument(rows: p)],
+  );
 
   @override
   Future<List<List<String>>> extractMultiPassRowLines(
@@ -81,6 +92,50 @@ void main() {
       ]);
       expect(OfflineOcrService.parseOcrPasses(null), isEmpty);
       expect(OfflineOcrService.parseOcrPasses('invalid'), isEmpty);
+    });
+
+    test('parseOcrResponse decodes structured 2D boxPasses and canonical error codes', () {
+      final ok = OfflineOcrService.parseOcrResponse({
+        'ok': true,
+        'passes': [['Sun Mon', '09:00-10:30 CS312']],
+        'boxPasses': [
+          [
+            {'x': 0.2, 'y': 0.1, 'w': 0.1, 'h': 0.04, 't': 'Sun'},
+            {'x': 0.4, 'y': 0.1, 'w': 0.1, 'h': 0.04, 't': 'Mon'},
+          ],
+        ],
+      });
+      expect(ok.ok, isTrue);
+      expect(ok.passes.length, 1);
+      expect(ok.passes.first.boxes.length, 2);
+      expect(ok.passes.first.boxes.first.text, 'Sun');
+
+      final err = OfflineOcrService.parseOcrResponse({
+        'ok': false,
+        'errorCode': 'timeout',
+        'passes': <Object>[],
+      });
+      expect(err.ok, isFalse);
+      expect(err.errorCode, 'timeout');
+    });
+
+    test('ImageMimeSniffer sniffs PNG, JPEG, WebP, HEIC, PDF and OcrImageTransform rotates cleanly', () {
+      expect(ImageMimeSniffer.detect(Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 0])), 'image/png');
+      expect(ImageMimeSniffer.detect(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0])), 'image/jpeg');
+      expect(ImageMimeSniffer.detect(Uint8List.fromList([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63])), 'image/heic');
+      expect(ImageMimeSniffer.detect(Uint8List.fromList([0x25, 0x50, 0x44, 0x46, 0x2D])), 'application/pdf');
+      expect(ImageMimeSniffer.detect(Uint8List.fromList([1, 2, 3, 4])), isNull);
+
+      const start = OcrImageTransform(crop: OcrCropRect(left: 0.1, top: 0.2, right: 0.7, bottom: 0.8));
+      var t = start;
+      for (var i = 0; i < 4; i++) {
+        t = t.rotateClockwise();
+      }
+      expect(t.normalizedTurns, 0);
+      expect(t.crop.left, closeTo(start.crop.left, 1e-6));
+      expect(t.crop.top, closeTo(start.crop.top, 1e-6));
+      expect(t.crop.right, closeTo(start.crop.right, 1e-6));
+      expect(t.crop.bottom, closeTo(start.crop.bottom, 1e-6));
     });
   });
 
@@ -382,7 +437,7 @@ void main() {
   });
 
   group('UI widgets: adaptive TimetableImport & SettingsUpdatesCard', () {
-    testWidgets('phone Share Sheet entry with AiBackendMode.off offers one-tap Read on device', (tester) async {
+    testWidgets('phone Share Sheet entry with AiBackendMode.off opens inline crop stage with 1-tap Scan timetable', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -413,7 +468,7 @@ void main() {
                   child: FilledButton(
                     onPressed: () => showTimetableImport(
                       ctx,
-                      initialBytes: Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]),
+                      initialBytes: Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 0]),
                       initialMimeType: 'image/png',
                       initialFileName: 'timetable.png',
                       ocrService: stubOcr,
@@ -432,9 +487,10 @@ void main() {
 
       expect(find.byType(DraggableScrollableSheet), findsOneWidget);
       expect(find.text('Import shared timetable'), findsOneWidget);
-      expect(find.text('Read on device'), findsOneWidget);
+      expect(find.text('Rotate 90°'), findsOneWidget);
+      expect(find.text('Scan timetable'), findsOneWidget);
 
-      await tester.tap(find.text('Read on device'));
+      await tester.tap(find.text('Scan timetable'));
       await tester.pumpAndSettle();
 
       expect(find.text('Read with Offline text reader (Android)'), findsOneWidget);

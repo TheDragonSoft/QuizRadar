@@ -6,22 +6,27 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.nio.ByteBuffer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -29,18 +34,26 @@ import kotlin.math.roundToInt
 
 /**
  * Native Android offline OCR bridge powered by bundled Google ML Kit Latin
- * Text Recognition. Runs a 2-pass preprocessing pipeline matching Windows OCR
- * (auto-detect dark screenshots, 3x upscale + invert, plus 4x grayscale
- * contrast stretch) off the main thread and returns row-grouped text lines.
+ * Text Recognition (API 30+ `ImageDecoder` for automatic EXIF orientation and
+ * HEIC/WebP/PNG/JPEG decoding, native rotate-then-crop before scaling, 2-pass
+ * preprocessing, normalized 2D word boxes, and structured error diagnostics).
  */
 class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
     companion object {
         const val CHANNEL = "com.quizradar.app/ocr"
+        private const val TAG = "QuizRadarOcr"
         private const val MAX_INPUT_BYTES = 15 * 1024 * 1024
-        private const val MAX_DECODE_DIM = 2200
-        private const val PASS1_MAX_DIM = 2800
-        private const val PASS2_MAX_DIM = 3200
+        private const val MAX_DECODE_DIM = 3600
+        private const val PASS1_MAX_DIM = 3200
+        private const val PASS2_MAX_DIM = 3600
+        private const val MIN_CROP_PX = 32
+        private const val MIN_CROP_FRAC = 0.05
+        private const val PASS_TIMEOUT_SEC = 14L
     }
+
+    private data class CropSpec(val left: Double, val top: Double, val right: Double, val bottom: Double)
+    private data class PassOutput(val rows: List<String>, val boxes: List<Map<String, Any>>)
+    private data class WordBox(val x: Float, val y: Float, val w: Float, val h: Float, val cy: Float, val text: String)
 
     private val channel = MethodChannel(messenger, CHANNEL)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -60,26 +73,44 @@ class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
             result.notImplemented()
             return
         }
-        val bytes = call.argument<ByteArray>("bytes")
-        if (bytes == null || bytes.isEmpty() || bytes.size > MAX_INPUT_BYTES || disposed) {
-            result.success(mapOf("passes" to emptyList<List<String>>()))
+        if (disposed) {
+            result.success(errorPayload("disposed"))
             return
         }
+        val bytes = call.argument<ByteArray>("bytes")
+        if (bytes == null || bytes.isEmpty()) {
+            result.success(errorPayload("invalid_input"))
+            return
+        }
+        if (bytes.size > MAX_INPUT_BYTES) {
+            result.success(errorPayload("too_large"))
+            return
+        }
+        val quarterTurns = ((call.argument<Int>("quarterTurns") ?: 0) % 4 + 4) % 4
+        val crop = parseCrop(call.argument<Map<*, *>>("crop"))
+
         try {
             executor.execute {
-                val passes = try {
-                    runMultiPass(bytes)
-                } catch (_: Throwable) {
-                    emptyList()
+                val payload = try {
+                    runMultiPass(bytes, quarterTurns, crop)
+                } catch (e: TimeoutException) {
+                    Log.w(TAG, "OCR timed out: ${e.javaClass.simpleName}")
+                    errorPayload("timeout")
+                } catch (e: OutOfMemoryError) {
+                    Log.w(TAG, "OCR out of memory")
+                    errorPayload("decode_failed")
+                } catch (e: Throwable) {
+                    Log.w(TAG, "OCR failed: ${e.javaClass.simpleName}")
+                    errorPayload("ocr_failed")
                 }
                 mainHandler.post {
                     if (!disposed) {
-                        result.success(mapOf("passes" to passes))
+                        result.success(payload)
                     }
                 }
             }
         } catch (_: RejectedExecutionException) {
-            result.success(mapOf("passes" to emptyList<List<String>>()))
+            result.success(errorPayload("disposed"))
         }
     }
 
@@ -95,47 +126,105 @@ class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         }
     }
 
-    private fun runMultiPass(bytes: ByteArray): List<List<String>> {
-        val src = decodeCappedBitmap(bytes) ?: return emptyList()
+    private fun errorPayload(code: String): Map<String, Any> = mapOf(
+        "ok" to false,
+        "errorCode" to code,
+        "passes" to emptyList<List<String>>(),
+        "boxPasses" to emptyList<List<Map<String, Any>>>(),
+    )
+
+    private fun parseCrop(raw: Map<*, *>?): CropSpec? {
+        if (raw == null) return null
+        val l = (raw["left"] as? Number)?.toDouble() ?: return null
+        val t = (raw["top"] as? Number)?.toDouble() ?: return null
+        val r = (raw["right"] as? Number)?.toDouble() ?: return null
+        val b = (raw["bottom"] as? Number)?.toDouble() ?: return null
+        val cl = l.coerceIn(0.0, 1.0 - MIN_CROP_FRAC)
+        val ct = t.coerceIn(0.0, 1.0 - MIN_CROP_FRAC)
+        val cr = r.coerceIn(cl + MIN_CROP_FRAC, 1.0)
+        val cb = b.coerceIn(ct + MIN_CROP_FRAC, 1.0)
+        if (cl <= 0.005 && ct <= 0.005 && cr >= 0.995 && cb >= 0.995) return null
+        return CropSpec(cl, ct, cr, cb)
+    }
+
+    private fun runMultiPass(bytes: ByteArray, quarterTurns: Int, crop: CropSpec?): Map<String, Any> {
+        val decoded = decodeBitmap(bytes) ?: return errorPayload("decode_failed")
+        val prepared = try {
+            applyTransform(decoded, quarterTurns, crop)
+        } catch (t: Throwable) {
+            decoded.recycle()
+            throw t
+        }
+        if (prepared !== decoded) decoded.recycle()
         try {
-            val isDark = detectDarkTheme(src)
+            val isDark = detectDarkTheme(prepared)
             val baseScale = when {
-                src.width < 1200 -> 3f
-                src.width < 1800 -> 2f
+                prepared.width < 1200 -> 3f
+                prepared.width < 1800 -> 2f
                 else -> 1f
             }
 
-            val passes = mutableListOf<List<String>>()
-            val p1 = runPass(src, baseScale, PASS1_MAX_DIM, invert = isDark, contrastGray = false)
-            if (p1.isNotEmpty()) passes.add(p1)
+            val rowPasses = mutableListOf<List<String>>()
+            val boxPasses = mutableListOf<List<Map<String, Any>>>()
 
-            if (isDark || src.width < 1400) {
-                val hiScale = when {
-                    src.width < 1200 -> 4f
-                    src.width < 1800 -> 3f
-                    else -> 2f
-                }
-                val p2 = runPass(src, hiScale, PASS2_MAX_DIM, invert = isDark, contrastGray = true)
-                if (p2.isNotEmpty()) passes.add(p2)
+            val p1 = runPass(prepared, baseScale, PASS1_MAX_DIM, invert = isDark, contrastGray = false)
+            if (p1.rows.isNotEmpty() || p1.boxes.isNotEmpty()) {
+                rowPasses.add(p1.rows)
+                boxPasses.add(p1.boxes)
             }
-            return passes
+
+            val hiScale = when {
+                prepared.width < 1200 -> 4f
+                prepared.width < 1800 -> 3f
+                else -> 2f
+            }
+            val p2 = runPass(prepared, hiScale, PASS2_MAX_DIM, invert = isDark, contrastGray = true)
+            if (p2.rows.isNotEmpty() || p2.boxes.isNotEmpty()) {
+                rowPasses.add(p2.rows)
+                boxPasses.add(p2.boxes)
+            }
+
+            return mapOf(
+                "ok" to true,
+                "passes" to rowPasses,
+                "boxPasses" to boxPasses,
+            )
         } finally {
-            src.recycle()
+            prepared.recycle()
         }
     }
 
-    private fun decodeCappedBitmap(bytes: ByteArray): Bitmap? {
+    private fun decodeBitmap(bytes: ByteArray): Bitmap? {
+        try {
+            val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+            return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val w = info.size.width
+                val h = info.size.height
+                val maxSide = max(w, h)
+                if (maxSide > MAX_DECODE_DIM) {
+                    val scale = MAX_DECODE_DIM.toFloat() / maxSide.toFloat()
+                    decoder.setTargetSize(
+                        max(1, (w * scale).roundToInt()),
+                        max(1, (h * scale).roundToInt()),
+                    )
+                }
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "ImageDecoder fallback: ${e.javaClass.simpleName}")
+        }
+        return decodeBitmapFactoryFallback(bytes)
+    }
+
+    private fun decodeBitmapFactoryFallback(bytes: ByteArray): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
         var sample = 1
         var w = bounds.outWidth
         var h = bounds.outHeight
         while (max(w, h) > MAX_DECODE_DIM) {
-            sample *= 2
-            w /= 2
-            h /= 2
+            sample *= 2; w /= 2; h /= 2
         }
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
@@ -144,13 +233,37 @@ class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 
+    private fun applyTransform(src: Bitmap, quarterTurns: Int, crop: CropSpec?): Bitmap {
+        var cur = src
+        if (quarterTurns != 0) {
+            val matrix = Matrix().apply { postRotate(quarterTurns * 90f) }
+            val rotated = Bitmap.createBitmap(cur, 0, 0, cur.width, cur.height, matrix, true)
+            cur = rotated
+        }
+        if (crop == null) return cur
+        val x = (crop.left * cur.width).roundToInt().coerceIn(0, max(0, cur.width - 1))
+        val y = (crop.top * cur.height).roundToInt().coerceIn(0, max(0, cur.height - 1))
+        val r = (crop.right * cur.width).roundToInt().coerceIn(x + 1, cur.width)
+        val b = (crop.bottom * cur.height).roundToInt().coerceIn(y + 1, cur.height)
+        val cw = r - x
+        val ch = b - y
+        if (cw < MIN_CROP_PX || ch < MIN_CROP_PX) return cur
+        val cropped = try {
+            Bitmap.createBitmap(cur, x, y, cw, ch)
+        } catch (t: Throwable) {
+            if (cur !== src) cur.recycle()
+            throw t
+        }
+        if (cur !== src) cur.recycle()
+        return cropped
+    }
+
     private fun detectDarkTheme(src: Bitmap): Boolean {
-        val yStart = (src.height * 0.45).toInt().coerceIn(0, max(0, src.height - 1))
         val yStep = max(1, src.height / 40)
         val xStep = max(1, src.width / 40)
         var lumSum = 0.0
         var samples = 0
-        var y = yStart
+        var y = 0
         while (y < src.height) {
             var x = 0
             while (x < src.width) {
@@ -170,28 +283,36 @@ class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         maxDim: Int,
         invert: Boolean,
         contrastGray: Boolean,
-    ): List<String> {
+    ): PassOutput {
         val maxSrc = max(src.width, src.height).toFloat()
         val effectiveScale = min(requestedScale, maxDim / maxSrc).coerceAtLeast(1f)
         val outW = max(1, (src.width * effectiveScale).roundToInt())
         val outH = max(1, (src.height * effectiveScale).roundToInt())
 
         val dst = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        var timedOut = false
         try {
             val canvas = Canvas(dst)
             val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
             buildColorMatrix(invert, contrastGray)?.let {
                 paint.colorFilter = ColorMatrixColorFilter(it)
             }
-            val srcRect = Rect(0, 0, src.width, src.height)
-            val dstRect = Rect(0, 0, outW, outH)
-            canvas.drawBitmap(src, srcRect, dstRect, paint)
+            canvas.drawBitmap(src, Rect(0, 0, src.width, src.height), Rect(0, 0, outW, outH), paint)
 
             val image = InputImage.fromBitmap(dst, 0)
-            val visionText = Tasks.await(recognizerLazy.value.process(image), 15, TimeUnit.SECONDS)
-            return groupElementsIntoRows(visionText, effectiveScale)
+            val visionText = Tasks.await(
+                recognizerLazy.value.process(image),
+                PASS_TIMEOUT_SEC,
+                TimeUnit.SECONDS,
+            )
+            return extractPassOutput(visionText, outW.toFloat(), outH.toFloat(), effectiveScale)
+        } catch (e: TimeoutException) {
+            timedOut = true
+            throw e
         } finally {
-            dst.recycle()
+            if (!timedOut) {
+                dst.recycle()
+            }
         }
     }
 
@@ -200,24 +321,11 @@ class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         if (contrastGray) {
             val gain = 1.6f
             val bias = -0.3f
-            if (invert) {
-                val r = -0.299f * gain
-                val g = -0.587f * gain
-                val b = -0.114f * gain
-                val off = (gain + bias) * 255f
-                return ColorMatrix(
-                    floatArrayOf(
-                        r, g, b, 0f, off,
-                        r, g, b, 0f, off,
-                        r, g, b, 0f, off,
-                        0f, 0f, 0f, 1f, 0f,
-                    ),
-                )
-            }
-            val r = 0.299f * gain
-            val g = 0.587f * gain
-            val b = 0.114f * gain
-            val off = bias * 255f
+            val sign = if (invert) -1f else 1f
+            val r = sign * 0.299f * gain
+            val g = sign * 0.587f * gain
+            val b = sign * 0.114f * gain
+            val off = (if (invert) (gain + bias) else bias) * 255f
             return ColorMatrix(
                 floatArrayOf(
                     r, g, b, 0f, off,
@@ -237,55 +345,62 @@ class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         )
     }
 
-    private data class WordBox(val x: Float, val y: Float, val h: Float, val text: String)
-
-    private fun groupElementsIntoRows(
-        visionText: com.google.mlkit.vision.text.Text,
+    private fun extractPassOutput(
+        visionText: Text,
+        imgW: Float,
+        imgH: Float,
         scale: Float,
-    ): List<String> {
+    ): PassOutput {
         val words = mutableListOf<WordBox>()
+        val normBoxes = mutableListOf<Map<String, Any>>()
         for (block in visionText.textBlocks) {
             for (line in block.lines) {
                 for (el in line.elements) {
                     val box = el.boundingBox ?: continue
                     val txt = el.text.trim()
                     if (txt.isEmpty()) continue
-                    words.add(
-                        WordBox(
-                            x = box.left.toFloat(),
-                            y = box.centerY().toFloat(),
-                            h = box.height().toFloat(),
-                            text = txt,
+                    val left = box.left.toFloat()
+                    val top = box.top.toFloat()
+                    val bw = box.width().toFloat()
+                    val bh = box.height().toFloat()
+                    words.add(WordBox(left, top, bw, bh, box.centerY().toFloat(), txt))
+                    normBoxes.add(
+                        mapOf(
+                            "x" to (left / imgW).coerceIn(0f, 1f).toDouble(),
+                            "y" to (top / imgH).coerceIn(0f, 1f).toDouble(),
+                            "w" to (bw / imgW).coerceIn(0f, 1f).toDouble(),
+                            "h" to (bh / imgH).coerceIn(0f, 1f).toDouble(),
+                            "t" to txt,
                         ),
                     )
                 }
             }
         }
-        if (words.isEmpty()) return emptyList()
+        if (words.isEmpty()) return PassOutput(emptyList(), emptyList())
 
         val sortedHeights = words.map { it.h }.sorted()
         val medianH = sortedHeights[sortedHeights.size / 2]
         val yTol = max(6f * scale, medianH * 0.55f)
 
-        words.sortWith(compareBy<WordBox> { it.y }.thenBy { it.x })
+        words.sortWith(compareBy<WordBox> { it.cy }.thenBy { it.x })
         val rows = mutableListOf<String>()
         val current = mutableListOf<WordBox>()
-        var anchorY = words.first().y
+        var anchorY = words.first().cy
 
         for (w in words) {
-            if (current.isEmpty() || abs(w.y - anchorY) <= yTol) {
-                if (current.isEmpty()) anchorY = w.y
+            if (current.isEmpty() || abs(w.cy - anchorY) <= yTol) {
+                if (current.isEmpty()) anchorY = w.cy
                 current.add(w)
             } else {
                 rows.add(current.sortedBy { it.x }.joinToString(" ") { it.text })
                 current.clear()
-                anchorY = w.y
+                anchorY = w.cy
                 current.add(w)
             }
         }
         if (current.isNotEmpty()) {
             rows.add(current.sortedBy { it.x }.joinToString(" ") { it.text })
         }
-        return rows
+        return PassOutput(rows, normBoxes)
     }
 }

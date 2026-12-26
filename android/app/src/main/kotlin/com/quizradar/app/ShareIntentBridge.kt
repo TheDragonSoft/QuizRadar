@@ -28,7 +28,7 @@ class ShareIntentBridge(
     companion object {
         const val CHANNEL = "com.quizradar.app/share"
         private const val MAX_BYTES = 15 * 1024 * 1024
-        private val ALLOWED_MIMES = setOf("image/png", "image/jpeg", "image/webp")
+        private val ALLOWED_MIMES = setOf("image/png", "image/jpeg", "image/webp", "image/heic")
     }
 
     private val channel = MethodChannel(messenger, CHANNEL)
@@ -178,6 +178,19 @@ class ShareIntentBridge(
         ) {
             return "image/webp"
         }
+        if (bytes.size >= 12 &&
+            bytes[4] == 'f'.code.toByte() &&
+            bytes[5] == 't'.code.toByte() &&
+            bytes[6] == 'y'.code.toByte() &&
+            bytes[7] == 'p'.code.toByte()
+        ) {
+            val brand = String(bytes, 8, 4, Charsets.US_ASCII).lowercase()
+            if (brand == "heic" || brand == "heix" || brand == "hevc" ||
+                brand == "hevx" || brand == "mif1" || brand == "msf1"
+            ) {
+                return "image/heic"
+            }
+        }
         return null
     }
 
@@ -185,6 +198,7 @@ class ShareIntentBridge(
         val fallbackExt = when (mimeType) {
             "image/png" -> "png"
             "image/webp" -> "webp"
+            "image/heic" -> "heic"
             else -> "jpg"
         }
         try {

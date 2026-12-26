@@ -207,3 +207,15 @@ class ObservatorySkyTokens {
   static const Color goldUrgentBorder = Color(0x80FACC15);
   static const Color goldSoftText = Color(0xFFFDE68A);
 }
+
+/// Dual-contrast tokens for the pre-OCR interactive crop & rotate viewport.
+class ObservatoryCropTokens {
+  const ObservatoryCropTokens._();
+
+  static const Color scrimDark = Color(0xAD000000); // 0.68 alpha
+  static const Color scrimDawn = Color(0x8F080C16); // 0.56 alpha
+  static const Color bracketHaloDark = Color(0xD9000000);
+  static const Color bracketHaloDawn = Color(0xE6FFFFFF);
+  static const Color gridLine = Color(0x73FFFFFF);
+  static const Color frameBorder = Color(0xCCFFFFFF);
+}

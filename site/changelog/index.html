@@ -30,7 +30,7 @@
       <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
         <img class="brand-mark" src="../assets/brand/favicon.svg" alt="" width="32" height="32">
         <span>QuizRadar</span>
-        <span class="version-chip" data-release-version>v7.4.0</span>
+        <span class="version-chip" data-release-version>v7.4.1</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -66,13 +66,26 @@
     <div class="page-header">
       <div class="container">
         <h1>Changelog</h1>
-        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.4.0.</p>
+        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.4.1.</p>
       </div>
     </div>
 
     <section class="section">
       <div class="container">
         <div class="prose">
+          <article class="release-entry">
+            <div class="release-head">
+              <h2 class="mono">v7.4.1</h2>
+              <span class="mono">Moodle 5.0 Sync Hardening, Enrichment &amp; Verification Suite</span>
+            </div>
+            <p>Live-tested against Moodle 5.0.2+ to eliminate sync timeouts, raw server-bug warnings, duplicate forum announcements, and missing quiz/gradebook enrichment.</p>
+            <ul>
+              <li><strong>Faster Per-Course Moodle Discovery &amp; Baseline Guard:</strong> Fetches <span class="mono">mod_assign_get_assignments</span> per course in parallel with bounded transient retry (3.5&times; faster, zero batch timeouts) and withholds baseline completion during transient errors so subsequent syncs never flood with false diffs.</li>
+              <li><strong>Moodle 5.0 Server-Bug Circuit Breaker:</strong> Classifies server-side PHP gradebook errors (<span class="mono">Error</span> / <span class="mono">coding_exception</span>) cleanly, short-circuits doomed submission-status requests for broken courses, and surfaces one calm note instead of raw PHP warning spam or false backoff.</li>
+              <li><strong>Quiz Attempts, Cross-Listed Aliases &amp; Gradebook Hygiene:</strong> Enriches Moodle quizzes with user attempt &amp; gradebook scores, persists incremental scores/feedback/cleared cutoffs in SQLite, extracts all cross-listed course aliases with Subject-Names-First cleanup, filters hidden/dropped/orphan grade items, bundles experiments &amp; participations, and hardens forum announcement parsing &amp; deduplication.</li>
+            </ul>
+          </article>
+
           <article class="release-entry">
             <div class="release-head">
               <h2 class="mono">v7.4.0</h2>

@@ -9,6 +9,7 @@ class RawEmail {
     required this.body,
     this.snippet,
     this.courseIdHint,
+    this.sourceUrl,
     this.source = AssessmentSource.gmail,
   });
 
@@ -19,6 +20,7 @@ class RawEmail {
   final String body;
   final String? snippet;
   final String? courseIdHint;
+  final String? sourceUrl;
   final AssessmentSource source;
 }
 

@@ -4,6 +4,7 @@ import '../../core/models/models.dart';
 import '../../core/parse/announcement_parser.dart';
 import '../connector.dart';
 import 'moodle_api_transport.dart';
+import 'moodle_enrichment.dart';
 import 'moodle_grade_mapper.dart';
 import 'moodle_mappers.dart';
 import 'moodle_sync_tasks.dart';
@@ -55,7 +56,8 @@ class MoodleClient {
     required String token,
     CancelToken? cancelToken,
   }) async {
-    final raw = await callWs(
+    final raw = await MoodleSyncTasks.callReadOnlyWithRetry(
+      callWs: callWs,
       baseUrl: baseUrl,
       token: token,
       function: 'core_webservice_get_site_info',
@@ -105,9 +107,10 @@ class MoodleClient {
     MoodleSyncTasks.throwIfCancelled(cancelToken, cleanBase);
     final courses = <Course>[];
     final byMoodleId = <int, Course>{};
+    final moodleIdByCourseId = <String, int>{};
     try {
-      final rawCourses = await callWs(
-        baseUrl: cleanBase, token: token,
+      final rawCourses = await MoodleSyncTasks.callReadOnlyWithRetry(
+        callWs: callWs, baseUrl: cleanBase, token: token,
         function: 'core_enrol_get_users_courses', params: {'userid': userId},
         cancelToken: cancelToken,
       );
@@ -117,97 +120,112 @@ class MoodleClient {
       for (final c in mapped.courses) {
         if (c.moodleId != null && ignoredMoodleCourseIds.contains(c.moodleId)) continue;
         courses.add(c);
-        if (c.moodleId != null) byMoodleId[c.moodleId!] = c;
+        if (c.moodleId != null) {
+          byMoodleId[c.moodleId!] = c;
+          moodleIdByCourseId[c.id] = c.moodleId!;
+        }
       }
     } on MoodleException catch (e) {
       return MoodleSyncTasks.authFailure(e);
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
-      errors.add('Courses: $e');
+      errors.add('Could not load your Moodle courses right now. Try syncing again.');
       return SyncPayload(
-        courses: courses,
-        errors: errors,
-        errorKind: ConnectorErrorKind.transient,
+        courses: courses, errors: errors, errorKind: ConnectorErrorKind.transient,
       );
-    } catch (e) {
-      errors.add('Courses: $e');
+    } catch (_) {
+      errors.add('Could not load your Moodle courses right now. Try syncing again.');
       return SyncPayload(
-        courses: courses,
-        errors: errors,
-        errorKind: ConnectorErrorKind.transient,
+        courses: courses, errors: errors, errorKind: ConnectorErrorKind.transient,
       );
     }
     if (byMoodleId.isEmpty) return SyncPayload(courses: courses, errors: errors);
 
     final courseIds = byMoodleId.keys.toList();
-    final cParams = {for (var i = 0; i < courseIds.length; i++) 'courseids[$i]': courseIds[i]};
 
-    // 2. Parallel discovery: assignments + quizzes + forums list simultaneously
+    // 2. Wave 1: per-course assignments + quizzes + forums list + per-course grades
     MoodleSyncTasks.throwIfCancelled(cancelToken, cleanBase);
-    final discovery = await MoodleSyncTasks.fetchDiscoveryWave(
-      callWs: callWs, cleanBase: cleanBase, token: token,
-      cParams: cParams, byMoodleId: byMoodleId, nowIso: nowIso,
+    final wave1 = await MoodleSyncTasks.fetchDiscoveryAndGradesWave(
+      callWs: callWs, cleanBase: cleanBase, token: token, userId: userId,
+      courseIds: courseIds, byMoodleId: byMoodleId, nowIso: nowIso,
       errors: errors, notes: notes, cancelToken: cancelToken,
     );
     MoodleSyncTasks.throwIfCancelled(cancelToken, cleanBase);
-    if (discovery.authEx != null) return MoodleSyncTasks.authFailure(discovery.authEx!);
+    if (wave1.authEx != null) return MoodleSyncTasks.authFailure(wave1.authEx!);
 
-    // 3. Unified bounded pool (concurrency 6): pruned submissions + grades + forum discussions
+    // 3. Wave 2: pruned submission statuses (short-circuiting broken-gradebook courses),
+    // pruned quiz attempts, and forum discussions in bounded pool (concurrency 8)
     MoodleException? authEx;
-    final enrichedAssign = List<Assessment>.from(discovery.baseAssignments);
-    final gradesByCourse = List<List<GradeItem>>.generate(courseIds.length, (_) => const []);
-    final postsByForum = List<List<ForumPost>>.generate(discovery.rawForums.length, (_) => const []);
+    final brokenCourses = Set<int>.from(wave1.brokenGradebookCourses);
+    final enrichedAssign = List<Assessment>.from(wave1.baseAssignments);
+    final enrichedQuizzes = List<Assessment>.from(wave1.quizzes);
+    final postsByForum = List<List<ForumPost>>.generate(wave1.rawForums.length, (_) => const []);
     final tasks = <Future<void> Function()>[];
 
-    for (var i = 0; i < discovery.baseAssignments.length; i++) {
-      final a = discovery.baseAssignments[i];
-      if (!MoodleSyncTasks.shouldEnrichSubmission(a, nowUtc)) {
+    for (var i = 0; i < wave1.baseAssignments.length; i++) {
+      final a = wave1.baseAssignments[i];
+      final mCid = a.courseId != null ? moodleIdByCourseId[a.courseId!] : null;
+      if ((mCid != null && brokenCourses.contains(mCid)) ||
+          !MoodleSyncTasks.shouldEnrichSubmission(a, nowUtc)) {
         final prev = previousSubmissionStatuses[a.id];
         if (prev != null) enrichedAssign[i] = a.copyWith(submissionStatus: prev);
         continue;
       }
       final idx = i;
       tasks.add(() async {
+        if (mCid != null && brokenCourses.contains(mCid)) {
+          final prev = previousSubmissionStatuses[a.id];
+          if (prev != null) enrichedAssign[idx] = a.copyWith(submissionStatus: prev);
+          return;
+        }
         try {
-          enrichedAssign[idx] = await MoodleSyncTasks.enrichSubmission(
+          enrichedAssign[idx] = await MoodleEnrichment.enrichSubmission(
             callWs: callWs, baseUrl: cleanBase, token: token, userId: userId,
             assessment: a, previousStatus: previousSubmissionStatuses[a.id],
             errors: errors, cancelToken: cancelToken,
           );
         } on MoodleException catch (e) {
           if (e.isAuthExpired) { authEx ??= e; return; }
-          errors.add(e.message);
+          if (e.isServerError) {
+            if (mCid != null && brokenCourses.add(mCid)) {
+              final label = byMoodleId[mCid]?.displayName ?? a.courseName ?? 'this course';
+              MoodleSyncTasks.addUnique(notes, MoodleSyncTasks.brokenGradebookNote(label));
+            }
+          } else if (e.isModuleDisabled) {
+            MoodleSyncTasks.addUnique(notes, e.message);
+          } else {
+            MoodleSyncTasks.addUnique(errors, e.message);
+          }
           final prev = previousSubmissionStatuses[a.id];
           if (prev != null) enrichedAssign[idx] = a.copyWith(submissionStatus: prev);
         }
       });
     }
 
-    for (var i = 0; i < courseIds.length; i++) {
+    for (var i = 0; i < wave1.quizzes.length; i++) {
+      final q = wave1.quizzes[i];
+      if (!MoodleEnrichment.shouldEnrichQuiz(q, nowUtc)) {
+        final prev = previousSubmissionStatuses[q.id];
+        if (prev != null) enrichedQuizzes[i] = q.copyWith(submissionStatus: prev);
+        continue;
+      }
       final idx = i;
-      final mCourseId = courseIds[i];
-      final course = byMoodleId[mCourseId]!;
       tasks.add(() async {
         try {
-          gradesByCourse[idx] = await MoodleSyncTasks.fetchCourseGrades(
-            callWs: callWs, cleanBase: cleanBase, token: token,
-            mCourseId: mCourseId, userId: userId, course: course,
-            nowIso: nowIso, cancelToken: cancelToken,
+          enrichedQuizzes[idx] = await MoodleEnrichment.enrichQuizAttempt(
+            callWs: callWs, baseUrl: cleanBase, token: token, userId: userId,
+            quiz: q, previousStatus: previousSubmissionStatuses[q.id],
+            cancelToken: cancelToken,
           );
         } on MoodleException catch (e) {
-          if (e.isAuthExpired) { authEx ??= e; }
-          else { errors.add('Grades (${course.displayName}): ${e.message}'); }
-        } catch (e) {
-          if (!MoodleSyncTasks.isCancelled(e, cancelToken)) {
-            errors.add('Grades (${course.displayName}): $e');
-          }
+          if (e.isAuthExpired) authEx ??= e;
         }
       });
     }
 
-    for (var i = 0; i < discovery.rawForums.length; i++) {
+    for (var i = 0; i < wave1.rawForums.length; i++) {
       final idx = i;
-      final f = discovery.rawForums[i];
+      final f = wave1.rawForums[i];
       final forumId = (f['id'] as num?)?.toInt();
       final course = byMoodleId[(f['course'] as num?)?.toInt()];
       if (forumId == null || course == null) continue;
@@ -226,10 +244,12 @@ class MoodleClient {
             );
           }
         } on MoodleException catch (e) {
-          if (e.isAuthExpired) { authEx ??= e; } else { errors.add(e.message); }
+          if (e.isAuthExpired) { authEx ??= e; }
+          else if (e.isModuleDisabled || e.isServerError) { MoodleSyncTasks.addUnique(notes, e.message); }
+          else { MoodleSyncTasks.addUnique(errors, e.message); }
         } catch (e) {
           if (!MoodleSyncTasks.isCancelled(e, cancelToken)) {
-            errors.add('Could not load one course forum ($fName).');
+            MoodleSyncTasks.addUnique(errors, 'Could not load one course forum ($fName).');
           }
         }
       });
@@ -241,8 +261,11 @@ class MoodleClient {
     MoodleSyncTasks.throwIfCancelled(cancelToken, cleanBase);
     if (authEx != null) return MoodleSyncTasks.authFailure(authEx!);
 
-    final assessments = <Assessment>[...enrichedAssign, ...discovery.quizzes];
-    final grades = [for (final list in gradesByCourse) ...list];
+    final authoritative = MoodleEnrichment.applyGradebookToAssessments(
+      assessments: [...enrichedAssign, ...enrichedQuizzes],
+      grades: wave1.grades,
+    );
+    final assessments = <Assessment>[...authoritative];
     final forumPosts = [for (final list in postsByForum) ...list];
 
     if (parseForumAnnouncements && forumPosts.isNotEmpty) {
@@ -251,14 +274,19 @@ class MoodleClient {
         slots: existingSchedule.slots,
       );
       final parsed = _parser.parseBatch(
-        MoodleMappers.forumPostsToRawEmails(forumPosts),
+        MoodleMappers.forumPostsToRawEmails(forumPosts, fallbackNowUtc: nowUtc),
         schedule: merged, refDate: nowUtc.toLocal(),
       );
-      assessments.addAll(parsed.assessments);
+      assessments.addAll(
+        MoodleEnrichment.deduplicateForumAssessments(
+          forumAssessments: parsed.assessments,
+          authoritative: authoritative,
+        ),
+      );
     }
 
     return SyncPayload(
-      courses: courses, assessments: assessments, grades: grades,
+      courses: courses, assessments: assessments, grades: wave1.grades,
       forumPosts: forumPosts, errors: errors, notes: notes,
     );
   }

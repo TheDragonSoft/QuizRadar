@@ -8,7 +8,7 @@ import '../../theme/tokens.dart';
 bool isBundledCourseworkItem(GradeItem item) {
   final n = item.name.toLowerCase();
   return RegExp(
-    r'\b(lab|labs|quiz|quizzes|portfolio|profolio|assign|assignment|homework|hw|sheet|tutorial|project|task)\b',
+    r'\b(lab|labs|experiment|experiments|participation|quiz|quizzes|portfolio|profolio|assign|assignment|homework|hw|sheet|tutorial|project|task)\b',
   ).hasMatch(n);
 }
 
@@ -100,9 +100,7 @@ class _SubGradeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final scoreText = item.rawScore != null
-        ? '${_fmtNum(item.rawScore!)} / ${item.maxScore != null ? _fmtNum(item.maxScore!) : kUnknownDisplay}'
-        : kUnknownDisplay;
+    final scoreText = formatGradeItemScore(item);
     final pctText = item.computedPercent != null
         ? '${item.computedPercent!.toStringAsFixed(1)}%'
         : kUnknownDisplay;
@@ -121,7 +119,17 @@ class _SubGradeRow extends StatelessWidget {
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
                 ),
               ),
-              Text(scoreText, style: ObservatoryType.mono(context, size: 12.5, weight: FontWeight.w600, color: c.ink)),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: Text(
+                  scoreText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: ObservatoryType.mono(context, size: 12.5, weight: FontWeight.w600, color: c.ink),
+                ),
+              ),
               const SizedBox(width: 8),
               Text(pctText, style: ObservatoryType.mono(context, size: 11.5, color: c.inkMuted)),
             ],
@@ -209,6 +217,19 @@ class TotalCourseworkCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Formats a grade item's score cleanly, falling back to non-dash scale/letter
+/// `formattedGrade` text when `rawScore` is null (`UC-02.8`).
+String formatGradeItemScore(GradeItem item) {
+  if (item.rawScore != null) {
+    final raw = _fmtNum(item.rawScore!);
+    final max = item.maxScore != null ? _fmtNum(item.maxScore!) : kUnknownDisplay;
+    return '$raw / $max';
+  }
+  final fmt = item.formattedGrade?.trim() ?? '';
+  if (fmt.isNotEmpty && fmt != '-' && fmt != kUnknownDisplay) return fmt;
+  return kUnknownDisplay;
 }
 
 String _fmtNum(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);

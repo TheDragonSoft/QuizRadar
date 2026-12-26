@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../../core/models/models.dart';
 import '../connector.dart';
-import 'moodle_api_transport.dart';
+import 'moodle_errors.dart';
 import 'moodle_grade_mapper.dart';
 import 'moodle_mappers.dart';
 
@@ -16,18 +16,46 @@ typedef MoodleWsCaller = Future<dynamic> Function({
   CancelToken? cancelToken,
 });
 
-/// Concurrency, cancellation, parallel discovery, and submission-status
-/// pruning helpers for `MoodleClient` (`UC-05.4`, `UC-10.1`).
+/// Concurrency, bounded transient retry, per-course discovery, gradebook
+/// pre-flight, and submission-status pruning helpers for `MoodleClient`.
 class MoodleSyncTasks {
-  static const int maxConcurrent = 6;
+  static const int maxConcurrent = 8;
   static const Duration submissionLookback = Duration(days: 60);
+  static const Duration transientRetryDelay = Duration(milliseconds: 350);
 
-  /// Only queries `mod_assign_get_submission_status` for undated, upcoming, or
-  /// recently-due (last 60 days) assignments. Older historical assignments
-  /// preserve their prior status without hammering university servers.
-  static bool shouldEnrichSubmission(Assessment assessment, DateTime nowUtc) {
-    if (assessment.moodleAssignId == null) return false;
-    final dateIso = assessment.dateIso;
+  /// Executes a read-only WS call with 1 bounded retry on transient 5xx/timeout,
+  /// never retrying auth failures, offline errors, disabled modules, or server bugs.
+  static Future<dynamic> callReadOnlyWithRetry({
+    required MoodleWsCaller callWs,
+    required String baseUrl,
+    required String token,
+    required String function,
+    Map<String, dynamic> params = const {},
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      return await callWs(
+        baseUrl: baseUrl,
+        token: token,
+        function: function,
+        params: params,
+        cancelToken: cancelToken,
+      );
+    } on MoodleException catch (e) {
+      if (!e.isRetryableTransient || (cancelToken?.isCancelled ?? false)) rethrow;
+      await Future<void>.delayed(transientRetryDelay);
+      throwIfCancelled(cancelToken, baseUrl);
+      return callWs(
+        baseUrl: baseUrl,
+        token: token,
+        function: function,
+        params: params,
+        cancelToken: cancelToken,
+      );
+    }
+  }
+
+  static bool isWithinSubmissionLookback(String? dateIso, DateTime nowUtc) {
     if (dateIso == null || dateIso.trim().isEmpty) return true;
     final parsed = DateTime.tryParse(dateIso.trim());
     if (parsed == null) return true;
@@ -37,17 +65,26 @@ class MoodleSyncTasks {
     return !dueUtc.isBefore(nowUtc.toUtc().subtract(submissionLookback));
   }
 
-  /// Runs assignments, quizzes, and forum lists concurrently in a single round-trip wave.
+  static bool shouldEnrichSubmission(Assessment assessment, DateTime nowUtc) =>
+      assessment.moodleAssignId != null &&
+      isWithinSubmissionLookback(assessment.dateIso, nowUtc);
+
+  /// Wave 1: fetches per-course assignments, quizzes, forums, and per-course
+  /// gradebooks concurrently (so `brokenGradebookCourses` is known BEFORE Wave 2
+  /// queues `mod_assign_get_submission_status` calls).
   static Future<({
     List<Assessment> baseAssignments,
     List<Assessment> quizzes,
     List<Map<String, dynamic>> rawForums,
+    List<GradeItem> grades,
+    Set<int> brokenGradebookCourses,
     MoodleException? authEx,
-  })> fetchDiscoveryWave({
+  })> fetchDiscoveryAndGradesWave({
     required MoodleWsCaller callWs,
     required String cleanBase,
     required String token,
-    required Map<String, dynamic> cParams,
+    required int userId,
+    required List<int> courseIds,
     required Map<int, Course> byMoodleId,
     required String nowIso,
     required List<String> errors,
@@ -55,38 +92,60 @@ class MoodleSyncTasks {
     CancelToken? cancelToken,
   }) async {
     MoodleException? authEx;
-    final baseAssignments = <Assessment>[];
+    final assignsByCourse = List<List<Assessment>>.generate(courseIds.length, (_) => const []);
+    final gradesByCourse = List<List<GradeItem>>.generate(courseIds.length, (_) => const []);
     final quizzes = <Assessment>[];
     final rawForums = <Map<String, dynamic>>[];
+    final brokenGradebookCourses = <int>{};
+    final cParams = {for (var i = 0; i < courseIds.length; i++) 'courseids[$i]': courseIds[i]};
 
-    await Future.wait([
-      () async {
-        try {
-          final rawAssign = await callWs(
-            baseUrl: cleanBase, token: token,
-            function: 'mod_assign_get_assignments', params: cParams,
-            cancelToken: cancelToken,
-          );
-          if (rawAssign is Map<String, dynamic>) {
-            for (final cObj in (rawAssign['courses'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>()) {
-              final course = byMoodleId[(cObj['id'] as num?)?.toInt()];
-              if (course == null) continue;
-              for (final a in (cObj['assignments'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>()) {
-                final m = MoodleMappers.mapAssignment(raw: a, course: course, cleanBase: cleanBase, nowIso: nowIso);
-                if (m != null) baseAssignments.add(m);
+    final tasks = <Future<void> Function()>[
+      for (var i = 0; i < courseIds.length; i++)
+        () async {
+          final idx = i;
+          final cid = courseIds[i];
+          final course = byMoodleId[cid]!;
+          try {
+            final rawAssign = await callReadOnlyWithRetry(
+              callWs: callWs, baseUrl: cleanBase, token: token,
+              function: 'mod_assign_get_assignments',
+              params: {'courseids[0]': cid},
+              cancelToken: cancelToken,
+            );
+            if (rawAssign is Map<String, dynamic>) {
+              final list = <Assessment>[];
+              for (final cObj in (rawAssign['courses'] as List<dynamic>? ?? const [])
+                  .whereType<Map<String, dynamic>>()) {
+                final respCid = (cObj['id'] as num?)?.toInt();
+                if (respCid != cid) continue;
+                for (final a in (cObj['assignments'] as List<dynamic>? ?? const [])
+                    .whereType<Map<String, dynamic>>()) {
+                  final m = MoodleMappers.mapAssignment(
+                    raw: a, course: course, cleanBase: cleanBase, nowIso: nowIso,
+                  );
+                  if (m != null) list.add(m);
+                }
               }
+              assignsByCourse[idx] = list;
+            }
+          } on MoodleException catch (e) {
+            if (e.isAuthExpired) { authEx ??= e; }
+            else if (e.isModuleDisabled) { addUnique(notes, e.message); }
+            else if (e.isServerError) {
+              addUnique(notes, 'Moodle returned a server error for ${course.displayName} assignments.');
+            } else {
+              addUnique(errors, e.message);
+            }
+          } catch (e) {
+            if (!isCancelled(e, cancelToken)) {
+              addUnique(errors, 'Could not sync assignments for ${course.displayName}. Try syncing again.');
             }
           }
-        } on MoodleException catch (e) {
-          if (e.isAuthExpired) { authEx ??= e; } else { errors.add(e.message); }
-        } catch (e) {
-          if (!isCancelled(e, cancelToken)) errors.add('Assignments: $e');
-        }
-      }(),
+        },
       () async {
         try {
-          final rawQuizzes = await callWs(
-            baseUrl: cleanBase, token: token,
+          final rawQuizzes = await callReadOnlyWithRetry(
+            callWs: callWs, baseUrl: cleanBase, token: token,
             function: 'mod_quiz_get_quizzes_by_courses', params: cParams,
             cancelToken: cancelToken,
           );
@@ -98,42 +157,88 @@ class MoodleSyncTasks {
         } on MoodleException catch (e) {
           if (e.isAuthExpired) { authEx ??= e; }
           else if (e.isModuleDisabled) {
-            notes.add('Moodle quizzes are disabled on this server; assignments and grades synced.');
+            addUnique(notes, 'Moodle quizzes are disabled on this server; assignments and grades synced.');
+          } else if (e.isServerError) {
+            addUnique(notes, e.message);
           } else {
-            errors.add(e.message);
+            addUnique(errors, e.message);
           }
         } catch (e) {
-          if (!isCancelled(e, cancelToken)) {
-            errors.add('Quizzes: $e');
-          }
+          if (!isCancelled(e, cancelToken)) addUnique(errors, 'Could not sync Moodle quizzes. Try syncing again.');
         }
-      }(),
+      },
       () async {
         try {
-          final raw = await callWs(
-            baseUrl: cleanBase, token: token,
+          final raw = await callReadOnlyWithRetry(
+            callWs: callWs, baseUrl: cleanBase, token: token,
             function: 'mod_forum_get_forums_by_courses', params: cParams,
             cancelToken: cancelToken,
           );
           if (raw is List) rawForums.addAll(raw.whereType<Map<String, dynamic>>());
         } on MoodleException catch (e) {
-          if (e.isAuthExpired) { authEx ??= e; } else { errors.add(e.message); }
+          if (e.isAuthExpired) { authEx ??= e; }
+          else if (e.isModuleDisabled || e.isServerError) { addUnique(notes, e.message); }
+          else { addUnique(errors, e.message); }
         } catch (e) {
-          if (!isCancelled(e, cancelToken)) errors.add('Forums: $e');
+          if (!isCancelled(e, cancelToken)) addUnique(errors, 'Could not sync Moodle forums. Try syncing again.');
         }
-      }(),
-    ]);
+      },
+      for (var i = 0; i < courseIds.length; i++)
+        () async {
+          final idx = i;
+          final cid = courseIds[i];
+          final course = byMoodleId[cid]!;
+          try {
+            final rawGrades = await callReadOnlyWithRetry(
+              callWs: callWs, baseUrl: cleanBase, token: token,
+              function: 'gradereport_user_get_grade_items',
+              params: {'courseid': cid, 'userid': userId},
+              cancelToken: cancelToken,
+            );
+            if (rawGrades is Map<String, dynamic>) {
+              gradesByCourse[idx] = MoodleGradeMapper.mapGrades(
+                rawGrades: rawGrades, course: course, nowIso: nowIso, userId: userId,
+              );
+            }
+          } on MoodleException catch (e) {
+            if (e.isAuthExpired) { authEx ??= e; }
+            else if (e.isModuleDisabled) { addUnique(notes, e.message); }
+            else if (e.isServerError) {
+              if (brokenGradebookCourses.add(cid)) {
+                addUnique(notes, brokenGradebookNote(course.displayName));
+              }
+            } else {
+              addUnique(errors, 'Grades (${course.displayName}): ${e.message}');
+            }
+          } catch (e) {
+            if (!isCancelled(e, cancelToken)) {
+              addUnique(errors, 'Could not sync grades for ${course.displayName}. Try syncing again.');
+            }
+          }
+        },
+    ];
+
+    await runTaskPool(tasks, cancelToken: cancelToken, shouldAbort: () => authEx != null);
+
+    // Deduplicate assignments by ID preserving deterministic course order.
+    final seenAssign = <String>{};
+    final baseAssignments = <Assessment>[];
+    for (final list in assignsByCourse) {
+      for (final a in list) {
+        if (seenAssign.add(a.id)) baseAssignments.add(a);
+      }
+    }
 
     return (
       baseAssignments: baseAssignments,
       quizzes: quizzes,
       rawForums: rawForums,
+      grades: [for (final list in gradesByCourse) ...list],
+      brokenGradebookCourses: brokenGradebookCourses,
       authEx: authEx,
     );
   }
 
-  /// Runs [tasks] using a bounded sliding worker pool (at most [concurrency]
-  /// active at once), stopping immediately on [cancelToken] or [shouldAbort].
   static Future<void> runTaskPool(
     List<Future<void> Function()> tasks, {
     int concurrency = maxConcurrent,
@@ -146,9 +251,7 @@ class MoodleSyncTasks {
 
     Future<void> worker() async {
       while (true) {
-        if ((cancelToken?.isCancelled ?? false) || (shouldAbort?.call() ?? false)) {
-          return;
-        }
+        if ((cancelToken?.isCancelled ?? false) || (shouldAbort?.call() ?? false)) return;
         final idx = nextIndex++;
         if (idx >= tasks.length) return;
         await tasks[idx]();
@@ -158,64 +261,11 @@ class MoodleSyncTasks {
     await Future.wait([for (var i = 0; i < workers; i++) worker()]);
   }
 
-  static Future<Assessment> enrichSubmission({
-    required MoodleWsCaller callWs,
-    required String baseUrl,
-    required String token,
-    required int userId,
-    required Assessment assessment,
-    required SubmissionStatus? previousStatus,
-    required List<String> errors,
-    CancelToken? cancelToken,
-  }) async {
-    if (assessment.moodleAssignId == null) return assessment;
-    try {
-      final raw = await callWs(
-        baseUrl: baseUrl, token: token,
-        function: 'mod_assign_get_submission_status',
-        params: {'assignid': assessment.moodleAssignId, 'userid': userId},
-        cancelToken: cancelToken,
-      );
-      if (raw is! Map<String, dynamic>) {
-        return previousStatus != null
-            ? assessment.copyWith(submissionStatus: previousStatus)
-            : assessment;
-      }
-      return MoodleMappers.applySubmissionStatus(assessment, raw);
-    } on MoodleException {
-      rethrow;
-    } catch (e) {
-      if (isCancelled(e, cancelToken)) return assessment;
-      errors.add('Could not check submission status for ${assessment.title}.');
-      return previousStatus != null
-          ? assessment.copyWith(submissionStatus: previousStatus)
-          : assessment;
-    }
-  }
+  static String brokenGradebookNote(String courseDisplayName) =>
+      'Moodle returned a server gradebook error for $courseDisplayName; its assignments and announcements still synced.';
 
-  static Future<List<GradeItem>> fetchCourseGrades({
-    required MoodleWsCaller callWs,
-    required String cleanBase,
-    required String token,
-    required int mCourseId,
-    required int userId,
-    required Course course,
-    required String nowIso,
-    CancelToken? cancelToken,
-  }) async {
-    final rawGrades = await callWs(
-      baseUrl: cleanBase, token: token,
-      function: 'gradereport_user_get_grade_items',
-      params: {'courseid': mCourseId, 'userid': userId},
-      cancelToken: cancelToken,
-    );
-    if (rawGrades is! Map<String, dynamic>) return const [];
-    return MoodleGradeMapper.mapGrades(
-      rawGrades: rawGrades,
-      course: course,
-      nowIso: nowIso,
-      userId: userId,
-    );
+  static void addUnique(List<String> list, String value) {
+    if (!list.contains(value)) list.add(value);
   }
 
   static bool isCancelled(Object error, CancelToken? token) =>

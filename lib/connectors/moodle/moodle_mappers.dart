@@ -1,5 +1,6 @@
 import '../../core/models/models.dart';
 import '../../core/parse/parse_models.dart';
+import 'moodle_course_mapper.dart';
 import 'moodle_grade_mapper.dart';
 
 class MoodleSiteInfo {
@@ -23,49 +24,10 @@ class MoodleMappers {
   static ({List<Course> courses, Map<int, Course> byMoodleId}) mapCourses({
     required dynamic rawCourses,
     required ScheduleData existingSchedule,
-  }) {
-    final courses = <Course>[];
-    final byId = <int, Course>{};
-    if (rawCourses is! List) return (courses: courses, byMoodleId: byId);
-
-    var colorIdx = 0;
-    for (final item in rawCourses.whereType<Map<String, dynamic>>()) {
-      final mId = (item['id'] as num?)?.toInt();
-      if (mId == null) continue;
-      final shortName = MoodleGradeMapper.stripHtml(item['shortname']?.toString() ?? '');
-      final fullName = MoodleGradeMapper.stripHtml(item['fullname']?.toString() ?? '');
-      final extractedCode = _extractCourseCode('$shortName $fullName') ??
-          (_cleanFallbackShortName(shortName) ?? 'MOODLE-$mId');
-
-      final existing = existingSchedule.courses.cast<Course?>().firstWhere(
-        (c) => c != null && c.moodleId == mId,
-        orElse: () => existingSchedule.courses.cast<Course?>().firstWhere(
-          (c) => c != null && c.moodleId == null && c.matchesCode(extractedCode),
-          orElse: () => null,
-        ),
-      );
-      final course = existing != null
-          ? existing.copyWith(
-              moodleId: mId,
-              name: existing.nameOverridden || existing.name.isNotEmpty
-                  ? existing.name
-                  : fullName,
-              aliases: {
-                ...existing.aliases,
-                if (!existing.matchesCode(extractedCode)) extractedCode,
-              }.toList(),
-            )
-          : Course(
-              id: extractedCode,
-              name: fullName.isNotEmpty ? fullName : extractedCode,
-              moodleId: mId,
-              colorHex: kCourseColorPalette[colorIdx++ % kCourseColorPalette.length],
-            );
-      courses.add(course);
-      byId[mId] = course;
-    }
-    return (courses: courses, byMoodleId: byId);
-  }
+  }) => MoodleCourseMapper.mapCourses(
+    rawCourses: rawCourses,
+    existingSchedule: existingSchedule,
+  );
 
   static Assessment? mapAssignment({
     required Map<String, dynamic> raw,
@@ -86,7 +48,7 @@ class MoodleMappers {
       courseId: course.id,
       courseName: course.displayName,
       title: name,
-      type: _inferMoodleType(name),
+      type: MoodleCourseMapper.inferAssignmentType(name),
       source: AssessmentSource.moodle,
       confidence: ConfidenceTier.verified,
       lifecycleState: dueEpoch > 0
@@ -180,7 +142,7 @@ class MoodleMappers {
           author: d['userfullname']?.toString(),
           message: MoodleGradeMapper.truncate(
             MoodleGradeMapper.stripHtml(d['message']?.toString() ?? ''),
-            400,
+            2000,
           ),
           modifiedEpoch: (d['timemodified'] as num? ?? d['created'] as num?)?.toInt() ?? 0,
           replyCount: (d['numreplies'] as num?)?.toInt() ?? 0,
@@ -201,10 +163,25 @@ class MoodleMappers {
     final subStatusRaw = submission?['status']?.toString();
     final gradingStatus = lastAttempt?['gradingstatus']?.toString();
     final extDue = (lastAttempt?['extensionduedate'] as num?)?.toInt() ?? 0;
+
+    var clearStaleCutoff = false;
+    if (extDue > 0 && assessment.cutoffIso != null) {
+      final existingCutoff = DateTime.tryParse(assessment.cutoffIso!);
+      final extUtc = DateTime.fromMillisecondsSinceEpoch(extDue * 1000, isUtc: true);
+      if (existingCutoff != null && !existingCutoff.toUtc().isAfter(extUtc)) {
+        clearStaleCutoff = true;
+      }
+    }
+
     return assessment.copyWith(
       dateIso: extDue > 0 ? _epochToDateIso(extDue) : null,
       startTime: extDue > 0 ? _epochToLocalHm(extDue) : null,
-      lifecycleState: (extDue > 0 && assessment.lifecycleState == AssessmentLifecycleState.undated)
+      clearCutoffIso: clearStaleCutoff,
+      provenanceNote: extDue > 0
+          ? 'Synced directly from Moodle assignment (deadline extended).'
+          : null,
+      lifecycleState: (extDue > 0 &&
+              assessment.lifecycleState == AssessmentLifecycleState.undated)
           ? AssessmentLifecycleState.scheduled
           : null,
       submissionStatus: SubmissionStatus.fromMoodle(
@@ -216,57 +193,30 @@ class MoodleMappers {
     );
   }
 
-  static List<RawEmail> forumPostsToRawEmails(List<ForumPost> posts) => [
+  static List<RawEmail> forumPostsToRawEmails(
+    List<ForumPost> posts, {
+    DateTime? fallbackNowUtc,
+  }) => [
     for (final p in posts)
       RawEmail(
-        id: 'moodle:forum_ann:${p.id}',
+        id: 'moodle:forum_ann:${_stripForumPrefix(p.id)}',
         subject: p.subject,
         from: p.author ?? 'Moodle',
-        date: DateTime.fromMillisecondsSinceEpoch(
-          p.modifiedEpoch * 1000,
-          isUtc: true,
-        ).toIso8601String(),
+        date: p.modifiedEpoch > 0
+            ? DateTime.fromMillisecondsSinceEpoch(
+                p.modifiedEpoch * 1000,
+                isUtc: true,
+              ).toIso8601String()
+            : (fallbackNowUtc ?? DateTime.now()).toUtc().toIso8601String(),
         body: p.message,
         courseIdHint: p.courseId,
+        sourceUrl: p.url,
         source: AssessmentSource.moodle,
       ),
   ];
 
-  static const _nonCourseCodePrefixes = {
-    'FALL', 'SPRING', 'SUMMER', 'WINTER', 'TERM', 'YEAR', 'WEEK', 'MOD',
-    'SEC', 'LAB', 'ROOM', 'HALL', 'BLDG', 'GROUP', 'UNIT', 'PAGE', 'QUIZ',
-    'EXAM', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP',
-    'SEPT', 'OCT', 'NOV', 'DEC',
-  };
-
-  static String? _cleanFallbackShortName(String shortName) {
-    final trimmed = shortName.trim();
-    if (trimmed.isEmpty) return null;
-    final m = RegExp(r'^([A-Z]{2,5})\s?-?\s?(\d{3,4}[A-Z]?)$')
-        .firstMatch(trimmed.toUpperCase());
-    if (m != null && _nonCourseCodePrefixes.contains(m.group(1))) return null;
-    return trimmed;
-  }
-
-  static String? _extractCourseCode(String text) {
-    final re = RegExp(r'\b([A-Z]{2,5})\s?-?\s?(\d{3,4}[A-Z]?)\b');
-    for (final m in re.allMatches(text.toUpperCase())) {
-      if (_nonCourseCodePrefixes.contains(m.group(1))) continue;
-      return '${m.group(1)}${m.group(2)}';
-    }
-    return null;
-  }
-
-  static AssessmentType _inferMoodleType(String name) {
-    final l = name.toLowerCase();
-    if (l.contains('final')) return AssessmentType.finalExam;
-    if (l.contains('midterm')) return AssessmentType.midtermExam;
-    if (l.contains('quiz')) return AssessmentType.onlineQuiz;
-    if (l.contains('lab') || l.contains('experiment')) {
-      return AssessmentType.labAssessment;
-    }
-    return AssessmentType.assignment;
-  }
+  static String _stripForumPrefix(String id) =>
+      id.startsWith('moodle:forum:') ? id.substring('moodle:forum:'.length) : id;
 
   static String _epochToDateIso(int epoch) {
     final d = DateTime.fromMillisecondsSinceEpoch(epoch * 1000).toLocal();

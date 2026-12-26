@@ -94,6 +94,7 @@ class SyncSourceRunners {
         cachedUserId: int.tryParse(uidStr ?? ''),
         previousSubmissionStatuses: {for (final a in prevAssess) a.id: a.submissionStatus},
         ignoredMoodleCourseIds: ignoredIds,
+        parseForumAnnouncements: true,
         cancelToken: cancelToken,
       );
       if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
@@ -153,7 +154,9 @@ class SyncSourceRunners {
 
       if (filteredCourses.isNotEmpty) {
         await _health.clearAuthExpired('moodle');
-        await db.setConfig('moodle_baseline_done', '1');
+        if (safeErrors.isEmpty) {
+          await db.setConfig('moodle_baseline_done', '1');
+        }
       } else if (safeErrors.isEmpty) {
         await _health.clearAuthExpired('moodle');
       }

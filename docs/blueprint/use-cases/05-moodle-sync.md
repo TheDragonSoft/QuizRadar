@@ -2,7 +2,7 @@
 
 > **Subsystem:** Moodle LMS Connector
 > **Goals Served:** `G2`, `G3`, `G4`
-> **Owned Modules:** `lib/connectors/moodle/` (`moodle_client.dart`, `moodle_api_transport.dart`, `moodle_mappers.dart`, `moodle_grade_mapper.dart`), `lib/core/diff/diff_engine.dart`, `lib/state/auth_notifier.dart`, `lib/state/sync_notifier.dart`
+> **Owned Modules:** `lib/connectors/moodle/` (`moodle_client.dart`, `moodle_api_transport.dart`, `moodle_errors.dart`, `moodle_course_mapper.dart`, `moodle_mappers.dart`, `moodle_grade_mapper.dart`, `moodle_sync_tasks.dart`, `moodle_enrichment.dart`), `lib/core/diff/diff_engine.dart`, `lib/state/auth_notifier.dart`, `lib/state/sync_notifier.dart`
 
 ---
 
@@ -10,7 +10,7 @@
 - **Actors:** Student (Primary), Moodle LMS (Secondary)
 - **Trigger / Entry Points:** Onboarding Step 2 (`UC-01.1`) or Settings → Sources → **Connect Moodle**.
 - **Inputs & Validation:**
-  - `baseUrl`: required; trims whitespace, query strings/fragments, trailing slashes, and pasted Moodle sub-pages (`/my`, `/login/index.php`, `/course/view.php`, `/index.php`) while preserving subdirectory installs (e.g., `/moodle`); prepends `https://` if scheme omitted (allows `http://` only for `localhost` / private LAN).
+  - `baseUrl`: required; trims whitespace, query strings/fragments, trailing slashes, and pasted Moodle sub-pages (`/my`, `/login/...`, `/course/...`, `/mod/...`, `/grade/...`, `/user/...`, `/calendar/...`, `/webservice/...`, `/index.php`) while preserving subdirectory installs (e.g., `/moodle` or `/my-moodle`); prepends `https://` if scheme omitted (allows `http://` only for `localhost` / private LAN).
   - Password login: non-empty `username` and `password` (masked with an accessible reveal toggle).
   - Security Key (SSO) login: required non-empty Moodle mobile webservice security key (masked with an accessible reveal toggle).
 - **Main Success Scenario:**
@@ -48,7 +48,7 @@
   1. Executes full Moodle ingestion pipeline (`UC-05.4` steps 1–5) with `isBaseline = true`.
   2. Populates courses (auto-extracting clean subject name + code aliases), assignments, quizzes, grades, attendance, and recent forum posts into active `Semester`.
   3. `DiffEngine` strictly returns **0 `ChangeEvent`s** (`INV-06`) so onboarding never bombards the student with 40 historical grades/posts.
-  4. Sets `kv['moodle_baseline_done'] = '1'` once initial courses are ingested (even if an optional module returns `partialSuccess`) and logs `SyncRun(status: succeeded | partialSuccess, changesEmitted: 0)`.
+  4. Sets `kv['moodle_baseline_done'] = '1'` only once initial courses AND core discovery finish without transient errors (non-transient notes such as a disabled module or a course-level Moodle server gradebook bug still allow baseline completion cleanly, while transient discovery timeouts keep baseline pending so subsequent syncs never flood with historical diffs), and logs `SyncRun(status: succeeded | partialSuccess, changesEmitted: 0)`.
 - **Verification:** `test/connectors/moodle_sync_pipeline_test.dart`.
 
 ---
@@ -59,14 +59,16 @@
 - **Preconditions:** Moodle connected, token present in `SecureStore`, single-flight sync lock acquired.
 - **Main Success Scenario:**
   1. Opens `SyncRun(source: 'moodle', status: running, startedAtIso)`.
-  2. Fetches enrolled courses (`core_enrol_get_users_courses`), skipping any course in `ignored_moodle_courses` (`UC-02.3`). Maps clean full subject name + aliases while respecting `nameOverridden` (`UC-02.2`).
-  3. Fetches in bounded concurrency (up to 6 concurrent requests with cooperative `CancelToken` abort), tolerating PHP empty-array `[]` JSON responses safely:
-     - Parallel discovery for Assignments (`mod_assign_get_assignments`), Quizzes (`mod_quiz_get_quizzes_by_courses`), and Forums (`mod_forum_get_forums_by_courses`)
-     - Per-assignment submission statuses (`mod_assign_get_submission_status`) pruned to undated, upcoming, or due within the last 60 days (reading both individual `submission` and group `teamsubmission`, plus `extensionduedate`, preserving prior status for older assignments without fabricating values)
-     - Gradebook & attendance (`gradereport_user_get_grade_items`, matching `userid` and supporting locale comma decimals)
-     - Recent forum discussions (`mod_forum_get_forum_discussions`, falling back to `created` when `timemodified` is absent)
-  4. Normalizes timestamps honestly: Moodle `duedate == 0` or `cutoffdate == 0` maps strictly to `null` (`INV-01`, never `1970-01-01`). Multi-day open-window quizzes do not combine `timeopen` hour onto `timeclose` date. Course code extraction ignores semester/room words (`FALL 2026`, `ROOM 204`) and never hijacks an existing course owned by a different `moodleId`.
-  5. Feeds new/updated forum posts through Announcement Parser (`UC-08.1`) to capture quizzes announced only in text.
+  2. Fetches enrolled courses (`core_enrol_get_users_courses`), skipping any course in `ignored_moodle_courses` (`UC-02.3`). Extracts **all** distinct cross-listed course codes as aliases (matching existing timetable courses registered under any alias), cleans code prefixes/parenthetical code lists into Subject-Names-First display names for new courses, and respects `nameOverridden` (`UC-02.2`).
+  3. Fetches in bounded concurrency (up to 8 concurrent requests with cooperative `CancelToken` abort and 1 bounded transient retry on read-only discovery calls), tolerating PHP empty-array `[]` JSON responses safely:
+     - **Wave 1 (Discovery + Gradebooks):** Per-course parallel `mod_assign_get_assignments` (isolating slow courses and avoiding single-request timeouts), `mod_quiz_get_quizzes_by_courses`, `mod_forum_get_forums_by_courses`, and per-course `gradereport_user_get_grade_items` (matching `userid`, supporting locale comma decimals and non-zero `grademin`, skipping `course`/`category` totals, `gradeishidden` / `dropped` rows, and orphaned deleted-module ghosts without scores/feedback).
+     - **Wave 2 (Enrichment + Forums):**
+       - Per-assignment submission statuses (`mod_assign_get_submission_status`) pruned to undated, upcoming, or due within the last 60 days (reading individual `submission` and group `teamsubmission`, plus `extensionduedate` with honest extension `provenanceNote` and stale-cutoff cleanup), short-circuiting any course already flagged with a Moodle server-side gradebook bug (`ConnectorErrorKind.serverError`).
+       - Per-quiz user attempts (`mod_quiz_get_user_attempts`, pruned to undated/upcoming/last 60 days) mapping finished/in-progress/unattempted quizzes honestly (`graded` / `submitted` / `draft` / `notSubmitted`).
+       - Gradebook cross-enrichment attaching numeric `rawScore` / `maxScore` / `feedback` and promoting `graded` status onto matching Moodle assignments and quizzes.
+       - Recent forum discussions (`mod_forum_get_forum_discussions`, falling back to `created` when `timemodified` is absent, keeping full cleaned text for announcement parsing).
+  4. Normalizes timestamps and types honestly: Moodle `duedate == 0` or `cutoffdate == 0` maps strictly to `null` (`INV-01`, never `1970-01-01`). Multi-day open-window quizzes do not combine `timeopen` hour onto `timeclose` date. Portfolio / E-Portfolio upload slots classify as `assignment` (not `onlineQuiz`) and `"Final Lab"` / `"Final Project"` do not misclassify as `finalExam`. Course code extraction ignores semester/room words (`FALL 2026`, `ROOM 204`) and never hijacks an existing course owned by a different `moodleId`.
+  5. Feeds full-text forum posts through Announcement Parser (`UC-08.1`) with forum discussion URLs preserved, deduplicating against authoritative Moodle assignments and quizzes in the same course so text announcements for an already-synced Moodle quiz/assignment never emit duplicate cards.
   6. Feeds all incoming Moodle assessments + parsed forum assessments through `ReconciliationEngine` (`UC-08.3`) so `AssessmentOverride` and `dismissed` flags are preserved and multi-source evidence merges cleanly.
   7. Runs `DiffEngine` against previous SQLite snapshot to emit honest `ChangeEvent`s (`gradeAdded`, `gradeChanged`, `attendanceChanged`, `assignmentAdded`, `deadlineExtended`, `submissionChanged`, `forumPost`).
   8. Commits snapshot + diffs + `SyncRun(status: succeeded)` atomically in SQLite; refreshes Reminders (`UC-09.3`), Grouped Alerts (`UC-09.5`), Tray (`UC-10.3`), and Android Widget (`UC-10.5`).
@@ -94,6 +96,6 @@
 - **Trigger / Entry Points:** Individual Moodle API capability disabled by university IT (`accessexception` on `mod_quiz` or `gradereport`), single course timeout, HTTP 5xx, or offline device.
 - **Main Success Scenario:**
   1. **Offline:** Immediately records `SyncRun(status: skippedOffline)` with zero scary error banners and zero battery waste.
-  2. **Partial module disabled (e.g., university blocks `mod_quiz_get_quizzes_by_courses`):** Catches module error per endpoint, continues syncing assignments, grades, and forums, saves all valid data, logs `SyncRun(status: partialSuccess, errorMessage: "Moodle quizzes are disabled on this server; assignments and grades synced.")`, and does **not** escalate transient exponential backoff for disabled-module notes.
+  2. **Partial module disabled or course-level Moodle server PHP bug (e.g., university blocks `mod_quiz_get_quizzes_by_courses`, or Moodle 5.0 throws `Error: Attempt to modify property "grade_item" on bool` on one course):** Catches module/course errors without failing other courses, short-circuits remaining doomed submission-status requests for a broken-gradebook course, preserves cached submission statuses, emits a single deduplicated plain-language note in `SyncRun(status: partialSuccess)` (zero raw PHP stack/exception spam), and does **not** escalate transient exponential backoff for non-transient disabled-module or server-bug notes.
   3. **Transient 5xx / Timeout:** Records `SyncRun(status: failedTransient)`, preserves all cached data, and schedules bounded exponential backoff (5m → 15m → 60m cap) for background sync.
 - **Verification:** `test/connectors/moodle_partial_failure_test.dart`, `test/state/sync_recovery_test.dart`.

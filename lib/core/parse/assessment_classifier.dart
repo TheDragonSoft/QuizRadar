@@ -128,7 +128,7 @@ class AssessmentClassifier {
   AssessmentType classifyType(String subject, String body, String? url) {
     final s = normalizeBilingualText(subject).toLowerCase();
     final b = normalizeBilingualText(body).toLowerCase();
-    if (s.contains('final exam') || s.contains('final ') || s.contains('فاينل') || s.contains('نهائي')) {
+    if (_isFinalExamSubject(s)) {
       return AssessmentType.finalExam;
     }
     if (s.contains('midterm') || s.contains('ميدتيرم') || s.contains('ميد تيرم')) {
@@ -142,7 +142,7 @@ class AssessmentClassifier {
         b.contains('كويز اونلاين')) {
       return AssessmentType.onlineQuiz;
     }
-    if (s.contains('in-class assignment') || s.contains('assignment') || s.contains('شيت') || s.contains('تسليم')) {
+    if (s.contains('in-class assignment') || s.contains('assignment') || s.contains('portfolio') || s.contains('profolio') || s.contains('شيت') || s.contains('تسليم')) {
       return AssessmentType.assignment;
     }
     if (s.contains('lab assessment') || s.contains('lab exam') || s.contains('تقييم معمل') || s.contains('امتحان معمل')) {
@@ -159,6 +159,14 @@ class AssessmentClassifier {
     }
     return AssessmentType.classQuiz;
   }
+
+  static final _finalExamRe = RegExp(
+    r'\bfinal\s+(?:exam|test|assessment|written|practical|oral|quiz)\b|فاينل|نهائي',
+    caseSensitive: false,
+  );
+
+  static bool _isFinalExamSubject(String lowerSubj) =>
+      _finalExamRe.hasMatch(lowerSubj) || lowerSubj.trim() == 'final';
 
   String buildTitle(String subject, String body, String? courseCode, AssessmentType type) {
     final normSubj = normalizeBilingualText(subject);

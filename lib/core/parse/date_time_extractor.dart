@@ -81,8 +81,7 @@ class DateTimeExtractor {
       if (picked.ambiguous) {
         return DateTimeResolution(
           dateIso: SlotDateResolver.iso(explicit.date),
-          provenanceNote:
-              '${explicit.note} Multiple ${SlotDateResolver.dayName(dow)} slots exist for $courseLabel — time and room left blank.',
+          provenanceNote: '${explicit.note} Multiple ${SlotDateResolver.dayName(dow)} slots exist for $courseLabel — time and room left blank.',
           warnings: ['Multiple slots match this day — confirm time and room.'],
         );
       }
@@ -91,19 +90,12 @@ class DateTimeExtractor {
         final roomPart = formatRoomLabel(slot.room);
         return DateTimeResolution(
           dateIso: SlotDateResolver.iso(explicit.date),
-          startTime: slot.startTime,
-          endTime: slot.endTime,
-          room: slot.room,
-          group: slot.group,
-          matchedSlot: slot,
-          provenanceNote:
-              '${explicit.note} Aligned with your $courseLabel ${slot.slotType ?? 'class'} slot (${slot.startTime}${roomPart != null ? ', $roomPart' : ''}).',
+          startTime: slot.startTime, endTime: slot.endTime,
+          room: slot.room, group: slot.group, matchedSlot: slot,
+          provenanceNote: '${explicit.note} Aligned with your $courseLabel ${slot.slotType ?? 'class'} slot (${slot.startTime}${roomPart != null ? ', $roomPart' : ''}).',
         );
       }
-      return DateTimeResolution(
-        dateIso: SlotDateResolver.iso(explicit.date),
-        provenanceNote: explicit.note,
-      );
+      return DateTimeResolution(dateIso: SlotDateResolver.iso(explicit.date), provenanceNote: explicit.note);
     }
 
     // 2. Relative "tomorrow" / "بكره" / "غدا"
@@ -132,8 +124,7 @@ class DateTimeExtractor {
       if (picked.ambiguous && picked.date != null) {
         return DateTimeResolution(
           dateIso: SlotDateResolver.iso(picked.date!),
-          provenanceNote:
-              "Matched '${relWeeks == 0 ? 'this week' : 'next week'}' to $courseLabel, but multiple slots exist — time and room left blank.",
+          provenanceNote: "Matched '${relWeeks == 0 ? 'this week' : 'next week'}' to $courseLabel, but multiple slots exist — time and room left blank.",
           warnings: ['Multiple slots match this day — confirm time and room.'],
         );
       }
@@ -143,45 +134,30 @@ class DateTimeExtractor {
         final roomPart = formatRoomLabel(slot.room);
         return DateTimeResolution(
           dateIso: SlotDateResolver.iso(date),
-          startTime: slot.startTime,
-          endTime: slot.endTime,
-          room: slot.room,
-          group: slot.group,
-          matchedSlot: slot,
-          provenanceNote:
-              "Resolved '${relWeeks == 0 ? 'this week' : 'next week'}' using your $courseLabel ${slot.slotType ?? 'class'} slot (${SlotDateResolver.shortDay(slot.dayIndex)} ${slot.startTime}${roomPart != null ? ', $roomPart' : ''}).",
+          startTime: slot.startTime, endTime: slot.endTime,
+          room: slot.room, group: slot.group, matchedSlot: slot,
+          provenanceNote: "Resolved '${relWeeks == 0 ? 'this week' : 'next week'}' using your $courseLabel ${slot.slotType ?? 'class'} slot (${SlotDateResolver.shortDay(slot.dayIndex)} ${slot.startTime}${roomPart != null ? ', $roomPart' : ''}).",
         );
       }
     }
 
-    return const DateTimeResolution(
-      provenanceNote: 'No date in the announcement — needs manual confirmation.',
-    );
+    return const DateTimeResolution(provenanceNote: 'No date in the announcement — needs manual confirmation.');
   }
 
   DateTimeResolution _buildRelativeResolution(
-    String phrase,
-    DateTime date,
-    String courseLabel,
-    List<ScheduleSlot> courseSlots,
-    String? preferredKind,
-    String? studentSection,
-    String? weekAAnchorIso,
+    String phrase, DateTime date, String courseLabel,
+    List<ScheduleSlot> courseSlots, String? preferredKind,
+    String? studentSection, String? weekAAnchorIso,
   ) {
     final dow = SlotDateResolver.sunZero(date.weekday);
     final picked = SlotDateResolver.pickSlotOnDay(
-      courseSlots,
-      dow: dow,
-      date: date,
-      preferredKind: preferredKind,
-      studentSection: studentSection,
-      weekAAnchorIso: weekAAnchorIso,
+      courseSlots, dow: dow, date: date, preferredKind: preferredKind,
+      studentSection: studentSection, weekAAnchorIso: weekAAnchorIso,
     );
     if (picked.ambiguous) {
       return DateTimeResolution(
         dateIso: SlotDateResolver.iso(date),
-        provenanceNote:
-            "Matched '$phrase' to $courseLabel, but multiple ${SlotDateResolver.dayName(dow)} slots exist — time and room left blank.",
+        provenanceNote: "Matched '$phrase' to $courseLabel, but multiple ${SlotDateResolver.dayName(dow)} slots exist — time and room left blank.",
         warnings: ['Multiple slots match this day — confirm time and room.'],
       );
     }
@@ -190,13 +166,9 @@ class DateTimeExtractor {
       final roomPart = formatRoomLabel(slot.room);
       return DateTimeResolution(
         dateIso: SlotDateResolver.iso(date),
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        room: slot.room,
-        group: slot.group,
-        matchedSlot: slot,
-        provenanceNote:
-            "Resolved '$phrase' using your $courseLabel ${slot.slotType ?? 'class'} slot (${SlotDateResolver.shortDay(dow)} ${slot.startTime}${roomPart != null ? ', $roomPart' : ''}).",
+        startTime: slot.startTime, endTime: slot.endTime,
+        room: slot.room, group: slot.group, matchedSlot: slot,
+        provenanceNote: "Resolved '$phrase' using your $courseLabel ${slot.slotType ?? 'class'} slot (${SlotDateResolver.shortDay(dow)} ${slot.startTime}${roomPart != null ? ', $roomPart' : ''}).",
       );
     }
     return DateTimeResolution(
@@ -206,7 +178,7 @@ class DateTimeExtractor {
   }
 
   ({DateTime date, String note})? _extractExplicitDate(String text, DateTime sentDate, bool preferDayFirst) {
-    for (final m in RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z\u0600-\u06FF]{3,10}),?\s+(\d{4})\b').allMatches(text)) {
+    for (final m in RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-z\u0600-\u06FF]{3,10}),?\s+(\d{4})\b', caseSensitive: false).allMatches(text)) {
       final mon = _months[m.group(2)!.toLowerCase()];
       final dt = mon == null ? null : SlotDateResolver.validUtc(int.parse(m.group(3)!), mon, int.parse(m.group(1)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
@@ -240,11 +212,33 @@ class DateTimeExtractor {
       final dt = mon == null ? null : SlotDateResolver.validUtc(year, mon, int.parse(m.group(2)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
     }
-    for (final m in RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z\u0600-\u06FF]{3,10})\b').allMatches(text)) {
+    for (final m in RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-z\u0600-\u06FF]{3,10})\b', caseSensitive: false).allMatches(text)) {
       final mon = _months[m.group(2)!.toLowerCase()];
       final year = sentDate.year + (mon != null && sentDate.month >= 10 && mon <= 3 ? 1 : 0);
       final dt = mon == null ? null : SlotDateResolver.validUtc(year, mon, int.parse(m.group(1)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
+    }
+    return _extractContextualShortNumericDate(text, sentDate, preferDayFirst);
+  }
+
+  ({DateTime date, String note})? _extractContextualShortNumericDate(String text, DateTime sentDate, bool preferDayFirst) {
+    final re = RegExp(
+      r'(?:\b(?:sunday|sun|monday|mon|tuesday|tues?|wednesday|wed|thursday|thurs?|friday|fri|saturday|sat|on|by|until|till|before|due|date)\b|يوم)\s*[:(\-]?\s*(\d{1,2})/(\d{1,2})(?!\s*(?:/\d|pts?\b|points?\b|marks?\b|%|grades?\b|scores?\b))',
+      caseSensitive: false,
+    );
+    for (final m in re.allMatches(text)) {
+      final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
+      final useDmy = a > 12 ? true : (b > 12 ? false : preferDayFirst);
+      final mon = useDmy ? b : a, day = useDmy ? a : b;
+      final year = sentDate.year + (sentDate.month >= 10 && mon <= 3 ? 1 : 0);
+      final dt = SlotDateResolver.validUtc(year, mon, day);
+      if (dt != null) {
+        final raw = '${m.group(1)}/${m.group(2)}';
+        final note = (a <= 12 && b <= 12 && a != b)
+            ? "Interpreted '$raw' as ${SlotDateResolver.humanDate(dt)} (${preferDayFirst ? 'DD/MM' : 'MM/DD'} setting)."
+            : 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).';
+        return (date: dt, note: note);
+      }
     }
     return null;
   }

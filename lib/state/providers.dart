@@ -53,5 +53,5 @@ final onlineCheckProvider = Provider<Future<bool> Function()>(
 
 /// Per-source timeout guard for `SyncNotifier` (overridable in unit tests).
 final syncSourceTimeoutProvider = Provider<Duration>(
-  (ref) => const Duration(seconds: 45),
+  (ref) => const Duration(seconds: 60),
 );

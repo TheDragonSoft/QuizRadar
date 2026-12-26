@@ -154,7 +154,7 @@ class AnnouncementParser {
     required bool preferDayFirst,
   }) {
     final combined = '$subject\n$cleanBody';
-    final url = AnnouncementTextUtils.extractLmsUrl(email.body);
+    final url = AnnouncementTextUtils.extractLmsUrl(email.body) ?? email.sourceUrl;
     final type = _classifier.classifyType(subject, cleanBody, url);
     final title = _classifier.buildTitle(subject, cleanBody, rawCode, type);
     final instructor = AnnouncementTextUtils.extractInstructor(email.from);

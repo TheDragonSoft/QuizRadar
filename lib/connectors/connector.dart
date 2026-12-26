@@ -9,6 +9,7 @@ enum ConnectorErrorKind {
   htmlOrCaptivePortal,
   tlsOrNetwork,
   moduleDisabled,
+  serverError,
   rateLimited,
   invalidFormat,
   transient,

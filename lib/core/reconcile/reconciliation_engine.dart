@@ -131,24 +131,21 @@ class ReconciliationEngine {
         ? candidate.submissionStatus
         : matched.submissionStatus;
     final nextGrading = candidate.gradingStatus ?? matched.gradingStatus;
-    final nextCutoff = candidate.cutoffIso ?? matched.cutoffIso;
+    final clearCutoff = isSameSourceUpdate && candidate.cutoffIso == null;
+    final nextCutoff = isSameSourceUpdate ? candidate.cutoffIso : (candidate.cutoffIso ?? matched.cutoffIso);
+    final nextRawScore = isSameSourceUpdate ? (candidate.rawScore ?? matched.rawScore) : (matched.rawScore ?? candidate.rawScore);
+    final nextMaxScore = isSameSourceUpdate ? (candidate.maxScore ?? matched.maxScore) : (matched.maxScore ?? candidate.maxScore);
+    final nextFeedback = isSameSourceUpdate ? (candidate.feedback ?? matched.feedback) : (matched.feedback ?? candidate.feedback);
     final nextAssignId = matched.moodleAssignId ?? candidate.moodleAssignId;
     final nextCmid = matched.moodleCmid ?? candidate.moodleCmid;
     final nextUrl = (attachedEv.source == matched.source ? candidate.sourceUrl : null) ??
-        matched.sourceUrl ??
-        candidate.sourceUrl;
+        matched.sourceUrl ?? candidate.sourceUrl;
     final nextSnippet = (attachedEv.source == matched.source ? candidate.sourceSnippet : null) ??
-        matched.sourceSnippet ??
-        candidate.sourceSnippet;
+        matched.sourceSnippet ?? candidate.sourceSnippet;
     final nextCourseName = (attachedEv.source == matched.source && candidate.courseName != null)
-        ? candidate.courseName
-        : (matched.courseName ?? candidate.courseName);
+        ? candidate.courseName : (matched.courseName ?? candidate.courseName);
 
-    final mergedEvs = [
-      for (final e in currentEvs)
-        if (e.id != attachedEv.id) e,
-      attachedEv.copyWith(isConflicting: false),
-    ];
+    final mergedEvs = [for (final e in currentEvs) if (e.id != attachedEv.id) e, attachedEv.copyWith(isConflicting: false)];
     final stillConflicting = ReconciliationResolution.evidenceDisagrees(mergedEvs);
     final normNextDate = normalizeReconcileDate(nextDate);
     final datedSources = {
@@ -170,9 +167,7 @@ class ReconciliationEngine {
       }
     } else if (!stillConflicting) {
       if (nextState == AssessmentLifecycleState.conflicted) {
-        nextState = nextDate == null
-            ? AssessmentLifecycleState.undated
-            : AssessmentLifecycleState.scheduled;
+        nextState = nextDate == null ? AssessmentLifecycleState.undated : AssessmentLifecycleState.scheduled;
         nextConf = ConfidenceTier.defaultForSource(matched.source);
       }
       if (datedSources.length >= 2) {
@@ -181,13 +176,14 @@ class ReconciliationEngine {
         nextProvenance = labels.length == 2
             ? 'Confirmed by ${labels[0]} and ${labels[1]}.'
             : 'Confirmed by ${labels.length} sources (${labels.join(', ')}).';
+      } else if (isSameSourceUpdate && (candidate.provenanceNote?.trim().isNotEmpty ?? false)) {
+        nextProvenance = candidate.provenanceNote;
       }
     }
     if (!stillConflicting && nextState != AssessmentLifecycleState.archived) {
       if (nextSub == SubmissionStatus.graded) {
         nextState = AssessmentLifecycleState.graded;
-      } else if (nextSub == SubmissionStatus.submitted &&
-          nextState != AssessmentLifecycleState.graded) {
+      } else if (nextSub == SubmissionStatus.submitted && nextState != AssessmentLifecycleState.graded) {
         nextState = AssessmentLifecycleState.submitted;
       }
     }
@@ -198,11 +194,13 @@ class ReconciliationEngine {
 
     return ReconciliationResult(
       assessment: matched.copyWith(
-        courseName: nextCourseName, dateIso: nextDate, cutoffIso: nextCutoff,
+        courseName: nextCourseName, dateIso: nextDate,
+        cutoffIso: nextCutoff, clearCutoffIso: clearCutoff,
         startTime: nextStart, endTime: nextEnd, room: nextRoom,
         topics: mergedTopics, sourceUrl: nextUrl, sourceSnippet: nextSnippet,
         moodleAssignId: nextAssignId, moodleCmid: nextCmid,
         submissionStatus: nextSub, gradingStatus: nextGrading,
+        rawScore: nextRawScore, maxScore: nextMaxScore, feedback: nextFeedback,
         lifecycleState: nextState, confidence: nextConf,
         provenanceNote: nextProvenance, updatedAtIso: nowUtc.toIso8601String(),
       ),

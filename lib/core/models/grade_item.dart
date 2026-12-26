@@ -4,9 +4,11 @@ class GradeItem {
     required this.courseId,
     required this.name,
     this.moodleItemId,
+    this.moodleItemInstance,
     this.itemModule,
     this.isAttendance = false,
     this.rawScore,
+    this.minScore,
     this.maxScore,
     this.formattedGrade,
     this.percentage,
@@ -17,10 +19,12 @@ class GradeItem {
   final String id;
   final String courseId;
   final int? moodleItemId;
+  final int? moodleItemInstance;
   final String name;
   final String? itemModule;
   final bool isAttendance;
   final double? rawScore;
+  final double? minScore;
   final double? maxScore;
   final String? formattedGrade;
   final double? percentage;
@@ -28,11 +32,13 @@ class GradeItem {
   final String? updatedAtIso;
 
   /// Effective percentage (0..100) derived honestly from Moodle's percentage
-  /// or `rawScore / maxScore`, or null when ungraded.
+  /// or `(rawScore - minScore) / (maxScore - minScore)`, or null when ungraded.
   double? get computedPercent {
     if (percentage != null) return percentage;
-    if (rawScore != null && maxScore != null && maxScore! > 0) {
-      return (rawScore! / maxScore!) * 100.0;
+    if (rawScore != null && maxScore != null) {
+      final min = minScore ?? 0.0;
+      final range = maxScore! - min;
+      if (range > 0) return ((rawScore! - min) / range) * 100.0;
     }
     return null;
   }
@@ -48,6 +54,7 @@ class GradeItem {
     String? itemModule,
     bool? isAttendance,
     double? rawScore,
+    double? minScore,
     double? maxScore,
     String? formattedGrade,
     double? percentage,
@@ -57,10 +64,12 @@ class GradeItem {
     id: id,
     courseId: courseId ?? this.courseId,
     moodleItemId: moodleItemId,
+    moodleItemInstance: moodleItemInstance,
     name: name ?? this.name,
     itemModule: itemModule ?? this.itemModule,
     isAttendance: isAttendance ?? this.isAttendance,
     rawScore: rawScore ?? this.rawScore,
+    minScore: minScore ?? this.minScore,
     maxScore: maxScore ?? this.maxScore,
     formattedGrade: formattedGrade ?? this.formattedGrade,
     percentage: percentage ?? this.percentage,
@@ -72,10 +81,12 @@ class GradeItem {
     'id': id,
     'courseId': courseId,
     'moodleItemId': moodleItemId,
+    if (moodleItemInstance != null) 'moodleItemInstance': moodleItemInstance,
     'name': name,
     'itemModule': itemModule,
     'isAttendance': isAttendance,
     'rawScore': rawScore,
+    if (minScore != null) 'minScore': minScore,
     'maxScore': maxScore,
     'formattedGrade': formattedGrade,
     'percentage': percentage,
@@ -87,10 +98,12 @@ class GradeItem {
     id: m['id'] as String,
     courseId: m['courseId'] as String,
     moodleItemId: (m['moodleItemId'] as num?)?.toInt(),
+    moodleItemInstance: (m['moodleItemInstance'] as num?)?.toInt(),
     name: m['name'] as String,
     itemModule: m['itemModule'] as String?,
     isAttendance: m['isAttendance'] == true || m['isAttendance'] == 1,
     rawScore: (m['rawScore'] as num?)?.toDouble(),
+    minScore: (m['minScore'] as num?)?.toDouble(),
     maxScore: (m['maxScore'] as num?)?.toDouble(),
     formattedGrade: m['formattedGrade'] as String?,
     percentage: (m['percentage'] as num?)?.toDouble(),

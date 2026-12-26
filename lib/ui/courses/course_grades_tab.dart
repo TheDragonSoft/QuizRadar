@@ -178,9 +178,7 @@ class _CourseworkTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final scoreText = item.rawScore != null
-        ? '${item.rawScore} / ${item.maxScore ?? kUnknownDisplay}'
-        : kUnknownDisplay;
+    final scoreText = formatGradeItemScore(item);
     final pctText = item.computedPercent != null
         ? '${item.computedPercent!.toStringAsFixed(1)}%'
         : kUnknownDisplay;
@@ -203,13 +201,20 @@ class _CourseworkTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                Text(
-                  scoreText,
-                  style: ObservatoryType.mono(
-                    context,
-                    size: 13,
-                    weight: FontWeight.w600,
-                    color: c.ink,
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 120),
+                  child: Text(
+                    scoreText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: ObservatoryType.mono(
+                      context,
+                      size: 13,
+                      weight: FontWeight.w600,
+                      color: c.ink,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),

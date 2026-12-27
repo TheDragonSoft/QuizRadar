@@ -22,9 +22,11 @@ class OnboardingSourcesStep extends StatelessWidget {
     required this.moodleSyncing,
     required this.moodleQueued,
     required this.moodleWarning,
+    this.moodlePartial = false,
     required this.gmailSyncing,
     required this.gmailQueued,
     required this.gmailWarning,
+    this.gmailPartial = false,
     required this.moodleController,
     required this.gmailError,
     required this.gmailErrorKey,
@@ -38,8 +40,8 @@ class OnboardingSourcesStep extends StatelessWidget {
 
   final bool moodleConnected, gmailConnected, showMoodleForm;
   final bool signingInMoodle, signingInGoogle;
-  final bool moodleSyncing, moodleQueued, moodleWarning;
-  final bool gmailSyncing, gmailQueued, gmailWarning;
+  final bool moodleSyncing, moodleQueued, moodleWarning, moodlePartial;
+  final bool gmailSyncing, gmailQueued, gmailWarning, gmailPartial;
   final int courseCount, assessmentCount, slotCount;
   final MoodleSignInController moodleController;
   final String? gmailError;
@@ -70,6 +72,7 @@ class OnboardingSourcesStep extends StatelessWidget {
           syncing: moodleSyncing,
           queued: moodleQueued,
           warning: moodleWarning,
+          partial: moodlePartial,
           courseCount: courseCount,
           assessmentCount: assessmentCount,
           showFormExpanded: showMoodleForm,
@@ -115,6 +118,7 @@ class OnboardingSourcesStep extends StatelessWidget {
           syncing: gmailSyncing,
           queued: gmailQueued,
           warning: gmailWarning,
+          partial: gmailPartial,
           onConnectGoogle: onConnectGoogle,
         ),
         if (gmailError != null) ...[

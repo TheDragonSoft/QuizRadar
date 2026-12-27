@@ -72,6 +72,7 @@ Widget buildOnboardingMoodleTile({
   required bool syncing,
   required bool queued,
   required bool warning,
+  bool partial = false,
   required int courseCount,
   required int assessmentCount,
   required bool showFormExpanded,
@@ -112,7 +113,8 @@ Widget buildOnboardingMoodleTile({
       onTap: null,
     );
   }
-  if (warning) {
+  final hasData = courseCount > 0 || assessmentCount > 0;
+  if (warning || (partial && !hasData)) {
     return OnboardingSourceTile(
       leading: Icon(Icons.warning_amber_rounded, size: 20, color: c.high),
       title: 'Moodle connected',
@@ -124,9 +126,11 @@ Widget buildOnboardingMoodleTile({
   }
   final cWord = courseCount == 1 ? 'course' : 'courses';
   final aWord = assessmentCount == 1 ? 'assessment' : 'assessments';
-  final syncedSub = (courseCount == 0 && assessmentCount == 0)
+  final syncedSub = !hasData
       ? 'Connected. No courses found yet.'
-      : 'Synced $courseCount $cWord, $assessmentCount $aWord.';
+      : partial
+          ? 'Synced $courseCount $cWord, $assessmentCount $aWord. Minor server note in Settings.'
+          : 'Synced $courseCount $cWord, $assessmentCount $aWord.';
   return OnboardingSourceTile(
     leading: Icon(Icons.check_circle_rounded, size: 20, color: c.calm),
     title: 'Moodle connected',
@@ -144,6 +148,7 @@ Widget buildOnboardingGmailTile({
   required bool syncing,
   required bool queued,
   required bool warning,
+  bool partial = false,
   required VoidCallback onConnectGoogle,
 }) {
   if (signingIn) {
@@ -191,7 +196,9 @@ Widget buildOnboardingGmailTile({
   return OnboardingSourceTile(
     leading: Icon(Icons.check_circle_rounded, size: 20, color: c.calm),
     title: 'Gmail connected',
-    subtitle: 'Gmail synced. Academic announcements stay on this device.',
+    subtitle: partial
+        ? 'Gmail synced with a minor note — details in Settings.'
+        : 'Gmail synced. Academic announcements stay on this device.',
     borderColor: c.calm.withValues(alpha: 0.65),
     showChevron: false,
     onTap: null,

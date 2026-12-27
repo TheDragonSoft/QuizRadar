@@ -68,9 +68,10 @@ class _SettingsSyncDiagnosticsCardState
     final latest = _latestFor(ref.read(syncNotifierProvider).valueOrNull?.recentRuns ?? const [], source);
     final msg = switch (latest?.status) {
       SyncRunStatus.succeeded => '$label synced cleanly.',
+      SyncRunStatus.partialSuccess => '$label synced with a server note — see Recent sync runs.',
       SyncRunStatus.skippedOffline => '$label skipped — device is offline.',
       SyncRunStatus.authExpired => '$label needs reconnection.',
-      _ => '$label sync finished with a warning.',
+      _ => '$label sync failed — see Recent sync runs.',
     };
     widget.onStatus(msg);
   }
@@ -167,6 +168,7 @@ class _SettingsSyncDiagnosticsCardState
                     statusLabel: _statusLabel(r.status),
                     itemsLabel: _itemsLabel(r.itemsFetched),
                     errorText: SyncRun.sanitizeErrorMessage(r.errorMessage),
+                    isPartial: r.status == SyncRunStatus.partialSuccess,
                     compact: isCompact,
                     timeText: _timeLabel(r.startedAtIso),
                     durationText: _durationLabel(r),
@@ -258,12 +260,12 @@ class _SyncRunRow extends StatelessWidget {
   const _SyncRunRow({
     required this.sourceLabel, required this.statusLabel, required this.itemsLabel,
     required this.compact, required this.timeText, required this.durationText,
-    this.errorText,
+    this.errorText, this.isPartial = false,
   });
 
   final String sourceLabel, statusLabel, itemsLabel, timeText, durationText;
   final String? errorText;
-  final bool compact;
+  final bool compact, isPartial;
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +291,7 @@ class _SyncRunRow extends StatelessWidget {
             ),
           if (errorText != null && errorText!.isNotEmpty) ...[
             const SizedBox(height: 3),
-            Text(errorText!, style: TextStyle(fontSize: 11.5, color: c.critical)),
+            Text(errorText!, style: TextStyle(fontSize: 11.5, color: isPartial ? c.high : c.critical)),
           ],
         ],
       ),

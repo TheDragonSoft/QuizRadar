@@ -50,9 +50,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final latest = s.latestRunFor(source);
     if (latest == null) return false;
     return latest.status == SyncRunStatus.failedTransient ||
-        latest.status == SyncRunStatus.authExpired ||
-        latest.status == SyncRunStatus.partialSuccess;
+        latest.status == SyncRunStatus.authExpired;
   }
+
+  static bool _isPartialSync(AppState s, String source) =>
+      s.latestRunFor(source)?.status == SyncRunStatus.partialSuccess;
 
   @override
   void dispose() {
@@ -216,9 +218,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               moodleSyncing: appState.isSourceSyncing('moodle'),
               moodleQueued: appState.isSourceQueued('moodle'),
               moodleWarning: _hasSyncWarning(appState, 'moodle'),
+              moodlePartial: _isPartialSync(appState, 'moodle'),
               gmailSyncing: appState.isSourceSyncing('gmail'),
               gmailQueued: appState.isSourceQueued('gmail'),
               gmailWarning: _hasSyncWarning(appState, 'gmail'),
+              gmailPartial: _isPartialSync(appState, 'gmail'),
               moodleController: _moodle,
               gmailError: _gmailError,
               gmailErrorKey: _gmailErrorKey,

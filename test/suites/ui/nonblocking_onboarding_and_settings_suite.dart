@@ -20,6 +20,7 @@ import 'package:quizradar/theme/tokens.dart';
 import 'package:quizradar/ui/settings/settings_moodle_card.dart';
 import 'package:quizradar/ui/settings/settings_screen.dart';
 import 'package:quizradar/ui/settings/settings_status_banner.dart';
+import 'package:quizradar/ui/settings/settings_sync_diagnostics_card.dart';
 import 'package:quizradar/ui/shared/busy_label.dart';
 
 class _MemSecrets extends SecureSecretStore {
@@ -361,6 +362,160 @@ void main() {
     expect(find.text('Sync now'), findsOneWidget);
   });
 
+  testWidgets('UC-01.1: Onboarding Step 2 shows synced counts on partialSuccess with data, and warning only on failure or empty partial', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    Future<void> pumpStep2({
+      required SyncRunStatus moodleStatus,
+      required bool withData,
+      SyncRunStatus? gmailStatus,
+    }) async {
+      final store = InMemoryStore();
+      addTearDown(store.close);
+      await store.setConfig('moodle_url', 'https://e-learning.msa.edu.eg');
+      if (withData) {
+        await store.saveCourse(const Course(id: 'CSE452', name: 'Software Engineering', moodleId: 1743));
+        await store.upsertAssessments([
+          const Assessment(
+            id: 'moodle_assign_1',
+            courseId: 'CSE452',
+            title: 'Sprint 1 Submission',
+            type: AssessmentType.assignment,
+            source: AssessmentSource.moodle,
+          ),
+        ]);
+      }
+      await store.recordSyncRun(SyncRun(
+        id: 'run_moodle_1',
+        source: 'moodle',
+        status: moodleStatus,
+        startedAtIso: '2026-12-27T16:12:00Z',
+        finishedAtIso: '2026-12-27T16:12:07Z',
+        itemsFetched: withData ? 1 : 0,
+        errorMessage: moodleStatus == SyncRunStatus.partialSuccess
+            ? 'Moodle returned a server gradebook error for Software Engineering; its assignments and announcements still synced.'
+            : 'Request timed out after 60 seconds',
+      ));
+      if (gmailStatus != null) {
+        await store.setConfig('gmail_email', 'student@uni.edu');
+        await store.recordSyncRun(SyncRun(
+          id: 'run_gmail_1',
+          source: 'gmail',
+          status: gmailStatus,
+          startedAtIso: '2026-12-27T16:12:00Z',
+          finishedAtIso: '2026-12-27T16:12:02Z',
+          itemsFetched: 2,
+          errorMessage: 'Skipped 1 unreadable message.',
+        ));
+      }
+      final secrets = _MemSecrets();
+      await secrets.writeMoodleToken('tok-test');
+      if (gmailStatus != null) {
+        await secrets.writeGmailAccessToken('gmail-tok');
+      }
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            localStoreProvider.overrideWithValue(store),
+            secureStoreProvider.overrideWithValue(secrets),
+            notificationServiceProvider.overrideWithValue(_NoopNotifications()),
+          ],
+          child: const MediaQuery(
+            data: MediaQueryData(size: Size(390, 844), disableAnimations: true),
+            child: QuizRadarApp(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+    }
+
+    // 1. partialSuccess WITH synced courses/assessments -> green check + counts + calm note pointer
+    await pumpStep2(
+      moodleStatus: SyncRunStatus.partialSuccess,
+      withData: true,
+      gmailStatus: SyncRunStatus.partialSuccess,
+    );
+    expect(find.text('Moodle connected'), findsOneWidget);
+    expect(find.text('Synced 1 course, 1 assessment. Minor server note in Settings.'), findsOneWidget);
+    expect(find.text('Connected, but sync hit an issue — retry in Settings.'), findsNothing);
+    expect(find.text('Gmail connected'), findsOneWidget);
+    expect(find.text('Gmail synced with a minor note — details in Settings.'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(2));
+    expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+
+    // 2. partialSuccess WITH 0 courses & 0 assessments -> warning icon + retry hint
+    await pumpStep2(moodleStatus: SyncRunStatus.partialSuccess, withData: false);
+    expect(find.text('Connected, but sync hit an issue — retry in Settings.'), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+
+    // 3. failedTransient even WITH cached data -> warning icon + retry hint
+    await pumpStep2(moodleStatus: SyncRunStatus.failedTransient, withData: true);
+    expect(find.text('Connected, but sync hit an issue — retry in Settings.'), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+  });
+
+  testWidgets('UC-10.2: SettingsSyncDiagnosticsCard styles partialSuccess notes in warning color instead of critical red', (tester) async {
+    final store = InMemoryStore();
+    addTearDown(store.close);
+    await store.setConfig('moodle_url', 'https://e-learning.msa.edu.eg');
+    const noteMsg = 'Moodle returned a server gradebook error for Software Engineering; its assignments and announcements still synced.';
+    const failMsg = 'Request timed out after 60 seconds';
+    await store.recordSyncRun(SyncRun(
+      id: 'run_partial',
+      source: 'moodle',
+      status: SyncRunStatus.partialSuccess,
+      startedAtIso: '2026-12-27T16:12:00Z',
+      finishedAtIso: '2026-12-27T16:12:07Z',
+      itemsFetched: 132,
+      errorMessage: noteMsg,
+    ));
+    await store.recordSyncRun(SyncRun(
+      id: 'run_failed',
+      source: 'gmail',
+      status: SyncRunStatus.failedTransient,
+      startedAtIso: '2026-12-27T16:10:00Z',
+      finishedAtIso: '2026-12-27T16:11:00Z',
+      itemsFetched: 0,
+      errorMessage: failMsg,
+    ));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          secureStoreProvider.overrideWithValue(_MemSecrets()),
+        ],
+        child: MaterialApp(
+          theme: buildObservatoryTheme(AppThemeMode.obsidianNight),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SettingsSyncDiagnosticsCard(onStatus: (_) {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('Recent sync runs'));
+    await tester.pumpAndSettle();
+
+    final noteText = tester.widget<Text>(find.text(noteMsg));
+    final failText = tester.widget<Text>(find.text(failMsg));
+    final obs = buildObservatoryTheme(AppThemeMode.obsidianNight).extension<ObservatoryColors>()!;
+    expect(noteText.style?.color, obs.high);
+    expect(failText.style?.color, obs.critical);
+  });
+
   testWidgets(
     'Capture real-font review screenshots for non-blocking onboarding & mobile settings subpage',
     skip: Platform.environment['CAPTURE_NONBLOCKING_SCREENSHOTS'] != '1',
@@ -514,7 +669,78 @@ void main() {
       }
 
       tester.view.resetPhysicalSize();
-      expect(Directory('build/review_screenshots/nonblocking').listSync().length, 4);
+      expect(Directory('build/review_screenshots/nonblocking').listSync().length, greaterThanOrEqualTo(4));
+    },
+  );
+
+  testWidgets(
+    'Capture real-font review screenshots for onboarding partialSuccess synced tile',
+    skip: Platform.environment['CAPTURE_NONBLOCKING_SCREENSHOTS'] != '1',
+    (tester) async {
+      await _loadRealFonts();
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      for (final (mode, tag) in [
+        (AppThemeMode.obsidianNight, 'night'),
+        (AppThemeMode.solarDawn, 'dawn'),
+      ]) {
+        const size = Size(390, 844);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        final store = InMemoryStore();
+        await store.setConfig('theme_mode', mode.name);
+        await store.setConfig('moodle_url', 'https://e-learning.msa.edu.eg');
+        for (var i = 1; i <= 6; i++) {
+          await store.saveCourse(Course(id: 'CSE40$i', name: 'Course $i', moodleId: 1700 + i));
+        }
+        await store.upsertAssessments([
+          for (var i = 1; i <= 132; i++)
+            Assessment(
+              id: 'moodle_assign_$i',
+              courseId: 'CSE401',
+              title: 'Assignment $i',
+              type: AssessmentType.assignment,
+              source: AssessmentSource.moodle,
+            ),
+        ]);
+        await store.recordSyncRun(SyncRun(
+          id: 'run_partial_$tag',
+          source: 'moodle',
+          status: SyncRunStatus.partialSuccess,
+          startedAtIso: '2026-12-27T16:12:00Z',
+          finishedAtIso: '2026-12-27T16:12:07Z',
+          itemsFetched: 132,
+          errorMessage: 'Moodle returned a server gradebook error for Software Engineering; its assignments and announcements still synced.',
+        ));
+        final secrets = _MemSecrets();
+        await secrets.writeMoodleToken('tok-test');
+        final key = GlobalKey();
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: key,
+            child: ProviderScope(
+              key: UniqueKey(),
+              overrides: [
+                localStoreProvider.overrideWithValue(store),
+                secureStoreProvider.overrideWithValue(secrets),
+                notificationServiceProvider.overrideWithValue(_NoopNotifications()),
+              ],
+              child: const MediaQuery(
+                data: MediaQueryData(size: size, disableAnimations: true),
+                child: QuizRadarApp(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        await _capturePng(tester, key, 'onboarding_step2_partial_synced_mobile_$tag.png');
+        await store.close();
+      }
     },
   );
 }

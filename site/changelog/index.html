@@ -30,7 +30,7 @@
       <a class="brand-link" href="../index.html" aria-label="QuizRadar home">
         <img class="brand-mark" src="../assets/brand/favicon.svg" alt="" width="32" height="32">
         <span>QuizRadar</span>
-        <span class="version-chip" data-release-version>v7.4.1</span>
+        <span class="version-chip" data-release-version>v7.4.2</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -66,13 +66,25 @@
     <div class="page-header">
       <div class="container">
         <h1>Changelog</h1>
-        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.4.1.</p>
+        <p>Complete release notes tracking QuizRadar from v6.0.0 through v7.4.2.</p>
       </div>
     </div>
 
     <section class="section">
       <div class="container">
         <div class="prose">
+          <article class="release-entry">
+            <div class="release-head">
+              <h2 class="mono">v7.4.2</h2>
+              <span class="mono">Honest Onboarding &amp; Sync Diagnostics UX for Partial Server Notes</span>
+            </div>
+            <p>Fixes a misleading Onboarding Step 2 warning when Moodle sync succeeds with a server-side course note, and aligns Sync Diagnostics styling for non-fatal notes.</p>
+            <ul>
+              <li><strong>Onboarding Step 2 Synced Counts on Partial Notes:</strong> When Moodle or Gmail finishes syncing courses and assessments with a minor server-side note (<span class="mono">partialSuccess</span>), Onboarding now displays a green checkmark with exact synced counts and a calm pointer to Settings instead of hiding progress behind a retry warning.</li>
+              <li><strong>Calm Diagnostics Note Styling:</strong> Distinguishes non-fatal server-side sync notes in warm amber from hard sync failures in critical red inside Settings &rarr; Sync Diagnostics, with clearer per-source retry feedback.</li>
+            </ul>
+          </article>
+
           <article class="release-entry">
             <div class="release-head">
               <h2 class="mono">v7.4.1</h2>

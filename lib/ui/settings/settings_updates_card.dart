@@ -15,7 +15,7 @@ class SettingsUpdatesCard extends StatefulWidget {
     super.key,
     required this.onStatus,
     this.updater,
-    this.currentVersion = '7.4.1',
+    this.currentVersion = '7.4.2',
     this.isDesktopOverride,
     this.includePreReleases = false,
     this.onTogglePreReleases,

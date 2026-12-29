@@ -179,7 +179,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 960;
     final isTablet = width >= 600 && !isDesktop;
-    final dockInspector = width >= 820;
+    final dockInspector = width >= 960;
     final liveSelected = _selectedAssessment == null
         ? null
         : appState.assessments.cast<Assessment?>().firstWhere((a) => a?.id == _selectedAssessment!.id, orElse: () => null);

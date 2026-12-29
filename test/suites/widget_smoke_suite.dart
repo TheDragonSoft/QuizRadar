@@ -287,9 +287,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Open desktop ChangeInspector with long body at 960px (leaving 370px pane)
-    await tester.tap(find.textContaining('Long professor update'));
+    // Open desktop ChangeInspector with long body at 960px via the Briefing bar triage pill
+    await tester.tap(find.text('1 update'));
     await tester.pump(const Duration(milliseconds: 200));
+    expect(find.textContaining('Long professor update'), findsOneWidget);
 
     // Switch to Schedule while inspector stays open at 960px
     await tester.tap(find.text('Schedule').first);
@@ -453,10 +454,10 @@ void main() {
     await tester.tap(find.text('Settings').first);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Appearance'), findsWidgets);
-    await tester.tap(find.text('Alerts & Sync'));
+    await tester.tap(find.text('Notifications & Sync'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('15 min'), findsOneWidget);
-    await tester.tap(find.text('Timetable AI & Feeds'));
+    await tester.tap(find.text('Timetable AI & Updates'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Timetable AI import'), findsOneWidget);
   });
@@ -527,7 +528,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, '08:00'), '11:00');
     await tester.enterText(find.widgetWithText(TextFormField, 'D203 O'), 'C305');
     await tester.tap(find.text('Save changes'));
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
 
     expect(find.textContaining('09:00–11:00'), findsWidgets);
     expect(find.textContaining('C305'), findsWidgets);

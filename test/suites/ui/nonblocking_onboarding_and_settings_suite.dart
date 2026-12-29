@@ -275,7 +275,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 1. Open AI & Updates subpage and verify Include pre-releases switch updates reactively!
-    await tester.tap(find.text('Timetable AI & App Updates'));
+    await tester.tap(find.text('Timetable AI & Updates'));
     await tester.pumpAndSettle();
 
     final swFinder = find.byType(SwitchListTile);

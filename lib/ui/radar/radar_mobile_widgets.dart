@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../core/plan/conflict_detector.dart';
+import '../../core/plan/event_time_classifier.dart';
 import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
@@ -73,10 +74,16 @@ class MobileRadarNextUpCard extends StatelessWidget {
 
     final now = DateTime.now();
     final days = item.daysUntil(now);
-    final badgeText = formatCountdownLabel(days);
+    final badgeText = days == null ? 'Date TBA' : formatCountdownLabel(days);
     final subject = course?.displayName ?? item.courseName ?? item.type.label;
-    final whenText = formatHumanDateTime(item.dateIso, item.startTime, now: now, useRelative: true);
-    final roomText = formatRoomLabel(item.room);
+    final kind = classifyAssessmentTime(item);
+    final metaLine = kind == EventTimeKind.undated
+        ? formatInlineCardMeta(['Date TBA', formatRoomLabel(item.room)])
+        : formatInlineCardMeta([
+            formatHumanDate(item.dateIso, now: now, useRelative: true),
+            formatAssessmentTimeBadge(item),
+            formatRoomLabel(item.room),
+          ]);
     final isConflict = ConflictDetector.isActiveConflict(item, now);
 
     return DecoratedBox(
@@ -167,7 +174,7 @@ class MobileRadarNextUpCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '$whenText · $roomText',
+                    metaLine,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ObservatoryType.mono(context, size: 11.5, color: c.inkMuted),

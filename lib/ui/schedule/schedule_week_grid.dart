@@ -4,15 +4,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/event_time_classifier.dart';
 import '../../core/plan/schedule_resolver.dart';
 import '../../theme/tokens.dart';
+import 'schedule_all_day_band.dart';
 import 'schedule_day_column.dart';
 import 'schedule_lane_layout.dart';
-import 'schedule_tile.dart';
 
 /// Proportional hourly timetable grid with side-by-side lane splitting for
-/// collisions, pinned day headers, All-Day strip, and isolated `liveCoral`
-/// current-time indicator (`UC-03.1`).
+/// collisions, pinned day headers, dynamic All-Day & Deadlines band (collapses
+/// to 0px when empty), and isolated `liveCoral` current-time indicator (`UC-03.1`).
 class ScheduleWeekGrid extends StatefulWidget {
   const ScheduleWeekGrid({
     super.key,
@@ -25,6 +26,7 @@ class ScheduleWeekGrid extends StatefulWidget {
     required this.onTapAssessment,
     required this.onTapCustomEvent,
     this.courseNameLookup,
+    this.courseColorLookup,
   });
 
   final List<DateTime> days;
@@ -32,6 +34,7 @@ class ScheduleWeekGrid extends StatefulWidget {
   final Map<String, List<Assessment>> assessmentsByDate;
   final Map<String, List<CustomCalendarEvent>> eventsByDate;
   final String Function(Assessment)? courseNameLookup;
+  final Color Function(Assessment)? courseColorLookup;
   final ValueChanged<DateTime> onTapDayHeader;
   final ValueChanged<ResolvedClassSession> onTapSession;
   final ValueChanged<Assessment> onTapAssessment;
@@ -45,7 +48,7 @@ class _ScheduleWeekGridState extends State<ScheduleWeekGrid>
     with WidgetsBindingObserver {
   static const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   static const double _hourHeight = 56.0;
-  static const double _rulerWidth = 52.0;
+  static const double _rulerWidth = 54.0;
 
   late final ValueNotifier<DateTime> _nowNotifier = ValueNotifier(DateTime.now());
   Timer? _minuteTimer;
@@ -89,12 +92,14 @@ class _ScheduleWeekGridState extends State<ScheduleWeekGrid>
     }
     for (final list in widget.assessmentsByDate.values) {
       for (final a in list) {
+        if (classifyAssessmentTime(a) != EventTimeKind.timedBlock) continue;
         final start = parseStrictGridMinutes(a.startTime);
         if (start != null) include(start, assessmentVisualEndMinutes(a));
       }
     }
     for (final list in widget.eventsByDate.values) {
       for (final e in list) {
+        if (classifyCustomEventTime(e) != EventTimeKind.timedBlock) continue;
         final start = parseStrictGridMinutes(e.startTime);
         if (start != null) include(start, customEventVisualEndMinutes(e));
       }
@@ -109,11 +114,13 @@ class _ScheduleWeekGridState extends State<ScheduleWeekGrid>
     final totalHours = endHour - startHour;
     final gridHeight = totalHours * _hourHeight;
     final todayIso = ScheduleResolver.formatDateIso(DateTime.now());
+    final colorLookup = widget.courseColorLookup ??
+        (_) => parseHexColor(kDefaultCourseColorHex);
 
     return LayoutBuilder(
       builder: (ctx, box) {
         final colWidth = math.max(
-          110.0,
+          112.0,
           (box.maxWidth - _rulerWidth) / widget.days.length,
         );
         final totalWidth = _rulerWidth + colWidth * widget.days.length;
@@ -181,38 +188,17 @@ class _ScheduleWeekGridState extends State<ScheduleWeekGrid>
                     ],
                   ),
                 ),
-                // All-Day / Deadlines strip
-                Container(
-                  decoration: BoxDecoration(
-                    color: c.surfaceElevated,
-                    border: Border(bottom: BorderSide(color: c.hairline)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: _rulerWidth,
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: Text('Due', style: TextStyle(fontSize: 10.5, color: c.inkMuted)),
-                        ),
-                      ),
-                      for (final d in widget.days)
-                        SizedBox(
-                          width: colWidth,
-                          child: ScheduleAllDayStripCell(
-                            assessments: (widget.assessmentsByDate[ScheduleResolver.formatDateIso(d)] ?? const [])
-                                .where((a) => parseStrictGridMinutes(a.startTime) == null)
-                                .toList(),
-                            allDayEvents: (widget.eventsByDate[ScheduleResolver.formatDateIso(d)] ?? const [])
-                                .where((e) => parseStrictGridMinutes(e.startTime) == null)
-                                .toList(),
-                            onSelectAssessment: widget.onTapAssessment,
-                            onTapOverflow: () => widget.onTapDayHeader(d),
-                          ),
-                        ),
-                    ],
-                  ),
+                // Dynamic All-day & Deadlines band (0px when empty)
+                ScheduleAllDayBand(
+                  days: widget.days,
+                  rulerWidth: _rulerWidth,
+                  colWidth: colWidth,
+                  assessmentsByDate: widget.assessmentsByDate,
+                  eventsByDate: widget.eventsByDate,
+                  courseColorLookup: colorLookup,
+                  onTapAssessment: widget.onTapAssessment,
+                  onTapCustomEvent: widget.onTapCustomEvent,
+                  onTapDayOverflow: widget.onTapDayHeader,
                 ),
                 // Scrollable hourly body
                 Expanded(
@@ -248,10 +234,10 @@ class _ScheduleWeekGridState extends State<ScheduleWeekGrid>
                               nowNotifier: _nowNotifier,
                               sessions: widget.sessionsByDate[ScheduleResolver.formatDateIso(d)] ?? const [],
                               timedAssessments: (widget.assessmentsByDate[ScheduleResolver.formatDateIso(d)] ?? const [])
-                                  .where((a) => parseStrictGridMinutes(a.startTime) != null)
+                                  .where((a) => classifyAssessmentTime(a) == EventTimeKind.timedBlock)
                                   .toList(),
                               timedEvents: (widget.eventsByDate[ScheduleResolver.formatDateIso(d)] ?? const [])
-                                  .where((e) => parseStrictGridMinutes(e.startTime) != null)
+                                  .where((e) => classifyCustomEventTime(e) == EventTimeKind.timedBlock)
                                   .toList(),
                               courseNameLookup: widget.courseNameLookup ?? (a) => a.courseName ?? a.type.label,
                               onTapSession: widget.onTapSession,

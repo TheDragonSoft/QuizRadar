@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/event_time_classifier.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
@@ -25,9 +26,7 @@ class ScheduleAssessmentTile extends StatelessWidget {
     final c = context.obs;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final secondaryInk = isDark ? c.inkSecondary : c.inkMuted;
-    final start = assessment.startTime?.trim() ?? kUnknownDisplay;
-    final end = assessment.endTime?.trim();
-    final timeLabel = (end != null && end.isNotEmpty) ? '$start–$end' : start;
+    final timeLabel = formatAssessmentTimeBadge(assessment);
     final roomText = formatRoomLabel(assessment.room);
     final border = c.critical.withValues(alpha: isDark ? 0.58 : 0.48);
 

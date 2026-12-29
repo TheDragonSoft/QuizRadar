@@ -12,6 +12,8 @@ import 'suites/core/course_delete_cascade_suite.dart'
     as course_delete_cascade;
 import 'suites/core/course_matching_and_merge_suite.dart'
     as course_matching_and_merge;
+import 'suites/core/event_time_classifier_suite.dart'
+    as event_time_classifier;
 import 'suites/core/m1_review_hardening_suite.dart' as m1_review_hardening;
 import 'suites/core/m2_review_hardening_suite.dart' as m2_review_hardening;
 import 'suites/core/migration_v1_to_v2_suite.dart' as migration_v1_to_v2;
@@ -35,6 +37,7 @@ void main() {
   group('core/course_crud', course_crud.main);
   group('core/course_delete_cascade', course_delete_cascade.main);
   group('core/course_matching_and_merge', course_matching_and_merge.main);
+  group('core/event_time_classifier', event_time_classifier.main);
   group('core/m1_review_hardening', m1_review_hardening.main);
   group('core/m2_review_hardening', m2_review_hardening.main);
   group('core/migration_v1_to_v2', migration_v1_to_v2.main);

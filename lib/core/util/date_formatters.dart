@@ -85,3 +85,16 @@ String formatHumanTimestamp(String? timestampIso, {DateTime? now}) {
   final sameYear = dt.year == ref.year;
   return sameYear ? '$mo ${dt.day} · $hh:$mm' : '$mo ${dt.day}, ${dt.year} · $hh:$mm';
 }
+
+/// Joins present inline card metadata parts with `' · '`, dropping null,
+/// empty, or `'—'` (`kUnknownDisplay`) entries so cards never show dangling
+/// `'· —'` or `'— · —'`. Labeled fact tables continue using `kUnknownDisplay`.
+String formatInlineCardMeta(Iterable<String?> parts) {
+  final clean = <String>[];
+  for (final raw in parts) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty || trimmed == kUnknownDisplay) continue;
+    clean.add(trimmed);
+  }
+  return clean.join(' · ');
+}

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/event_time_classifier.dart';
 import '../../core/plan/schedule_resolver.dart';
+import '../../core/util/date_formatters.dart';
+import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
 
@@ -82,7 +85,10 @@ class ScheduleSessionTile extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
-                          '${session.startTime}–${session.endTime} · $roomText',
+                          formatInlineCardMeta([
+                            '${session.startTime}–${session.endTime}',
+                            formatRoomLabel(session.room),
+                          ]),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: ObservatoryType.mono(context, size: 10, color: secondaryInk),
@@ -130,9 +136,7 @@ class ScheduleCustomEventTile extends StatelessWidget {
     final c = context.obs;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final secondaryInk = isDark ? c.inkSecondary : c.inkMuted;
-    final timeStr = event.startTime != null
-        ? '${event.startTime}${event.endTime != null ? '–${event.endTime}' : ''}'
-        : '';
+    final timeStr = formatCustomEventTimeBadge(event);
     return Semantics(
       button: onTap != null,
       label: 'Personal event: ${event.title}${timeStr.isNotEmpty ? ', $timeStr' : ''}',
@@ -169,92 +173,6 @@ class ScheduleCustomEventTile extends StatelessWidget {
               ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Compact All-Day / Unscheduled-time deadlines & personal events pill strip.
-class ScheduleAllDayStripCell extends StatelessWidget {
-  const ScheduleAllDayStripCell({
-    super.key,
-    required this.assessments,
-    required this.allDayEvents,
-    required this.onSelectAssessment,
-    required this.onTapOverflow,
-  });
-
-  final List<Assessment> assessments;
-  final List<CustomCalendarEvent> allDayEvents;
-  final ValueChanged<Assessment> onSelectAssessment;
-  final VoidCallback onTapOverflow;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.obs;
-    final total = assessments.length + allDayEvents.length;
-    if (total == 0) return const SizedBox.shrink();
-
-    final visibleAssess = assessments.take(2).toList();
-    final remainingCap = (2 - visibleAssess.length).clamp(0, 2);
-    final visibleEvents = allDayEvents.take(remainingCap).toList();
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final a in visibleAssess)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: InkWell(
-                onTap: () => onSelectAssessment(a),
-                borderRadius: ObservatoryRadius.chip,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: c.critical.withValues(alpha: 0.12),
-                    borderRadius: ObservatoryRadius.chip,
-                  ),
-                  child: Text(
-                    a.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c.critical),
-                  ),
-                ),
-              ),
-            ),
-          for (final ev in visibleEvents)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: InkWell(
-                onTap: onTapOverflow,
-                borderRadius: ObservatoryRadius.chip,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: c.accentSoft,
-                    borderRadius: ObservatoryRadius.chip,
-                  ),
-                  child: Text(
-                    ev.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c.accent),
-                  ),
-                ),
-              ),
-            ),
-          if (total > 2)
-            InkWell(
-              onTap: onTapOverflow,
-              child: Text(
-                '+${total - 2} more',
-                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c.accent),
-              ),
-            ),
-        ],
       ),
     );
   }

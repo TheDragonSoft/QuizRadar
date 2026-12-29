@@ -6,9 +6,9 @@ import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
 import '../shell/mobile_chrome.dart';
 import 'mobile_settings_subpage.dart';
+import 'settings_section_group.dart';
 
-/// Mobile Settings Hub (`< 600px`) with constellation sky header, direct
-/// 2-theme visual cards, and categorized submenu rows pushing live reactive pages.
+/// Mobile Settings Hub (`< 600px`) sharing the exact 5-group taxonomy as Desktop.
 class MobileSettingsHub extends StatelessWidget {
   const MobileSettingsHub({
     super.key,
@@ -23,10 +23,10 @@ class MobileSettingsHub extends StatelessWidget {
   final Widget? statusBanner;
   final VoidCallback? onSync;
 
-  void _openSubpage(BuildContext context, MobileSettingsSubpageKind kind) {
+  void _openSubpage(BuildContext context, SettingsSectionGroup group) {
     Navigator.of(context).push(
       observatoryPageRoute<void>(
-        (_) => MobileSettingsSubpage(kind: kind),
+        (_) => MobileSettingsSubpage(group: group),
       ),
     );
   }
@@ -38,6 +38,8 @@ class MobileSettingsHub extends StatelessWidget {
     final liveCount = (appState.moodleConnected ? 1 : 0) +
         (appState.gmailConnected ? 1 : 0) +
         (appState.icsFeedUrls.isNotEmpty ? 1 : 0);
+
+    final rows = SettingsSectionGroup.values;
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 104),
@@ -51,12 +53,7 @@ class MobileSettingsHub extends StatelessWidget {
           bottomPadding: 34,
           child: const Text(
             'Settings',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.6,
-              color: Colors.white,
-            ),
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: Colors.white),
           ),
         ),
         Padding(
@@ -76,41 +73,24 @@ class MobileSettingsHub extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
-                    _HubRow(
-                      icon: Icons.calendar_month_rounded,
-                      title: 'Semesters & Week Parity',
-                      subtitle: '$semName · Manage academic terms',
-                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.semesters),
-                    ),
-                    Divider(height: 1, indent: 60, color: c.hairline),
-                    _HubRow(
-                      icon: Icons.bolt_rounded,
-                      title: 'Connected Sources',
-                      subtitle: 'Moodle LMS, Gmail & ICS feeds',
-                      trailingPill: liveCount > 0 ? '$liveCount Live' : null,
-                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.sources),
-                    ),
-                    Divider(height: 1, indent: 60, color: c.hairline),
-                    _HubRow(
-                      icon: Icons.notifications_rounded,
-                      title: 'Notifications & Quiet Hours',
-                      subtitle: 'Reminders, overnight quiet hours & sync',
-                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.notifications),
-                    ),
-                    Divider(height: 1, indent: 60, color: c.hairline),
-                    _HubRow(
-                      icon: Icons.lock_rounded,
-                      title: 'Backups & Sync Diagnostics',
-                      subtitle: 'Encrypted .qradar archive & health log',
-                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.backupsDiagnostics),
-                    ),
-                    Divider(height: 1, indent: 60, color: c.hairline),
-                    _HubRow(
-                      icon: Icons.auto_awesome_rounded,
-                      title: 'Timetable AI & App Updates',
-                      subtitle: 'Offline OCR, BYOK AI & release channel',
-                      onTap: () => _openSubpage(context, MobileSettingsSubpageKind.aiUpdates),
-                    ),
+                    for (var i = 0; i < rows.length; i++) ...[
+                      if (i > 0) Divider(height: 1, indent: 60, color: c.hairline),
+                      _HubRow(
+                        icon: rows[i] == SettingsSectionGroup.appearanceAndSemesters
+                            ? Icons.calendar_month_rounded
+                            : rows[i].icon,
+                        title: rows[i] == SettingsSectionGroup.appearanceAndSemesters
+                            ? 'Semesters & Week Parity'
+                            : rows[i].title,
+                        subtitle: rows[i] == SettingsSectionGroup.appearanceAndSemesters
+                            ? '$semName · Manage academic terms'
+                            : rows[i].subtitle,
+                        trailingPill: rows[i] == SettingsSectionGroup.connectedSources && liveCount > 0
+                            ? '$liveCount Live'
+                            : null,
+                        onTap: () => _openSubpage(context, rows[i]),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -164,12 +144,7 @@ class _HubRow extends StatelessWidget {
               children: [
                 Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink)),
                 const SizedBox(height: 1.5),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: c.inkMuted),
-                ),
+                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.inkMuted)),
               ],
             ),
           ),

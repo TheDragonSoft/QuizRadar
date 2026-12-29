@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
-import '../radar/assessment_form_sheet.dart';
 import '../shared/observatory_ui.dart';
+import 'course_assessments_tab.dart';
 import 'course_grades_tab.dart';
 import 'course_merge_dialog.dart';
 import 'course_overview_tab.dart';
@@ -162,7 +162,7 @@ class CourseDetailBody extends ConsumerWidget {
             child: TabBarView(
               children: [
                 CourseOverviewTab(course: course, appState: appState, isReadOnly: isReadOnly),
-                _CourseAssessmentsTab(
+                CourseAssessmentsTab(
                   course: course,
                   assessments: courseAssessments,
                   isReadOnly: isReadOnly,
@@ -175,74 +175,6 @@ class CourseDetailBody extends ConsumerWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _CourseAssessmentsTab extends StatelessWidget {
-  const _CourseAssessmentsTab({
-    required this.course,
-    required this.assessments,
-    required this.isReadOnly,
-    required this.onSelectAssessment,
-  });
-
-  final Course course;
-  final List<Assessment> assessments;
-  final bool isReadOnly;
-  final ValueChanged<Assessment> onSelectAssessment;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.obs;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
-      children: [
-        if (!isReadOnly) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: () => showAssessmentFormSheet(context, preselectedCourseId: course.id),
-              icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text('Add assessment'),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (assessments.isEmpty)
-          Text('No assessments for this course yet.', style: TextStyle(fontSize: 13, color: c.inkMuted))
-        else
-          for (final a in assessments)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: ObservatoryInteractiveCard(
-                borderRadius: ObservatoryRadius.card,
-                haptic: true,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                onTap: () => onSelectAssessment(a),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(a.title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink)),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${a.type.label} · ${a.dateIso ?? kUnknownDisplay}${a.startTime != null ? ' · ${a.startTime}' : ''}',
-                            style: ObservatoryType.mono(context, size: 11.5),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
-                  ],
-                ),
-              ),
-            ),
-      ],
     );
   }
 }

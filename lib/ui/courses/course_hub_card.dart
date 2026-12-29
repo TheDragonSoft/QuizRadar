@@ -35,7 +35,7 @@ class CourseHubCard extends StatelessWidget {
     final subtitleParts = [
       if (!course.id.startsWith('course_')) course.id,
       if (course.studentSection != null) course.studentSection!,
-      if (upcomingCount > 0) '$upcomingCount due',
+      if (upcomingCount > 0) '$upcomingCount\u00A0due',
     ];
 
     return ObservatoryInteractiveCard(
@@ -66,7 +66,7 @@ class CourseHubCard extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     subtitleParts.join(' · '),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: ObservatoryType.mono(context, size: 11.5),
                   ),
@@ -74,8 +74,8 @@ class CourseHubCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          if (attendancePct != null)
+          if (attendancePct != null) ...[
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
@@ -92,9 +92,8 @@ class CourseHubCard extends StatelessWidget {
                   color: belowAtt ? c.critical : c.calm,
                 ),
               ),
-            )
-          else
-            Text(kUnknownDisplay, style: ObservatoryType.mono(context, size: 12, color: c.inkMuted)),
+            ),
+          ],
           if (!isReadOnly)
             ObservatoryPopupMenuButton<String>(
               tooltip: 'Options for ${course.displayName}',

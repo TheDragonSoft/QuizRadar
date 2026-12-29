@@ -107,6 +107,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Choose Gmail'), findsNothing);
     expect(find.textContaining('Hall B'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('No prep items yet.'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('No prep items yet.'), findsOneWidget);
   });
 

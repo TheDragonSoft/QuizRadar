@@ -68,6 +68,7 @@ class CourseGradesTab extends StatelessWidget {
 
         const SizedBox(height: 18),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Text(
@@ -77,14 +78,20 @@ class CourseGradesTab extends StatelessWidget {
             ),
             if (!isReadOnly)
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: Size(0, MediaQuery.sizeOf(context).width < 600 ? ObservatoryTouch.mobileMin : 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  tapTargetSize: MediaQuery.sizeOf(context).width < 600
+                      ? MaterialTapTargetSize.padded
+                      : MaterialTapTargetSize.shrinkWrap,
+                ),
                 onPressed: () => showCourseWeightsSheet(context, course),
-                icon: const Icon(Icons.tune_rounded, size: 16),
-                label: const Text('Syllabus weights'),
+                icon: const Icon(Icons.tune_rounded, size: 15),
+                label: const Text('Syllabus weights', style: TextStyle(fontSize: 12.5)),
               ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         if (unweightedAvg != null && !hasWeights)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -102,10 +109,36 @@ class CourseGradesTab extends StatelessWidget {
             ),
           )
         else ...[
-          for (final g in majorCoursework) _CourseworkTile(item: g),
-          if (bundledCoursework.isNotEmpty)
-            BundledCourseworkCard(items: bundledCoursework),
-          TotalCourseworkCard(coursework: coursework),
+          Container(
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: ObservatoryRadius.card,
+              border: Border.all(color: c.hairline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < majorCoursework.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: c.hairline),
+                  _CourseworkTile(item: majorCoursework[i]),
+                ],
+                if (bundledCoursework.isNotEmpty) ...[
+                  if (majorCoursework.isNotEmpty) Divider(height: 1, color: c.hairline),
+                  Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: BundledCourseworkCard(items: bundledCoursework),
+                  ),
+                ],
+                if (majorCoursework.isNotEmpty || bundledCoursework.isNotEmpty)
+                  Divider(height: 1, color: c.hairline),
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: TotalCourseworkCard(coursework: coursework),
+                ),
+              ],
+            ),
+          ),
         ],
 
         const SizedBox(height: 14),
@@ -182,11 +215,9 @@ class _CourseworkTile extends StatelessWidget {
     final pctText = item.computedPercent != null
         ? '${item.computedPercent!.toStringAsFixed(1)}%'
         : kUnknownDisplay;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -230,7 +261,6 @@ class _CourseworkTile extends StatelessWidget {
             ],
           ],
         ),
-      ),
-    );
+      );
   }
 }

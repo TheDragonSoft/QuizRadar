@@ -8,19 +8,19 @@ import '../../core/plan/schedule_resolver.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
+import '../schedule/schedule_unscheduled_shelf.dart';
 import '../shared/observatory_ui.dart';
 import '../shell/desktop_command_bar.dart';
 import 'assessment_form_sheet.dart';
 import 'radar_assessment_card.dart';
-import 'radar_briefing_header.dart';
+import 'radar_briefing_bar.dart';
 import 'radar_changes_strip.dart';
 import 'radar_empty_and_alerts.dart';
 import 'radar_filter_bar.dart';
 import 'radar_filters_helper.dart';
+import 'radar_grouping_helper.dart';
 import 'radar_mobile_body.dart';
-import 'radar_mobile_card.dart';
 import 'radar_mobile_filters.dart';
-import 'radar_pulse_column.dart';
 
 /// Academic Radar master workspace (`UC-04.1`–`04.2`, `UC-08.6`, `UC-09.1`–`09.2`).
 class RadarScreen extends ConsumerStatefulWidget {
@@ -45,22 +45,21 @@ class RadarScreen extends ConsumerStatefulWidget {
 class _RadarScreenState extends ConsumerState<RadarScreen> {
   RadarTimeBucket _bucket = RadarTimeBucket.upcoming;
   RadarTypeFilter _typeFilter = RadarTypeFilter.all;
+  RadarGroupBy _groupBy = RadarGroupBy.date;
   String? _courseFilter;
   bool _mobileSearchOpen = false;
+  bool _unscheduledExpanded = false;
   final _searchCtrl = TextEditingController();
   final _listFocusNode = FocusNode(debugLabel: 'radar_list');
 
   @override
-  void dispose() {
-    _searchCtrl.dispose();
-    _listFocusNode.dispose();
-    super.dispose();
-  }
+  void dispose() { _searchCtrl.dispose(); _listFocusNode.dispose(); super.dispose(); }
 
-  List<Assessment> _applyFilters(AppState appState, DateTime now, RadarTypeFilter typeFilter) => filterRadarAssessments(
-    appState: appState, now: now, bucket: _bucket, typeFilter: typeFilter,
-    courseFilter: _courseFilter, query: _searchCtrl.text,
-  );
+  List<Assessment> _applyFilters(AppState appState, DateTime now, RadarTypeFilter typeFilter) =>
+      filterRadarAssessments(
+        appState: appState, now: now, bucket: _bucket, typeFilter: typeFilter,
+        courseFilter: _courseFilter, query: _searchCtrl.text,
+      );
 
   Future<void> _toggleDoneWithUndo(Assessment a) async {
     final isDone = a.effectiveLifecycleState == AssessmentLifecycleState.submitted ||
@@ -84,45 +83,74 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
   void _stepSelection(List<Assessment> items, int delta) {
     if (items.isEmpty) return;
     final curIdx = widget.selectedId == null ? -1 : items.indexWhere((a) => a.id == widget.selectedId);
-    final nextIdx = curIdx < 0 ? 0 : (curIdx + delta).clamp(0, items.length - 1);
-    widget.onSelectAssessment(items[nextIdx]);
+    widget.onSelectAssessment(items[curIdx < 0 ? 0 : (curIdx + delta).clamp(0, items.length - 1)]);
   }
 
   void _resetFilters() => setState(() {
     _bucket = RadarTimeBucket.upcoming; _typeFilter = RadarTypeFilter.all;
-    _courseFilter = null; _searchCtrl.clear();
+    _groupBy = RadarGroupBy.date; _courseFilter = null; _searchCtrl.clear();
   });
 
-  void _inspectConflicts() => setState(() {
-    _typeFilter = RadarTypeFilter.conflicts; _courseFilter = null; _searchCtrl.clear();
-  });
+  void _inspectConflicts() => setState(() { _typeFilter = RadarTypeFilter.conflicts; _courseFilter = null; _searchCtrl.clear(); });
 
-  List<Widget> _buildAssessmentCards(AppState appState, List<Assessment> visible, DateTime now, bool isReadOnly) {
-    final grouped = <Widget>[];
-    String? lastGroup;
-    for (final a in visible) {
-      final g = mobileRadarGroupLabel(a, now);
-      if (g != lastGroup) {
-        grouped.add(Padding(padding: const EdgeInsets.only(top: 4), child: MobileDateSplitter(label: g)));
-        lastGroup = g;
+  void _openChangesDialog(AppState appState, List<ChangeEvent> unseen, bool isReadOnly) {
+    if (unseen.length == 1) { widget.onSelectChange(unseen.first); return; }
+    showObservatorySheet<void>(
+      context,
+      builder: (ctx) => ObservatorySheetFrame(
+        title: 'What changed', showCloseButton: true,
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        child: SingleChildScrollView(
+          child: RadarChangesStrip(
+            events: unseen, schedule: appState.schedule, isReadOnly: isReadOnly,
+            onSelect: (ev) { Navigator.pop(ctx); widget.onSelectChange(ev); },
+            onMarkAllSeen: () { ref.read(radarNotifierProvider.notifier).markAllChangesSeen(); Navigator.pop(ctx); },
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildDesktopGroups(
+    AppState appState, List<RadarAssessmentGroup> groups, List<Assessment> undated, bool isReadOnly,
+  ) {
+    final out = <Widget>[];
+    for (final group in groups) {
+      out.add(MobileDateSplitter(
+        label: group.label, count: group.items.length, dotColor: group.dotColor,
+        padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
+      ));
+      for (final a in group.items) {
+        final (doneTopics, totalTopics) = topicProgressFor(a, appState);
+        out.add(Padding(
+          key: ValueKey('card_${a.id}'), padding: const EdgeInsets.only(bottom: 10),
+          child: RadarAssessmentCard(
+            assessment: a, course: appState.schedule.findCourse(a.courseId),
+            isSelected: widget.selectedId == a.id, isCompact: false, isReadOnly: isReadOnly,
+            hasOverride: (appState.overrides[a.id]?.overriddenFields.isNotEmpty ?? false),
+            completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
+            onTap: () { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
+            onToggleDone: () => _toggleDoneWithUndo(a),
+            onDismissOrRestore: () => _dismissOrRestoreWithUndo(a),
+            onTogglePin: () => ref.read(radarNotifierProvider.notifier).togglePin(a.id),
+            onEdit: () => showAssessmentFormSheet(context, existing: a),
+          ),
+        ));
       }
-      final (doneTopics, totalTopics) = topicProgressFor(a, appState);
-      grouped.add(Padding(
-        key: ValueKey('card_${a.id}'), padding: const EdgeInsets.only(bottom: 10),
-        child: RadarAssessmentCard(
-          assessment: a, course: appState.schedule.findCourse(a.courseId),
-          isSelected: widget.selectedId == a.id, isCompact: false, isReadOnly: isReadOnly,
-          hasOverride: (appState.overrides[a.id]?.overriddenFields.isNotEmpty ?? false),
-          completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
-          onTap: () { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
-          onToggleDone: () => _toggleDoneWithUndo(a),
-          onDismissOrRestore: () => _dismissOrRestoreWithUndo(a),
-          onTogglePin: () => ref.read(radarNotifierProvider.notifier).togglePin(a.id),
-          onEdit: () => showAssessmentFormSheet(context, existing: a),
+    }
+    if (undated.isNotEmpty) {
+      out.add(Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: ScheduleUnscheduledShelf(
+          assessments: undated, schedule: appState.schedule, isReadOnly: isReadOnly,
+          expanded: _unscheduledExpanded,
+          onExpandedChanged: (v) => setState(() => _unscheduledExpanded = v),
+          onSelectAssessment: (a) { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
+          onSetDate: (a) => showAssessmentFormSheet(context, existing: a),
         ),
       ));
     }
-    return grouped;
+    return out;
   }
 
   @override
@@ -149,135 +177,107 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     );
     final unseenChanges = appState.changes.where((e) => !e.seen).toList();
     final visible = _applyFilters(appState, now, effectiveType);
+    final partitioned = partitionAndGroupRadar(
+      visible: visible, groupBy: _groupBy, bucket: _bucket, schedule: appState.schedule, now: now,
+    );
+    final flatOrdered = [
+      ...flattenGroupedRadar(partitioned.groups),
+      if (_unscheduledExpanded) ...partitioned.undated,
+    ];
+
     void onTypeSelect(RadarTypeFilter t) => t == RadarTypeFilter.conflicts ? _inspectConflicts() : setState(() => _typeFilter = t);
 
     final Widget bodyView = isCompact
         ? MobileRadarBody(
             appState: appState, now: now, nextUp: nextUp, visible: visible,
+            groups: partitioned.groups, undated: partitioned.undated,
             unseenChanges: unseenChanges, conflictCount: conflictCount, hasConnected: hasConnected,
             isReadOnly: isReadOnly, bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
-            searchOpen: _mobileSearchOpen, searchCtrl: _searchCtrl,
+            groupBy: _groupBy, searchOpen: _mobileSearchOpen, searchCtrl: _searchCtrl,
             onToggleSearch: () => setState(() { _mobileSearchOpen = !_mobileSearchOpen; if (!_mobileSearchOpen) _searchCtrl.clear(); }),
             onSearchChanged: (_) => setState(() {}), onSelectBucket: (b) => setState(() => _bucket = b),
             onToggleConflicts: () => effectiveType == RadarTypeFilter.conflicts ? setState(() => _typeFilter = RadarTypeFilter.all) : _inspectConflicts(),
             onTypeChanged: onTypeSelect, onCourseChanged: (cid) => setState(() => _courseFilter = cid),
-            onResetFilters: _resetFilters, onSelectAssessment: widget.onSelectAssessment,
+            onGroupByChanged: (g) => setState(() => _groupBy = g), onResetFilters: _resetFilters,
+            onSelectAssessment: widget.onSelectAssessment, onSetDate: (a) => showAssessmentFormSheet(context, existing: a),
             onSelectChange: widget.onSelectChange,
             onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
             onToggleDone: _toggleDoneWithUndo, onDismissOrRestore: _dismissOrRestoreWithUndo,
             onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
-            onOpenSettings: widget.onOpenSettings,
-            onImportTimetable: () => showTimetableImport(context),
+            onOpenSettings: widget.onOpenSettings, onImportTimetable: () => showTimetableImport(context),
             onAddAssessment: () => showAssessmentFormSheet(context),
           )
-        : LayoutBuilder(
-            builder: (context, constraints) {
-              final showPulseColumn = constraints.maxWidth >= 820;
-              final filterBar = RadarFilterBar(
-                bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
-                courses: appState.courses, searchCtrl: _searchCtrl, conflictCount: conflictCount,
-                onBucketChanged: (b) => setState(() => _bucket = b),
-                onTypeChanged: onTypeSelect,
-                onCourseChanged: (cid) => setState(() => _courseFilter = cid),
-                onSearchChanged: (_) => setState(() {}), onReset: _resetFilters,
-              );
-              final streamItems = visible.isEmpty
-                  ? [appState.assessments.isEmpty && appState.isSyncing
-                      ? RadarListSkeleton(
-                          count: 4,
-                          statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
-                          statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
-                        )
-                      : RadarEmptyState(
-                          hasAnyAssessments: appState.assessments.isNotEmpty,
-                          hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
-                          isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
-                          onResetFilters: _resetFilters, onOpenSettings: widget.onOpenSettings,
-                          onImportTimetable: () => showTimetableImport(context),
-                          onAddAssessment: () => showAssessmentFormSheet(context),
-                        )]
-                  : _buildAssessmentCards(appState, visible, now, isReadOnly);
-              final errLine = appState.syncErrors.isEmpty
-                  ? const <Widget>[]
-                  : [const SizedBox(height: 8), Text(appState.syncErrors.first, style: TextStyle(fontSize: 12, color: c.critical))];
-
-              return Column(children: [
-                DesktopCommandBar(
-                  title: 'Academic Radar', showSemesterPill: true,
-                  onManageSemesters: widget.onOpenSettings, onOpenPalette: widget.onOpenPalette,
-                  primaryLabel: isReadOnly ? null : 'Add',
-                  onPrimaryAction: isReadOnly ? null : () => showAssessmentFormSheet(context),
+        : Column(children: [
+            DesktopCommandBar(
+              title: 'Academic Radar', showSemesterPill: true,
+              onManageSemesters: widget.onOpenSettings, onOpenPalette: widget.onOpenPalette,
+              primaryLabel: isReadOnly ? null : 'Add',
+              onPrimaryAction: isReadOnly ? null : () => showAssessmentFormSheet(context),
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 960),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+                    children: [
+                      RadarBriefingBar(
+                        todayBriefing: todayBriefing, urgent48hCount: urgent48h,
+                        conflictCount: conflictCount, crunches: crunches, collisions: collisions,
+                        unseenChanges: unseenChanges, isReadOnly: isReadOnly,
+                        onInspectConflicts: _inspectConflicts,
+                        onOpenChanges: () => _openChangesDialog(appState, unseenChanges, isReadOnly),
+                        onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
+                        onOpenSchedule: widget.onOpenSchedule,
+                      ),
+                      const SizedBox(height: 12),
+                      RadarFilterBar(
+                        bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
+                        groupBy: _groupBy, courses: appState.courses,
+                        searchCtrl: _searchCtrl, conflictCount: conflictCount,
+                        onBucketChanged: (b) => setState(() => _bucket = b),
+                        onTypeChanged: onTypeSelect,
+                        onCourseChanged: (cid) => setState(() => _courseFilter = cid),
+                        onGroupByChanged: (g) => setState(() => _groupBy = g),
+                        onSearchChanged: (_) => setState(() {}), onReset: _resetFilters,
+                      ),
+                      const SizedBox(height: 10),
+                      if (visible.isEmpty)
+                        appState.assessments.isEmpty && appState.isSyncing
+                            ? RadarListSkeleton(
+                                count: 4,
+                                statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
+                                statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
+                              )
+                            : RadarEmptyState(
+                                hasAnyAssessments: appState.assessments.isNotEmpty, hasConnectedSources: hasConnected,
+                                isReadOnly: isReadOnly, isSyncing: appState.isSyncing,
+                                currentSyncSource: appState.currentSyncSource,
+                                onResetFilters: _resetFilters, onOpenSettings: widget.onOpenSettings,
+                                onImportTimetable: () => showTimetableImport(context),
+                                onAddAssessment: () => showAssessmentFormSheet(context),
+                              )
+                      else
+                        ..._buildDesktopGroups(appState, partitioned.groups, partitioned.undated, isReadOnly),
+                      if (appState.syncErrors.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(appState.syncErrors.first, style: TextStyle(fontSize: 12, color: c.critical)),
+                      ],
+                    ],
+                  ),
                 ),
-                Expanded(
-                  child: showPulseColumn
-                      ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          RadarPulseColumn(
-                            appState: appState, now: now, nextUp: nextUp,
-                            urgent48hCount: urgent48h, todayBriefing: todayBriefing,
-                            conflictCount: conflictCount, crunches: crunches, collisions: collisions,
-                            unseenChanges: unseenChanges, isReadOnly: isReadOnly,
-                            onSelectAssessment: widget.onSelectAssessment,
-                            onSelectChange: widget.onSelectChange,
-                            onInspectConflicts: _inspectConflicts,
-                            onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
-                            onOpenScheduleDate: (d) => (widget.onOpenScheduleDate ?? (_) => widget.onOpenSchedule())(d),
-                            onOpenSchedule: widget.onOpenSchedule,
-                          ),
-                          Expanded(
-                            child: ListView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
-                              children: [filterBar, const SizedBox(height: 12), ...streamItems, ...errLine],
-                            ),
-                          ),
-                        ])
-                      : ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
-                          children: [
-                            RadarBriefingHeader(
-                              themeMode: appState.themeMode,
-                              semesterName: appState.viewingSemester?.name ?? kDefaultSemesterName,
-                              todayBriefing: todayBriefing, urgent48hCount: urgent48h,
-                              isSyncing: appState.isSyncing, isReadOnly: isReadOnly, showInlineSync: false,
-                              nextUpAssessment: nextUp,
-                              nextUpCourse: nextUp == null ? null : appState.schedule.findCourse(nextUp.courseId),
-                              onInspectNextUp: widget.onSelectAssessment,
-                              lastSyncSummary: appState.lastSyncSummary,
-                              onAddAssessment: () => showAssessmentFormSheet(context),
-                              onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
-                              onOpenSchedule: widget.onOpenSchedule,
-                            ),
-                            const SizedBox(height: 12),
-                            if (conflictCount > 0 || crunches.isNotEmpty || collisions.isNotEmpty) ...[
-                              RadarConflictBanner(
-                                conflictCount: conflictCount, crunches: crunches, collisions: collisions,
-                                onInspectConflicts: conflictCount > 0 ? _inspectConflicts : null,
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-                            if (unseenChanges.isNotEmpty) ...[
-                              RadarChangesStrip(
-                                events: unseenChanges, schedule: appState.schedule, isReadOnly: isReadOnly,
-                                onSelect: widget.onSelectChange,
-                                onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-                            filterBar, const SizedBox(height: 12), ...streamItems, ...errLine,
-                          ],
-                        ),
-                ),
-              ]);
-            },
-          );
+              ),
+            ),
+          ]);
 
     return Focus(
       focusNode: _listFocusNode,
       onKeyEvent: (_, ev) {
         if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) return KeyEventResult.ignored;
-        if (ev is KeyDownEvent && ev.logicalKey == LogicalKeyboardKey.arrowDown) { _stepSelection(visible, 1); return KeyEventResult.handled; }
-        if (ev is KeyDownEvent && ev.logicalKey == LogicalKeyboardKey.arrowUp) { _stepSelection(visible, -1); return KeyEventResult.handled; }
+        if (ev is KeyDownEvent && ev.logicalKey == LogicalKeyboardKey.arrowDown) { _stepSelection(flatOrdered, 1); return KeyEventResult.handled; }
+        if (ev is KeyDownEvent && ev.logicalKey == LogicalKeyboardKey.arrowUp) { _stepSelection(flatOrdered, -1); return KeyEventResult.handled; }
         return KeyEventResult.ignored;
       },
       child: (hasConnected && !isReadOnly)

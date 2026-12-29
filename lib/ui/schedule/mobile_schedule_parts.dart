@@ -163,3 +163,67 @@ class MobileScheduleEmptyCard extends StatelessWidget {
     );
   }
 }
+
+/// Slim dismissible banner shown when exams/events exist without weekly class slots.
+class ScheduleNoClassesBanner extends StatelessWidget {
+  const ScheduleNoClassesBanner({
+    super.key,
+    required this.onImport,
+    this.onDismiss,
+    this.compact = false,
+  });
+
+  final VoidCallback onImport;
+  final VoidCallback? onDismiss;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    return Container(
+      width: double.infinity,
+      padding: compact
+          ? const EdgeInsets.fromLTRB(12, 6, 6, 6)
+          : const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      decoration: compact
+          ? BoxDecoration(
+              color: c.surface,
+              borderRadius: ObservatoryRadius.card,
+              border: Border.all(color: c.hairline),
+            )
+          : BoxDecoration(
+              color: c.surfaceElevated,
+              border: Border(bottom: BorderSide(color: c.hairline)),
+            ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'No weekly classes added yet.',
+              style: TextStyle(fontSize: 12.5, color: c.inkSecondary),
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: Size(0, compact ? ObservatoryTouch.mobileMin : 36),
+              tapTargetSize: compact ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: onImport,
+            child: const Text('Import timetable'),
+          ),
+          if (onDismiss != null)
+            IconButton(
+              tooltip: 'Dismiss',
+              constraints: BoxConstraints(
+                minWidth: compact ? ObservatoryTouch.mobileMin : 36,
+                minHeight: compact ? ObservatoryTouch.mobileMin : 36,
+              ),
+              padding: EdgeInsets.zero,
+              onPressed: onDismiss,
+              icon: Icon(Icons.close_rounded, size: 16, color: c.inkMuted),
+            ),
+        ],
+      ),
+    );
+  }
+}

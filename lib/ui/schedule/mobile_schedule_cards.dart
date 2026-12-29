@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/event_time_classifier.dart';
 import '../../core/plan/schedule_resolver.dart';
+import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
 
-/// Crisp, pure-surface mobile Schedule timeline cards (zero muddy dark wash).
+/// Crisp, pure-surface mobile Schedule timeline cards with honest temporal badges.
 class MobileSessionCard extends StatelessWidget {
   const MobileSessionCard({super.key, required this.session, required this.onTap});
   final ResolvedClassSession session;
@@ -21,10 +23,11 @@ class MobileSessionCard extends StatelessWidget {
     final isMoved = session.isMoved;
     final isCancelled = session.isCancelled;
     final typeLabel = session.slotType ?? 'Class';
+    final room = formatRoomLabel(session.room);
     final badgeLabel = isCancelled
         ? 'Cancelled'
         : isMoved
-            ? 'Moved · ${formatRoomLabel(session.room)}'
+            ? formatInlineCardMeta(['Moved', room])
             : typeLabel;
     final badgeFg = isCancelled ? c.critical : (isMoved ? c.solarGold : secondaryInk);
     final badgeBg = isCancelled
@@ -32,11 +35,12 @@ class MobileSessionCard extends StatelessWidget {
         : (isMoved ? c.solarGold.withValues(alpha: 0.14) : c.surfaceElevated);
     final origStart = isMoved ? session.baseSlot?.startTime : null;
     final reason = session.exception?.reason;
+    final subtitle = formatInlineCardMeta([typeLabel, room]);
 
     return ObservatoryInteractiveCard(
       onTap: onTap,
       haptic: true,
-      borderRadius: ObservatoryRadius.sheet,
+      borderRadius: ObservatoryRadius.card,
       borderColor: c.hairline,
       padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
       child: Column(
@@ -47,7 +51,7 @@ class MobileSessionCard extends StatelessWidget {
               Container(width: 8, height: 8, decoration: BoxDecoration(color: accent, shape: BoxShape.circle)),
               const SizedBox(width: 7),
               Text(
-                '${session.startTime} – ${session.endTime}',
+                '${session.startTime}–${session.endTime}',
                 style: ObservatoryType.mono(context, size: 12.5, weight: FontWeight.w700, color: c.ink),
               ),
               const Spacer(),
@@ -68,22 +72,25 @@ class MobileSessionCard extends StatelessWidget {
               decoration: isCancelled ? TextDecoration.lineThrough : null,
             ),
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '$typeLabel · ${formatRoomLabel(session.room)}',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: secondaryInk),
-                ),
-              ),
-              if (origStart != null)
-                Text(
-                  'Was $origStart',
-                  style: ObservatoryType.mono(context, size: 11.5, color: c.inkMuted),
-                ),
-            ],
-          ),
+          if (subtitle.isNotEmpty || origStart != null) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                if (subtitle.isNotEmpty)
+                  Expanded(
+                    child: Text(
+                      subtitle,
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: secondaryInk),
+                    ),
+                  ),
+                if (origStart != null)
+                  Text(
+                    'Was $origStart',
+                    style: ObservatoryType.mono(context, size: 11.5, color: c.inkMuted),
+                  ),
+              ],
+            ),
+          ],
           if (reason != null && reason.isNotEmpty) ...[
             const SizedBox(height: 8),
             Divider(height: 1, color: c.hairline),
@@ -102,10 +109,12 @@ class MobileScheduleExamCard extends StatelessWidget {
     required this.assessment,
     required this.courseName,
     required this.onTap,
+    this.courseColor,
   });
 
   final Assessment assessment;
   final String courseName;
+  final Color? courseColor;
   final VoidCallback onTap;
 
   @override
@@ -113,40 +122,70 @@ class MobileScheduleExamCard extends StatelessWidget {
     final c = context.obs;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final secondaryInk = isDark ? c.inkSecondary : c.inkMuted;
+    final kind = classifyAssessmentTime(assessment);
+    final timeBadge = formatAssessmentTimeBadge(assessment);
+    final accent = courseColor ?? c.critical;
+    final roomMeta = formatInlineCardMeta([courseName, formatRoomLabel(assessment.room)]);
+    final isTimed = kind == EventTimeKind.timedBlock;
+    final borderCol = isTimed
+        ? c.critical.withValues(alpha: 0.45)
+        : (kind == EventTimeKind.timeTba
+            ? c.solarGold.withValues(alpha: 0.45)
+            : accent.withValues(alpha: 0.42));
+
     return ObservatoryInteractiveCard(
       onTap: onTap,
       haptic: true,
-      borderRadius: ObservatoryRadius.sheet,
-      borderColor: c.critical.withValues(alpha: 0.45),
+      borderRadius: ObservatoryRadius.card,
+      borderColor: borderCol,
       padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(width: 8, height: 8, decoration: BoxDecoration(color: c.critical, shape: BoxShape.circle)),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: isTimed ? c.critical : accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
               const SizedBox(width: 7),
               Text(
-                assessment.startTime ?? 'All day',
-                style: ObservatoryType.mono(context, size: 12.5, weight: FontWeight.w700, color: c.ink),
+                timeBadge,
+                style: ObservatoryType.mono(
+                  context,
+                  size: 12.5,
+                  weight: FontWeight.w700,
+                  color: kind == EventTimeKind.timeTba ? c.solarGold : c.ink,
+                ),
               ),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: const BoxDecoration(
-                  color: ObservatorySkyTokens.goldPillFill,
+                decoration: BoxDecoration(
+                  color: isTimed
+                      ? ObservatorySkyTokens.goldPillFill
+                      : c.surfaceElevated,
                   borderRadius: ObservatoryRadius.pill,
+                  border: isTimed ? null : Border.all(color: c.hairline),
                 ),
-                child: const Text(
-                  'Timed Exam',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: ObservatorySkyTokens.goldPillInk),
+                child: Text(
+                  assessment.type.label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: isTimed ? ObservatorySkyTokens.goldPillInk : secondaryInk,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            '${assessment.title} — $courseName',
+            assessment.title,
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink),
           ),
           const SizedBox(height: 5),
@@ -154,10 +193,13 @@ class MobileScheduleExamCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  formatRoomLabel(assessment.room),
+                  roomMeta,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: secondaryInk),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
@@ -165,7 +207,10 @@ class MobileScheduleExamCard extends StatelessWidget {
                   borderRadius: ObservatoryRadius.pill,
                   border: Border.all(color: c.hairline),
                 ),
-                child: Text(assessment.source.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: secondaryInk)),
+                child: Text(
+                  assessment.source.label,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: secondaryInk),
+                ),
               ),
             ],
           ),
@@ -185,10 +230,13 @@ class MobileCustomEventCard extends StatelessWidget {
     final c = context.obs;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final secondaryInk = isDark ? c.inkSecondary : c.inkMuted;
+    final timeBadge = formatCustomEventTimeBadge(event);
+    final details = formatInlineCardMeta([formatRoomLabel(event.room), event.notes]);
+
     return ObservatoryInteractiveCard(
       onTap: onTap,
       haptic: true,
-      borderRadius: ObservatoryRadius.sheet,
+      borderRadius: ObservatoryRadius.card,
       borderColor: c.eventAccent.withValues(alpha: 0.45),
       padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
       child: Column(
@@ -199,7 +247,7 @@ class MobileCustomEventCard extends StatelessWidget {
               Container(width: 8, height: 8, decoration: BoxDecoration(color: c.eventAccent, shape: BoxShape.circle)),
               const SizedBox(width: 7),
               Text(
-                '${event.startTime ?? kUnknownDisplay} – ${event.endTime ?? kUnknownDisplay}',
+                timeBadge,
                 style: ObservatoryType.mono(context, size: 12.5, weight: FontWeight.w700, color: c.ink),
               ),
               const Spacer(),
@@ -210,16 +258,18 @@ class MobileCustomEventCard extends StatelessWidget {
                   borderRadius: ObservatoryRadius.pill,
                   border: Border.all(color: c.eventAccent.withValues(alpha: 0.35)),
                 ),
-                child: Text('Personal Event', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.eventAccent)),
+                child: Text('Personal', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.eventAccent)),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(event.title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink)),
-          if ((event.room ?? '').isNotEmpty || (event.notes ?? '').isNotEmpty) ...[
+          if (details.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
-              [if ((event.room ?? '').isNotEmpty) event.room!, if ((event.notes ?? '').isNotEmpty) event.notes!].join(' · '),
+              details,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: secondaryInk),
             ),
           ],

@@ -1,19 +1,12 @@
 import 'dart:math' as math;
 
 import '../../core/models/models.dart';
+import '../../core/plan/event_time_classifier.dart';
 
 /// Strictly parses 24-hour `"HH:MM"` (`00:00`..`23:59`, 2-digit minutes).
-/// Returns `null` for null, blank, or malformed strings so the Schedule grid
-/// never fabricates `00:00` (`INV-01`).
-int? parseStrictGridMinutes(String? hm) {
-  if (hm == null) return null;
-  final parts = hm.trim().split(':');
-  if (parts.length != 2 || parts[1].length != 2) return null;
-  final h = int.tryParse(parts[0]);
-  final m = int.tryParse(parts[1]);
-  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) return null;
-  return h * 60 + m;
-}
+/// Delegates to [parseStrictClockMinutes] so the Schedule grid never
+/// fabricates `00:00` (`INV-01`).
+int? parseStrictGridMinutes(String? hm) => parseStrictClockMinutes(hm);
 
 /// Unified timed grid entry for connected-component interval lane packing.
 class ScheduleGridEntry<T> {

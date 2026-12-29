@@ -13,19 +13,11 @@ import 'settings_gmail_ics_card.dart';
 import 'settings_ics_card.dart';
 import 'settings_moodle_card.dart';
 import 'settings_notifications_card.dart';
+import 'settings_section_group.dart';
 import 'settings_semesters_card.dart';
 import 'settings_status_banner.dart';
 import 'settings_sync_diagnostics_card.dart';
 import 'settings_updates_card.dart';
-
-enum _SettingsSection {
-  appearanceAndTerms,
-  moodle,
-  googleBackup,
-  alerts,
-  aiAndFeeds,
-  updates,
-}
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -35,7 +27,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  _SettingsSection _activeSection = _SettingsSection.appearanceAndTerms;
+  SettingsSectionGroup _activeSection = SettingsSectionGroup.appearanceAndSemesters;
   String? _statusMessage;
 
   void _setStatus(String msg) {
@@ -87,21 +79,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           onTogglePreReleases: (v) =>
               ref.read(settingsNotifierProvider.notifier).setIncludePreReleases(v),
         );
+        final liveSources = (appState.moodleConnected ? 1 : 0) +
+            (appState.gmailConnected ? 1 : 0) +
+            (appState.icsFeedUrls.isNotEmpty ? 1 : 0);
 
         if (isDesktopSettings) {
-          final navItems = [
-            (_SettingsSection.appearanceAndTerms, 'General & Semesters', Icons.palette_rounded, false),
-            (_SettingsSection.moodle, 'Moodle', Icons.school_rounded, appState.moodleConnected),
-            (_SettingsSection.googleBackup, 'Google & Backup', Icons.cloud_rounded, appState.gmailConnected),
-            (_SettingsSection.alerts, 'Alerts & Sync', Icons.notifications_rounded, false),
-            (_SettingsSection.aiAndFeeds, 'Timetable AI & Feeds', Icons.auto_awesome_rounded, false),
-            (_SettingsSection.updates, 'Updates', Icons.system_update_alt_rounded, false),
-          ];
-
           Widget wrapSection(List<Widget> children) => Align(
             alignment: Alignment.topLeft,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: const BoxConstraints(maxWidth: 740),
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(28, 24, 28, 48),
                 children: [
@@ -112,30 +98,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           );
 
-          final activeLabel = navItems.firstWhere((e) => e.$1 == _activeSection).$2;
           return Column(
             children: [
-              DesktopCommandBar(title: 'Settings', badgeText: activeLabel),
+              DesktopCommandBar(title: 'Settings', badgeText: _activeSection.title),
               Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SizedBox(
-                      width: 244,
+                      width: 304,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 16, 14, 24),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (final item in navItems)
+                            for (final group in SettingsSectionGroup.values)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 4),
                                 child: _SettingsNavItem(
-                                  label: item.$2,
-                                  icon: item.$3,
-                                  selected: _activeSection == item.$1,
-                                  connectedDot: item.$4,
-                                  onTap: () => setState(() => _activeSection = item.$1),
+                                  label: group.title,
+                                  icon: group.icon,
+                                  selected: _activeSection == group,
+                                  liveCount: group == SettingsSectionGroup.connectedSources
+                                      ? liveSources
+                                      : 0,
+                                  onTap: () => setState(() => _activeSection = group),
                                 ),
                               ),
                           ],
@@ -151,20 +138,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: KeyedSubtree(
                           key: ValueKey(_activeSection),
                           child: switch (_activeSection) {
-                            _SettingsSection.appearanceAndTerms =>
+                            SettingsSectionGroup.appearanceAndSemesters =>
                               wrapSection([appearanceCard, const SizedBox(height: 16), semestersCard]),
-                            _SettingsSection.moodle => wrapSection([moodleCard]),
-                            _SettingsSection.googleBackup => wrapSection([googleCard]),
-                            _SettingsSection.alerts => wrapSection([
+                            SettingsSectionGroup.connectedSources => wrapSection([
+                              moodleCard,
+                              const SizedBox(height: 16),
+                              googleCard,
+                              const SizedBox(height: 16),
+                              icsCard,
+                            ]),
+                            SettingsSectionGroup.notificationsAndSync => wrapSection([
                               alertsCard,
                               const SizedBox(height: 16),
                               backgroundCard,
+                            ]),
+                            SettingsSectionGroup.privacyBackupsDiagnostics => wrapSection([
+                              googleCard,
                               const SizedBox(height: 16),
                               diagnosticsCard,
                             ]),
-                            _SettingsSection.aiAndFeeds =>
-                              wrapSection([aiCard, const SizedBox(height: 16), icsCard]),
-                            _SettingsSection.updates => wrapSection([updatesCard]),
+                            SettingsSectionGroup.aiAndUpdates =>
+                              wrapSection([aiCard, const SizedBox(height: 16), updatesCard]),
                           },
                         ),
                       ),
@@ -186,24 +180,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
                 const SizedBox(height: 18),
                 if (statusBanner != null) statusBanner,
-                appearanceCard,
-                const SizedBox(height: 16),
-                semestersCard,
-                const SizedBox(height: 16),
-                moodleCard,
-                const SizedBox(height: 16),
-                googleCard,
-                const SizedBox(height: 16),
-                alertsCard,
-                const SizedBox(height: 16),
-                backgroundCard,
-                const SizedBox(height: 16),
-                diagnosticsCard,
-                const SizedBox(height: 16),
-                icsCard,
-                const SizedBox(height: 16),
-                aiCard,
-                const SizedBox(height: 16),
+                appearanceCard, const SizedBox(height: 16),
+                semestersCard, const SizedBox(height: 16),
+                moodleCard, const SizedBox(height: 16),
+                googleCard, const SizedBox(height: 16),
+                icsCard, const SizedBox(height: 16),
+                alertsCard, const SizedBox(height: 16),
+                backgroundCard, const SizedBox(height: 16),
+                diagnosticsCard, const SizedBox(height: 16),
+                aiCard, const SizedBox(height: 16),
                 updatesCard,
               ],
             ),
@@ -219,47 +204,58 @@ class _SettingsNavItem extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.selected,
-    required this.connectedDot,
+    required this.liveCount,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
   final bool selected;
-  final bool connectedDot;
+  final int liveCount;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    return ObservatoryHoverTile(
-      selected: selected,
-      borderRadius: ObservatoryRadius.chip,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      onTap: onTap,
-      child: Row(
-        children: [
-          Icon(icon, size: 17, color: selected ? c.accent : c.inkMuted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? c.ink : c.inkMuted,
+    return Tooltip(
+      message: label,
+      child: ObservatoryHoverTile(
+        selected: selected,
+        borderRadius: ObservatoryRadius.chip,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        onTap: onTap,
+        child: Row(
+          children: [
+            Icon(icon, size: 17, color: selected ? c.accent : c.inkMuted),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? c.ink : c.inkMuted,
+                ),
               ),
             ),
-          ),
-          if (connectedDot)
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(color: c.calm, shape: BoxShape.circle),
-            ),
-        ],
+            if (liveCount > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: c.calm.withValues(alpha: 0.14),
+                  borderRadius: ObservatoryRadius.pill,
+                ),
+                child: Text(
+                  '$liveCount',
+                  style: ObservatoryType.mono(context, size: 10.5, weight: FontWeight.w700, color: c.calm),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

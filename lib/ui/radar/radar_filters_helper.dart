@@ -1,4 +1,5 @@
 import '../../core/models/models.dart';
+import '../../core/plan/event_time_classifier.dart';
 import '../../core/plan/planner.dart';
 import '../../state/app_controller.dart';
 import 'radar_filter_bar.dart';
@@ -38,8 +39,8 @@ List<Assessment> filterRadarAssessments({
             RadarTimeBucket.upcoming => life != AssessmentLifecycleState.dismissed && a.isUpcomingAt(now),
             RadarTimeBucket.next48h => life != AssessmentLifecycleState.dismissed && days != null && days >= 0 && days <= 2,
             RadarTimeBucket.thisWeek => life != AssessmentLifecycleState.dismissed && days != null && days >= 0 && days <= 7,
-            RadarTimeBucket.undated => life != AssessmentLifecycleState.dismissed && a.dateIso == null,
-            RadarTimeBucket.past => life != AssessmentLifecycleState.dismissed && !a.isUpcomingAt(now) && a.dateIso != null,
+            RadarTimeBucket.undated => life != AssessmentLifecycleState.dismissed && classifyAssessmentTime(a) == EventTimeKind.undated,
+            RadarTimeBucket.past => life != AssessmentLifecycleState.dismissed && !a.isUpcomingAt(now) && classifyAssessmentTime(a) != EventTimeKind.undated,
             RadarTimeBucket.dismissed => life == AssessmentLifecycleState.dismissed,
           };
     if (!bucketOk) return false;

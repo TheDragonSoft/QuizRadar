@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/day_agenda_builder.dart';
+import '../../core/plan/event_time_classifier.dart';
 import '../../core/plan/schedule_resolver.dart';
+import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
 
-/// Clean bottom sheet showing every assessment & resolved class session on a tapped day.
+/// Clean bottom sheet showing every all-day/deadline item and chronologically
+/// ordered class, exam, and personal event on a tapped day.
 class DayEventsSheet extends StatelessWidget {
   const DayEventsSheet({
     super.key,
@@ -16,91 +20,89 @@ class DayEventsSheet extends StatelessWidget {
     required this.schedule,
     required this.onSelectAssessment,
     this.resolvedSessions,
+    this.customEvents = const [],
     this.onSelectSlot,
+    this.onSelectCustomEvent,
   });
 
   final DateTime date;
   final List<Assessment> assessments;
   final List<ScheduleSlot> slots;
   final List<ResolvedClassSession>? resolvedSessions;
+  final List<CustomCalendarEvent> customEvents;
   final ScheduleData schedule;
   final ValueChanged<Assessment> onSelectAssessment;
   final ValueChanged<ScheduleSlot>? onSelectSlot;
+  final ValueChanged<CustomCalendarEvent>? onSelectCustomEvent;
 
-  static const _weekdays = [
-    'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
-  ];
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
+  static const _weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
     final dayIdx = date.weekday == DateTime.sunday ? 0 : date.weekday;
     final title = '${_weekdays[dayIdx]}, ${_months[date.month - 1]} ${date.day}';
+    final dateIso = ScheduleResolver.formatDateIso(date);
+
+    final sessions = resolvedSessions ?? [
+      for (final s in slots)
+        ResolvedClassSession(
+          id: s.id, courseId: s.courseId,
+          courseName: schedule.findCourse(s.courseId)?.displayName ?? s.courseId,
+          colorHex: schedule.findCourse(s.courseId)?.colorHex ?? kDefaultCourseColorHex,
+          dateIso: dateIso, startTime: s.startTime, endTime: s.endTime,
+          room: s.room, slotType: s.slotType, baseSlot: s,
+        ),
+    ];
+
+    final agenda = buildDayAgenda(sessions: sessions, assessments: assessments, customEvents: customEvents);
+
+    Widget buildItem(DayAgendaItem item) => switch (item) {
+      DayAgendaAssessment(:final assessment) => _DayAssessmentTile(
+          assessment: assessment, course: schedule.findCourse(assessment.courseId),
+          onTap: () { Navigator.of(context).pop(); onSelectAssessment(assessment); },
+        ),
+      DayAgendaSession(:final session) => _DaySessionTile(
+          session: session,
+          onTap: (onSelectSlot == null || session.baseSlot == null)
+              ? null
+              : () { Navigator.of(context).pop(); onSelectSlot!(session.baseSlot!); },
+        ),
+      DayAgendaCustomEvent(:final event) => _DayCustomEventTile(
+          event: event,
+          onTap: onSelectCustomEvent == null
+              ? null
+              : () { Navigator.of(context).pop(); onSelectCustomEvent!(event); },
+        ),
+    };
 
     return ObservatorySheetFrame(
       title: title,
       showCloseButton: true,
       contentPadding: EdgeInsets.zero,
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.64,
-        ),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.68),
         child: ListView(
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
           children: [
-                if (assessments.isEmpty && (resolvedSessions ?? const []).isEmpty && slots.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text('No classes or deadlines on this day.', style: TextStyle(fontSize: 13.5, color: c.inkMuted)),
-                  ),
-                if (assessments.isNotEmpty) ...[
-                  Text('Deadlines & exams (${assessments.length})', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 10),
-                  for (final a in assessments) ...[
-                    _DayAssessmentTile(
-                      assessment: a,
-                      course: schedule.findCourse(a.courseId),
-                      onTap: () { Navigator.of(context).pop(); onSelectAssessment(a); },
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ],
-                ...() {
-                  final list = resolvedSessions != null
-                      ? [
-                          for (final ses in resolvedSessions!)
-                            (
-                              ScheduleSlot(
-                                id: ses.id, courseId: ses.courseId, dayIndex: dayIdx,
-                                startTime: ses.startTime, endTime: ses.endTime, room: ses.room,
-                                slotType: ses.provenanceLabel ?? ses.slotType ?? (ses.isExtra ? 'Extra session' : null),
-                              ),
-                              ses.baseSlot,
-                            ),
-                        ]
-                      : [for (final s in slots) (s, s)];
-                  if (list.isEmpty) return const <Widget>[];
-                  return <Widget>[
-                    if (assessments.isNotEmpty) const SizedBox(height: 10),
-                    Text('Weekly classes (${list.length})', style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 10),
-                    for (final (displaySlot, editSlot) in list) ...[
-                      _DaySlotTile(
-                        slot: displaySlot,
-                        course: schedule.findCourse(displaySlot.courseId),
-                        onTap: (onSelectSlot == null || editSlot == null)
-                            ? null
-                            : () { Navigator.of(context).pop(); onSelectSlot!(editSlot); },
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  ];
-            }(),
+            if (agenda.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Text('No classes, deadlines, or events on this day.', style: TextStyle(fontSize: 13.5, color: c.inkMuted)),
+              ),
+            if (agenda.allDayAndDeadlines.isNotEmpty) ...[
+              Text('All-day & deadlines (${agenda.allDayAndDeadlines.length})', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 10),
+              for (final item in agenda.allDayAndDeadlines) ...[buildItem(item), const SizedBox(height: 8)],
+            ],
+            if (agenda.timedItems.isNotEmpty) ...[
+              if (agenda.allDayAndDeadlines.isNotEmpty) const SizedBox(height: 10),
+              Text('Timeline (${agenda.timedItems.length})', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 10),
+              for (final item in agenda.timedItems) ...[buildItem(item), const SizedBox(height: 8)],
+            ],
           ],
         ),
       ),
@@ -123,142 +125,145 @@ class _DayAssessmentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final color = parseHexColor(course?.colorHex ?? kDefaultCourseColorHex);
-    final subject = (course != null && course!.name.trim().isNotEmpty)
-        ? course!.name.trim()
-        : (assessment.courseName?.trim().isNotEmpty ?? false)
-            ? assessment.courseName!.trim()
-            : assessment.courseId;
+    final subject = course?.displayName ?? assessment.courseName ?? assessment.courseId;
+    final subtitle = formatInlineCardMeta([
+      subject,
+      assessment.type.label,
+      formatRoomLabel(assessment.room),
+    ]);
+    final badge = formatAssessmentTimeBadge(assessment);
 
-    return Material(
-      color: c.surfaceElevated,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: c.hairline),
-      ),
-      clipBehavior: Clip.hardEdge,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      assessment.title,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: c.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        if (subject != null) subject,
-                        assessment.type.label,
-                        if (assessment.room?.trim().isNotEmpty ?? false)
-                          formatRoomLabel(assessment.room),
-                      ].join(' · '),
-                      style: TextStyle(fontSize: 12, color: c.inkMuted),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                assessment.startTime ?? '—',
-                style: ObservatoryType.mono(context, size: 12),
-              ),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
-            ],
+    return ObservatoryInteractiveCard(
+      onTap: onTap,
+      backgroundColor: c.surfaceElevated,
+      borderRadius: ObservatoryRadius.card,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(assessment.title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink)),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: TextStyle(fontSize: 12, color: c.inkMuted)),
+                ],
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 10),
+          Text(badge, style: ObservatoryType.mono(context, size: 11.5, weight: FontWeight.w700, color: c.ink)),
+          const SizedBox(width: 4),
+          Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
+        ],
       ),
     );
   }
 }
 
-class _DaySlotTile extends StatelessWidget {
-  const _DaySlotTile({required this.slot, required this.course, this.onTap});
+class _DaySessionTile extends StatelessWidget {
+  const _DaySessionTile({required this.session, this.onTap});
 
-  final ScheduleSlot slot;
-  final Course? course;
+  final ResolvedClassSession session;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final color = parseHexColor(course?.colorHex ?? kDefaultCourseColorHex);
-    final name = (course != null && course!.name.trim().isNotEmpty)
-        ? course!.name.trim()
-        : slot.courseId;
-    final meta = [slot.slotType, slot.room].whereType<String>().join(' · ');
+    final color = parseHexColor(session.colorHex);
+    final meta = formatInlineCardMeta([
+      session.provenanceLabel ?? session.slotType ?? (session.isExtra ? 'Extra session' : 'Class'),
+      formatRoomLabel(session.room),
+    ]);
 
-    return Semantics(
-      button: onTap != null,
-      label: '$name, ${slot.startTime}–${slot.endTime}'
-          '${meta.isEmpty ? '' : ', $meta'}${onTap != null ? '. Tap to edit.' : ''}',
-      child: Material(
-        color: color.withValues(alpha: 0.10),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: color.withValues(alpha: 0.35)),
-        ),
-        clipBehavior: Clip.hardEdge,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        name,
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        meta.isEmpty ? 'Room —' : meta,
-                        style: TextStyle(fontSize: 12, color: c.inkMuted),
-                      ),
-                    ],
+    return ObservatoryInteractiveCard(
+      onTap: onTap,
+      backgroundColor: color.withValues(alpha: 0.10),
+      borderColor: color.withValues(alpha: 0.35),
+      borderRadius: ObservatoryRadius.card,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  session.courseName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: session.isCancelled ? c.inkMuted : c.ink,
+                    decoration: session.isCancelled ? TextDecoration.lineThrough : null,
                   ),
                 ),
-                const SizedBox(width: 8),
-                Text('${slot.startTime}–${slot.endTime}', style: ObservatoryType.mono(context, size: 12)),
-                if (onTap != null) ...[
-                  const SizedBox(width: 4),
-                  Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(meta, style: TextStyle(fontSize: 12, color: c.inkMuted)),
                 ],
-              ]),
+              ],
             ),
           ),
-        ),
+          const SizedBox(width: 8),
+          Text('${session.startTime}–${session.endTime}', style: ObservatoryType.mono(context, size: 11.5)),
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DayCustomEventTile extends StatelessWidget {
+  const _DayCustomEventTile({required this.event, this.onTap});
+
+  final CustomCalendarEvent event;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.obs;
+    final meta = formatInlineCardMeta(['Personal', formatRoomLabel(event.room), event.notes]);
+    final badge = formatCustomEventTimeBadge(event);
+
+    return ObservatoryInteractiveCard(
+      onTap: onTap,
+      backgroundColor: c.surfaceElevated,
+      borderColor: c.eventAccent.withValues(alpha: 0.40),
+      borderRadius: ObservatoryRadius.card,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: c.eventAccent, shape: BoxShape.circle)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(event.title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink)),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.inkMuted)),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(badge, style: ObservatoryType.mono(context, size: 11.5, weight: FontWeight.w700, color: c.eventAccent)),
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 18, color: c.inkMuted),
+          ],
+        ],
       ),
     );
   }

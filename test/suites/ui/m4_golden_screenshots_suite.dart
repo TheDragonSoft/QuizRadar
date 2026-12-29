@@ -153,7 +153,22 @@ Future<InMemoryStore> _seedPopulatedStore(AppThemeMode mode, {bool onboardingDon
       title: 'Assignment 3: Backpropagation', type: AssessmentType.assignment, source: AssessmentSource.moodle,
       dateIso: d5, startTime: '23:59', submissionStatus: SubmissionStatus.notSubmitted,
     ),
+    Assessment(
+      id: 'a4', courseId: 'CSE252', courseName: 'Embedded Systems Design',
+      title: 'Hardware Demo Check-off', type: AssessmentType.labAssessment, source: AssessmentSource.gmail,
+      dateIso: todayIso, startTime: null,
+    ),
+    const Assessment(
+      id: 'a5', courseId: 'CSE263', courseName: 'Machine Learning',
+      title: 'Final Project Proposal', type: AssessmentType.assignment, source: AssessmentSource.moodle,
+      dateIso: null,
+    ),
   ]);
+  await store.saveCustomEvent(CustomCalendarEvent(
+    id: 'ev_demo',
+    title: 'Engineering Career Fair',
+    dateIso: todayIso,
+  ));
 
   await store.upsertEvidence([
     AssessmentEvidence(

@@ -13,6 +13,8 @@ import 'suites/ui/observatory_ui_consistency_suite.dart'
     as observatory_ui_consistency;
 import 'suites/ui/timetable_import_preview_suite.dart'
     as timetable_import_preview;
+import 'suites/ui/v8_ui_layouts_and_timeless_suite.dart'
+    as v8_ui_layouts_and_timeless;
 import 'suites/widget_smoke_suite.dart' as widget_smoke;
 
 void main() {
@@ -24,5 +26,6 @@ void main() {
   group('ui/nonblocking_onboarding_and_settings', nonblocking_onboarding_and_settings.main);
   group('ui/observatory_ui_consistency', observatory_ui_consistency.main);
   group('ui/timetable_import_preview', timetable_import_preview.main);
+  group('ui/v8_ui_layouts_and_timeless', v8_ui_layouts_and_timeless.main);
   group('widget_smoke', widget_smoke.main);
 }

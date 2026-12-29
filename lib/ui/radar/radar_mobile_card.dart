@@ -1,31 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/event_time_classifier.dart';
 import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
+import 'radar_grouping_helper.dart';
 
-/// Groups sorted assessments into calm sentence-case section labels
-/// (`Today`, `Tomorrow · Fri Dec 25`, `This week`, `Later`, `Date TBA`, `Past`).
-String mobileRadarGroupLabel(Assessment a, DateTime now) {
-  final days = a.daysUntil(now);
-  if (days == null) return 'Date TBA';
-  if (days < 0) return 'Past';
-  if (days == 0) return 'Today';
-  if (days == 1) {
-    final dt = DateTime(now.year, now.month, now.day + 1);
-    return 'Tomorrow · ${_shortDayDate(dt)}';
-  }
-  if (days <= 7) return 'This week';
-  return 'Later';
-}
-
-String _shortDayDate(DateTime d) {
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return '${days[d.weekday - 1]} ${months[d.month - 1]} ${d.day}';
-}
+/// Groups sorted assessments into calm sentence-case section labels.
+String mobileRadarGroupLabel(Assessment a, DateTime now) => radarDateGroupLabel(a, now);
 
 /// Concept 3 tactile 18px mobile assessment card: soft colored subject pill,
 /// crisp status badge, bold exam title, bottom mono metadata + topic dot pills.
@@ -66,8 +50,15 @@ class MobileRadarCard extends StatelessWidget {
     final isConflict = lifecycle == AssessmentLifecycleState.conflicted ||
         assessment.effectiveConfidence == ConfidenceTier.conflicted;
 
-    final dateText = formatHumanDateTime(assessment.dateIso, assessment.startTime, now: now);
-    final roomText = formatRoomLabel(assessment.room);
+    final timeKind = classifyAssessmentTime(assessment);
+    final timeBadge = formatAssessmentTimeBadge(assessment);
+    final metaLine = timeKind == EventTimeKind.undated
+        ? formatInlineCardMeta(['Date TBA', formatRoomLabel(assessment.room)])
+        : formatInlineCardMeta([
+            formatHumanDate(assessment.dateIso, now: now),
+            timeBadge,
+            formatRoomLabel(assessment.room),
+          ]);
     final secondaryInk = isDark ? c.inkSecondary : c.inkMuted;
 
     final (statusLabel, statusFg, statusBg, statusBorder) = isConflict
@@ -161,7 +152,7 @@ class MobileRadarCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '$dateText · $roomText',
+                  metaLine,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: ObservatoryType.mono(context, size: 11.5, color: secondaryInk),

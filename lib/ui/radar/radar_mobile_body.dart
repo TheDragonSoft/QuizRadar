@@ -3,63 +3,52 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../schedule/schedule_unscheduled_shelf.dart';
 import '../shared/observatory_ui.dart';
 import '../shell/mobile_chrome.dart';
 import 'radar_changes_strip.dart';
 import 'radar_empty_and_alerts.dart';
 import 'radar_filter_bar.dart';
 import 'radar_filters_helper.dart';
+import 'radar_grouping_helper.dart';
 import 'radar_mobile_card.dart';
 import 'radar_mobile_filters.dart';
 import 'radar_mobile_widgets.dart';
 
-/// Complete mobile Radar view (`< 600px`) combining Concept 1's starry sky &
-/// understated Next-Up card, Concept 3's standalone filter pills & 18px cards,
-/// and Concept 2's dashed date-group splitters.
+/// Complete mobile Radar view (`< 600px`) with starry Next-Up hero,
+/// filter & grouping pills, structured group headers with counts, and
+/// collapsible `Unscheduled (N)` shelf for undated items.
 class MobileRadarBody extends StatelessWidget {
   const MobileRadarBody({
     super.key,
-    required this.appState,
-    required this.now,
-    required this.nextUp,
-    required this.visible,
-    required this.unseenChanges,
-    required this.conflictCount,
-    required this.hasConnected,
-    required this.isReadOnly,
-    required this.bucket,
-    required this.typeFilter,
-    required this.courseFilter,
-    required this.searchOpen,
-    required this.searchCtrl,
-    required this.onToggleSearch,
-    required this.onSearchChanged,
-    required this.onSelectBucket,
-    required this.onToggleConflicts,
-    required this.onTypeChanged,
-    required this.onCourseChanged,
-    required this.onResetFilters,
-    required this.onSelectAssessment,
-    required this.onSelectChange,
-    required this.onMarkAllSeen,
-    required this.onToggleDone,
-    required this.onDismissOrRestore,
-    required this.onSync,
-    required this.onOpenSettings,
-    required this.onImportTimetable,
-    required this.onAddAssessment,
+    required this.appState, required this.now, required this.nextUp, required this.visible,
+    required this.groups, required this.undated,
+    required this.unseenChanges, required this.conflictCount, required this.hasConnected,
+    required this.isReadOnly, required this.bucket, required this.typeFilter,
+    required this.courseFilter, required this.groupBy,
+    required this.searchOpen, required this.searchCtrl,
+    required this.onToggleSearch, required this.onSearchChanged, required this.onSelectBucket,
+    required this.onToggleConflicts, required this.onTypeChanged, required this.onCourseChanged,
+    required this.onGroupByChanged, required this.onResetFilters,
+    required this.onSelectAssessment, required this.onSetDate, required this.onSelectChange,
+    required this.onMarkAllSeen, required this.onToggleDone, required this.onDismissOrRestore,
+    required this.onSync, required this.onOpenSettings,
+    required this.onImportTimetable, required this.onAddAssessment,
   });
 
   final AppState appState;
   final DateTime now;
   final Assessment? nextUp;
   final List<Assessment> visible;
+  final List<RadarAssessmentGroup> groups;
+  final List<Assessment> undated;
   final List<ChangeEvent> unseenChanges;
   final int conflictCount;
   final bool hasConnected, isReadOnly, searchOpen;
   final RadarTimeBucket bucket;
   final RadarTypeFilter typeFilter;
   final String? courseFilter;
+  final RadarGroupBy groupBy;
   final TextEditingController searchCtrl;
   final VoidCallback onToggleSearch, onToggleConflicts, onResetFilters, onMarkAllSeen, onSync;
   final VoidCallback onOpenSettings, onImportTimetable, onAddAssessment;
@@ -67,7 +56,8 @@ class MobileRadarBody extends StatelessWidget {
   final ValueChanged<RadarTimeBucket> onSelectBucket;
   final ValueChanged<RadarTypeFilter> onTypeChanged;
   final ValueChanged<String?> onCourseChanged;
-  final ValueChanged<Assessment> onSelectAssessment, onToggleDone, onDismissOrRestore;
+  final ValueChanged<RadarGroupBy> onGroupByChanged;
+  final ValueChanged<Assessment> onSelectAssessment, onSetDate, onToggleDone, onDismissOrRestore;
   final ValueChanged<ChangeEvent> onSelectChange;
 
   void _openActivitySheet(BuildContext context) {
@@ -83,9 +73,7 @@ class MobileRadarBody extends StatelessWidget {
                   child: Text('All caught up — no unread updates.'),
                 )
               : RadarChangesStrip(
-                  events: unseenChanges,
-                  schedule: appState.schedule,
-                  isReadOnly: isReadOnly,
+                  events: unseenChanges, schedule: appState.schedule, isReadOnly: isReadOnly,
                   onSelect: (ev) { Navigator.pop(ctx); onSelectChange(ev); },
                   onMarkAllSeen: () { onMarkAllSeen(); Navigator.pop(ctx); },
                 ),
@@ -96,14 +84,10 @@ class MobileRadarBody extends StatelessWidget {
 
   void _openFiltersSheet(BuildContext context) => showRadarFiltersSheet(
     context,
-    typeFilter: typeFilter,
-    courseFilter: courseFilter,
-    courses: appState.courses,
-    conflictCount: conflictCount,
-    showReset: true,
-    onReset: onResetFilters,
-    onTypeChanged: onTypeChanged,
-    onCourseChanged: onCourseChanged,
+    typeFilter: typeFilter, courseFilter: courseFilter, groupBy: groupBy,
+    courses: appState.courses, conflictCount: conflictCount, showReset: true,
+    onReset: onResetFilters, onTypeChanged: onTypeChanged,
+    onCourseChanged: onCourseChanged, onGroupByChanged: onGroupByChanged,
   );
 
   @override
@@ -112,30 +96,43 @@ class MobileRadarBody extends StatelessWidget {
     final (nextDone, nextTotal) = nextUp == null ? (0, 0) : topicProgressFor(nextUp!, appState);
     final extraFilters =
         (typeFilter != RadarTypeFilter.all && typeFilter != RadarTypeFilter.conflicts ? 1 : 0) +
-        (courseFilter != null ? 1 : 0);
+        (courseFilter != null ? 1 : 0) +
+        (groupBy != RadarGroupBy.date ? 1 : 0);
 
     final groupedChildren = <Widget>[];
-    String? lastGroup;
-    for (final a in visible) {
-      final group = mobileRadarGroupLabel(a, now);
-      if (group != lastGroup) {
-        groupedChildren.add(MobileDateSplitter(label: group));
-        lastGroup = group;
+    for (final group in groups) {
+      groupedChildren.add(
+        MobileDateSplitter(label: group.label, count: group.items.length, dotColor: group.dotColor),
+      );
+      for (final a in group.items) {
+        final (doneTopics, totalTopics) = topicProgressFor(a, appState);
+        groupedChildren.add(
+          Padding(
+            key: ValueKey('m_card_${a.id}'),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: MobileRadarCard(
+              assessment: a, course: appState.schedule.findCourse(a.courseId),
+              isReadOnly: isReadOnly,
+              completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
+              onTap: () => onSelectAssessment(a),
+              onToggleDone: () => onToggleDone(a),
+              onDismissOrRestore: () => onDismissOrRestore(a),
+            ),
+          ),
+        );
       }
-      final (doneTopics, totalTopics) = topicProgressFor(a, appState);
+    }
+
+    if (undated.isNotEmpty) {
       groupedChildren.add(
         Padding(
-          key: ValueKey('m_card_${a.id}'),
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: MobileRadarCard(
-            assessment: a,
-            course: appState.schedule.findCourse(a.courseId),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          child: ScheduleUnscheduledShelf(
+            assessments: undated,
+            schedule: appState.schedule,
             isReadOnly: isReadOnly,
-            completedTopicsCount: doneTopics,
-            totalTopicsCount: totalTopics,
-            onTap: () => onSelectAssessment(a),
-            onToggleDone: () => onToggleDone(a),
-            onDismissOrRestore: () => onDismissOrRestore(a),
+            onSelectAssessment: onSelectAssessment,
+            onSetDate: onSetDate,
           ),
         ),
       );
@@ -150,19 +147,15 @@ class MobileRadarBody extends StatelessWidget {
           semesterName: appState.viewingSemester?.name ?? kDefaultSemesterName,
           isSyncing: appState.isSyncing,
           unseenChangeCount: unseenChanges.length,
-          showSearch: true,
-          searchOpen: searchOpen,
+          showSearch: true, searchOpen: searchOpen,
           showSync: !isReadOnly && hasConnected,
           onTapActivity: () => _openActivitySheet(context),
-          onToggleSearch: onToggleSearch,
-          onSync: onSync,
+          onToggleSearch: onToggleSearch, onSync: onSync,
           child: MobileRadarNextUpCard(
             nextUp: nextUp,
             course: nextUp == null ? null : appState.schedule.findCourse(nextUp!.courseId),
-            doneTopics: nextDone,
-            totalTopics: nextTotal,
-            isSyncing: appState.isSyncing,
-            currentSyncSource: appState.currentSyncSource,
+            doneTopics: nextDone, totalTopics: nextTotal,
+            isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
             onInspect: onSelectAssessment,
             onTapConflict: conflictCount > 0 ? onToggleConflicts : null,
           ),
@@ -174,9 +167,7 @@ class MobileRadarBody extends StatelessWidget {
           firstChild: Padding(
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
             child: TextField(
-              controller: searchCtrl,
-              autofocus: searchOpen,
-              onChanged: onSearchChanged,
+              controller: searchCtrl, autofocus: searchOpen, onChanged: onSearchChanged,
               decoration: InputDecoration(
                 isDense: true,
                 hintText: 'Search exams, subjects, rooms…',
@@ -195,10 +186,8 @@ class MobileRadarBody extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         MobileRadarFilterPills(
-          bucket: bucket,
-          typeFilter: typeFilter,
-          conflictCount: conflictCount,
-          extraFilterCount: extraFilters,
+          bucket: bucket, typeFilter: typeFilter,
+          conflictCount: conflictCount, extraFilterCount: extraFilters,
           onSelectBucket: (b) {
             if (typeFilter == RadarTypeFilter.conflicts) onTypeChanged(RadarTypeFilter.all);
             onSelectBucket(b);
@@ -221,14 +210,10 @@ class MobileRadarBody extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: RadarEmptyState(
               hasAnyAssessments: appState.assessments.isNotEmpty,
-              hasConnectedSources: hasConnected,
-              isReadOnly: isReadOnly,
-              isSyncing: appState.isSyncing,
-              currentSyncSource: appState.currentSyncSource,
-              onResetFilters: onResetFilters,
-              onOpenSettings: onOpenSettings,
-              onImportTimetable: onImportTimetable,
-              onAddAssessment: onAddAssessment,
+              hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
+              isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
+              onResetFilters: onResetFilters, onOpenSettings: onOpenSettings,
+              onImportTimetable: onImportTimetable, onAddAssessment: onAddAssessment,
             ),
           )
         else

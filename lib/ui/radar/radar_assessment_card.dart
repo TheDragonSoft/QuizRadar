@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/plan/event_time_classifier.dart';
 import '../../core/util/date_formatters.dart';
 import '../../core/util/external_url_guard.dart';
 import '../../theme/tokens.dart';
@@ -48,9 +49,16 @@ class RadarAssessmentCard extends StatelessWidget {
         assessment.effectiveConfidence == ConfidenceTier.conflicted;
 
     final days = assessment.daysUntil(now);
-    final countdown = formatCountdownLabel(days, compact: true);
-    final dateText = formatHumanDateTime(assessment.dateIso, assessment.startTime, now: now);
-    final roomText = formatRoomLabel(assessment.room);
+    final countdown = days == null ? '' : formatCountdownLabel(days, compact: true);
+    final timeKind = classifyAssessmentTime(assessment);
+    final timeBadge = formatAssessmentTimeBadge(assessment);
+    final metaLine = timeKind == EventTimeKind.undated
+        ? formatInlineCardMeta(['Date TBA', formatRoomLabel(assessment.room)])
+        : formatInlineCardMeta([
+            formatHumanDate(assessment.dateIso, now: now),
+            timeBadge,
+            formatRoomLabel(assessment.room),
+          ]);
     final secondaryInk = isDark ? c.inkSecondary : c.inkMuted;
 
     final (statusLabel, statusFg, statusBg, statusBorder) = isConflict
@@ -201,7 +209,7 @@ class RadarAssessmentCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '$dateText · $roomText',
+                    metaLine,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ObservatoryType.mono(context, size: 11.5, color: secondaryInk),

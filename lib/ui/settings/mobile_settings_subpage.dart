@@ -9,25 +9,18 @@ import 'settings_gmail_ics_card.dart';
 import 'settings_ics_card.dart';
 import 'settings_moodle_card.dart';
 import 'settings_notifications_card.dart';
+import 'settings_section_group.dart';
 import 'settings_semesters_card.dart';
 import 'settings_status_banner.dart';
 import 'settings_sync_diagnostics_card.dart';
 import 'settings_updates_card.dart';
 
-enum MobileSettingsSubpageKind {
-  semesters,
-  sources,
-  notifications,
-  backupsDiagnostics,
-  aiUpdates,
-}
-
-/// Reactive pushed subpage for Mobile Settings (`< 600px`) that watches live
-/// provider state and renders inline status/error banners directly in view.
+/// Reactive pushed subpage for Mobile Settings (`< 600px`) using the shared
+/// 5-group [SettingsSectionGroup] taxonomy.
 class MobileSettingsSubpage extends ConsumerStatefulWidget {
-  const MobileSettingsSubpage({super.key, required this.kind});
+  const MobileSettingsSubpage({super.key, required this.group});
 
-  final MobileSettingsSubpageKind kind;
+  final SettingsSectionGroup group;
 
   @override
   ConsumerState<MobileSettingsSubpage> createState() =>
@@ -41,39 +34,31 @@ class _MobileSettingsSubpageState extends ConsumerState<MobileSettingsSubpage> {
     if (mounted) setState(() => _statusMessage = msg);
   }
 
-  String get _title => switch (widget.kind) {
-    MobileSettingsSubpageKind.semesters => 'Semesters & Terms',
-    MobileSettingsSubpageKind.sources => 'Connected Sources',
-    MobileSettingsSubpageKind.notifications => 'Notifications & Sync',
-    MobileSettingsSubpageKind.backupsDiagnostics => 'Backups & Diagnostics',
-    MobileSettingsSubpageKind.aiUpdates => 'AI & Updates',
-  };
-
   bool get _showsSyncHairline =>
-      widget.kind == MobileSettingsSubpageKind.sources ||
-      widget.kind == MobileSettingsSubpageKind.backupsDiagnostics;
+      widget.group == SettingsSectionGroup.connectedSources ||
+      widget.group == SettingsSectionGroup.privacyBackupsDiagnostics;
 
   @override
   Widget build(BuildContext context) {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
-    final cards = switch (widget.kind) {
-      MobileSettingsSubpageKind.semesters => <Widget>[
+    final cards = switch (widget.group) {
+      SettingsSectionGroup.appearanceAndSemesters => <Widget>[
         SettingsSemestersCard(onStatus: _setStatus),
       ],
-      MobileSettingsSubpageKind.sources => <Widget>[
+      SettingsSectionGroup.connectedSources => <Widget>[
         SettingsMoodleCard(onStatus: _setStatus),
         SettingsGoogleAndBackupCard(onStatus: _setStatus),
         SettingsIcsFeedsCard(onStatus: _setStatus),
       ],
-      MobileSettingsSubpageKind.notifications => <Widget>[
+      SettingsSectionGroup.notificationsAndSync => <Widget>[
         SettingsNotificationsCard(onStatus: _setStatus),
         const SettingsBackgroundCard(),
       ],
-      MobileSettingsSubpageKind.backupsDiagnostics => <Widget>[
+      SettingsSectionGroup.privacyBackupsDiagnostics => <Widget>[
         SettingsGoogleAndBackupCard(onStatus: _setStatus),
         SettingsSyncDiagnosticsCard(onStatus: _setStatus),
       ],
-      MobileSettingsSubpageKind.aiUpdates => <Widget>[
+      SettingsSectionGroup.aiAndUpdates => <Widget>[
         SettingsAiCard(onStatus: _setStatus),
         SettingsUpdatesCard(
           onStatus: _setStatus,
@@ -85,8 +70,12 @@ class _MobileSettingsSubpageState extends ConsumerState<MobileSettingsSubpage> {
       ],
     };
 
+    final pageTitle = widget.group == SettingsSectionGroup.appearanceAndSemesters
+        ? 'Semesters & Week Parity'
+        : widget.group.title;
+
     return ObservatorySubpageScaffold(
-      title: _title,
+      title: pageTitle,
       isSyncing: _showsSyncHairline && appState.isSyncing,
       body: Column(
         children: [

@@ -106,7 +106,7 @@ class TabletCompactRail extends StatelessWidget {
                     shape: const RoundedRectangleBorder(borderRadius: ObservatoryRadius.card),
                   ),
                   icon: Icon(
-                    isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                    isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
                     size: 18,
                     color: c.inkMuted,
                   ),

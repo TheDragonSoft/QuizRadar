@@ -23,6 +23,7 @@ import 'command_palette.dart';
 import 'desktop_sidebar.dart';
 import 'mobile_add_sheet.dart';
 import 'mobile_floating_dock.dart';
+import 'observatory_companion_pane.dart';
 import 'shell_inspector_pane.dart';
 import 'shell_inspector_sheets.dart';
 import 'shell_shortcuts.dart';
@@ -58,18 +59,15 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _tray = ref.read(desktopTrayServiceProvider);
-    _tray.attach(onSyncRequested: _triggerManualSync);
+    _tray = ref.read(desktopTrayServiceProvider)..attach(onSyncRequested: _triggerManualSync);
     _widgetService = AndroidWidgetService();
-    _shareService = AndroidShareService();
-    _shareService.attach(onEvent: _handleSharedImageEvent);
+    _shareService = AndroidShareService()..attach(onEvent: _handleSharedImageEvent);
     _bgSync = BackgroundSyncController(
       onTriggerSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(manual: false),
       isSyncing: () => ref.read(syncNotifierProvider).valueOrNull?.isSyncing ?? false,
       hasConnectedSources: () {
         final s = ref.read(appControllerProvider).valueOrNull;
-        if (s == null || s.isViewingArchived) return false;
-        return s.moodleConnected || s.gmailConnected || s.icsFeedUrls.isNotEmpty;
+        return s != null && !s.isViewingArchived && (s.moodleConnected || s.gmailConnected || s.icsFeedUrls.isNotEmpty);
       },
     );
     final initial = ref.read(appControllerProvider).valueOrNull;
@@ -79,9 +77,10 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
-    final current = ref.read(appControllerProvider).valueOrNull;
-    if (current != null) _widgetService.sync(current);
+    if (state == AppLifecycleState.resumed) {
+      final current = ref.read(appControllerProvider).valueOrNull;
+      if (current != null) _widgetService.sync(current);
+    }
   }
 
   @override
@@ -92,21 +91,17 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   }
 
   void _syncPlatformServices(AppState s) {
-    if (!_servicesSyncedOnce) {
-      _servicesSyncedOnce = true;
-      _bgSync.start(intervalMinutes: s.autoSyncMinutes);
-    } else {
-      _bgSync.updateInterval(s.autoSyncMinutes);
-    }
-    final conflictedCount = ConflictDetector.countActiveConflicts(s.assessments, DateTime.now());
+    if (!_servicesSyncedOnce) { _servicesSyncedOnce = true; _bgSync.start(intervalMinutes: s.autoSyncMinutes); }
+    else { _bgSync.updateInterval(s.autoSyncMinutes); }
+    final conflicted = ConflictDetector.countActiveConflicts(s.assessments, DateTime.now());
     final authExpired = s.moodleAuthExpired || s.gmailAuthExpired;
     final nextUp = buildTrayNextUpSummary(s);
-    final snapshot = (s.minimizeToTray, s.isSyncing, s.unseenChangeCount, conflictedCount, authExpired, nextUp);
-    if (_lastTraySnapshot != snapshot) {
-      _lastTraySnapshot = snapshot;
+    final snap = (s.minimizeToTray, s.isSyncing, s.unseenChangeCount, conflicted, authExpired, nextUp);
+    if (_lastTraySnapshot != snap) {
+      _lastTraySnapshot = snap;
       _tray.configure(
         minimizeToTray: s.minimizeToTray, isSyncing: s.isSyncing, unseenChangeCount: s.unseenChangeCount,
-        conflictedCount: conflictedCount, authExpired: authExpired, nextUpSummary: nextUp,
+        conflictedCount: conflicted, authExpired: authExpired, nextUpSummary: nextUp,
       );
     }
     _widgetService.sync(s);
@@ -131,26 +126,23 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     showAssessmentFormSheet(context);
   }
 
-  void _openPalette(AppState appState, bool dockInspector) {
+  void _openScheduleDate(DateTime d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; });
+  void _openCourse(String cid) => setState(() { _focusedCourseId = cid; _courseFocusSeq++; _tab = AppTab.courses; });
+
+  void _openPalette(AppState appState, bool dock) {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     showCommandPalette(
-      context, appState: appState,
-      onJumpTab: (t) => setState(() => _tab = t),
-      onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-      onSelectCourse: (courseId) => setState(() {
-        _focusedCourseId = courseId; _courseFocusSeq++; _tab = AppTab.courses;
-      }),
+      context, appState: appState, onJumpTab: (t) => setState(() => _tab = t),
+      onSelectAssessment: (a) => _inspectAssessment(a, dock), onSelectCourse: _openCourse,
       onSync: _triggerManualSync,
       onImportTimetable: () { if (!appState.isViewingArchived) showTimetableImport(context); },
       onAddAssessment: () => _openNewAssessment(appState),
       onAddCourse: () { if (!appState.isViewingArchived) showCourseEditorSheet(context); },
-      onJumpToday: () => setState(() {
-        _scheduleFocusDate = DateTime.now(); _scheduleFocusSeq++; _tab = AppTab.schedule;
-      }),
-      onSwitchSemester: (semId) {
-        final sem = appState.semesters.firstWhere((s) => s.id == semId);
-        final notifier = ref.read(semesterNotifierProvider.notifier);
-        if (sem.isArchived) { notifier.inspectSemester(semId); } else { notifier.switchActiveSemester(semId); }
+      onJumpToday: () => _openScheduleDate(DateTime.now()),
+      onSwitchSemester: (id) {
+        final sem = appState.semesters.firstWhere((s) => s.id == id);
+        final n = ref.read(semesterNotifierProvider.notifier);
+        sem.isArchived ? n.inspectSemester(id) : n.switchActiveSemester(id);
       },
       onSetTheme: (m) => ref.read(settingsNotifierProvider.notifier).setTheme(m),
     );
@@ -178,12 +170,18 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     final c = context.obs;
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 960;
+    final isWideSidebar = width >= 1080;
     final isTablet = width >= 600 && !isDesktop;
-    final dockInspector = width >= 960;
+    final dockInspector = isDesktop;
+    final showCompanion = width >= 1180 && _tab == AppTab.radar;
     final liveSelected = _selectedAssessment == null
         ? null
         : appState.assessments.cast<Assessment?>().firstWhere((a) => a?.id == _selectedAssessment!.id, orElse: () => null);
+    final liveChange = _selectedChange == null
+        ? null
+        : appState.changes.cast<ChangeEvent?>().firstWhere((ev) => ev?.id == _selectedChange!.id, orElse: () => null);
     final hasMobileBanner = !isDesktop && !isTablet && ShellStatusBanners.hasVisibleBanner(appState);
+    void selectTab(AppTab t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; });
     final tabBody = AmbientObservatoryBackdrop(
       mode: appState.themeMode,
       child: Stack(children: [
@@ -192,14 +190,11 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
           Expanded(
             child: MediaQuery.removePadding(context: context, removeTop: hasMobileBanner, child: AnimatedSwitcher(
               duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
-              switchInCurve: ObservatoryMotion.enterCurve,
-              switchOutCurve: ObservatoryMotion.exitCurve,
+              switchInCurve: ObservatoryMotion.enterCurve, switchOutCurve: ObservatoryMotion.exitCurve,
               transitionBuilder: (child, anim) => ObservatoryMotion.isReduced(context)
                   ? child
-                  : FadeTransition(
-                      opacity: anim,
-                      child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim), child: child),
-                    ),
+                  : FadeTransition(opacity: anim, child: SlideTransition(
+                      position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim), child: child)),
               child: KeyedSubtree(
                 key: ValueKey(_tab),
                 child: switch (_tab) {
@@ -209,7 +204,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
                     onSelectChange: (ev) => _inspectChange(ev, dockInspector),
                     onOpenSettings: () => setState(() => _tab = AppTab.settings),
                     onOpenSchedule: () => setState(() => _tab = AppTab.schedule),
-                    onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
+                    onOpenScheduleDate: _openScheduleDate,
                     onOpenPalette: () => _openPalette(appState, dockInspector),
                   ),
                   AppTab.schedule => ScheduleScreen(
@@ -234,8 +229,16 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
     final inspectorPane = dockInspector
         ? ShellInspectorPane(
-            width: width >= 1180 ? 390.0 : (isDesktop ? 340.0 : 320.0),
-            assessment: liveSelected, change: liveSelected == null ? _selectedChange : null,
+            width: width >= 1180 ? 360.0 : 320.0,
+            assessment: liveSelected, change: liveSelected == null ? liveChange : null,
+            idleCompanion: showCompanion
+                ? ObservatoryCompanionPane(
+                    appState: appState, onSelectDate: _openScheduleDate,
+                    onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
+                    onSelectChange: (ev) => _inspectChange(ev, dockInspector),
+                    onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
+                  )
+                : null,
             onClose: () => setState(() { _selectedAssessment = null; _selectedChange = null; }),
           )
         : const SizedBox.shrink();
@@ -251,11 +254,10 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
         body: isDesktop
             ? Row(children: [
                 DesktopSidebar(
-                  activeTab: _tab, appState: appState,
-                  onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
+                  activeTab: _tab, appState: appState, expanded: isWideSidebar, onSelect: selectTab,
                   onOpenPalette: () => _openPalette(appState, dockInspector),
-                  onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-                  onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
+                  onSelectCourse: _openCourse,
+                  onManageSemesters: () => setState(() => _tab = AppTab.settings),
                   onSync: _triggerManualSync, onToggleTheme: () => _toggleTheme(appState),
                 ),
                 VerticalDivider(width: 1, thickness: 1, color: c.hairline),
@@ -265,8 +267,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
             : isTablet
                 ? SafeArea(child: Row(children: [
                     TabletCompactRail(
-                      activeTab: _tab, appState: appState,
-                      onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
+                      activeTab: _tab, appState: appState, onSelect: selectTab,
                       onOpenPalette: () => _openPalette(appState, dockInspector),
                       onSync: _triggerManualSync, onToggleTheme: () => _toggleTheme(appState),
                     ),

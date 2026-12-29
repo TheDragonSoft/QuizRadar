@@ -112,9 +112,9 @@ const List<SkyStar> kDayHeroStars = [
 /// Obsidian Night pure-black shell (`05-DESIGN-AND-BRAND.md`).
 final List<SkyStar> kAmbientStars = List<SkyStar>.unmodifiable(
   List<SkyStar>.generate(60, (i) {
-    // Low-discrepancy golden-ratio sequence for natural, non-grid sky distribution
-    final x = ((i * 0.61803398875 + 0.07) % 1.0);
-    final y = ((i * 0.38196601125 + (i % 7) * 0.043) % 1.0);
+    // 2D R2 plastic-constant low-discrepancy sequence (uniform organic scatter, zero diagonal banding)
+    final x = ((0.5 + (i + 1) * 0.7548776662466927) % 1.0);
+    final y = ((0.5 + (i + 1) * 0.5698402909980532) % 1.0);
     final radius = 0.75 + (i % 4) * 0.28;
     final alpha = 0.55 + (i % 5) * 0.10;
     return SkyStar(

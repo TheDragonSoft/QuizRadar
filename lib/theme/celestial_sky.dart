@@ -35,7 +35,7 @@ class _CelestialSkyState extends State<CelestialSky>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reducedMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reducedMotion = ObservatoryMotion.isReduced(context);
     if (reducedMotion) {
       if (_controller.isAnimating) _controller.stop();
     } else if (!_controller.isAnimating) {
@@ -52,7 +52,7 @@ class _CelestialSkyState extends State<CelestialSky>
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final reducedMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reducedMotion = ObservatoryMotion.isReduced(context);
     final borderCol = switch (widget.mode) {
       AppThemeMode.solarDawn => c.accent.withValues(alpha: 0.32),
       AppThemeMode.obsidianNight => Colors.white.withValues(alpha: 0.14),

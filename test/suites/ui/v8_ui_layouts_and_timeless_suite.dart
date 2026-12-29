@@ -122,11 +122,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Radar isolates undated into Unscheduled (1) shelf and avoids dangling · —
+    // Radar isolates undated into Unscheduled (1) shelf, avoids dangling · —,
+    // and renders native desktop sidebar Subjects + idle Observatory Companion.
     expect(find.text('Unscheduled (1)'), findsOneWidget);
     expect(find.textContaining('· —'), findsNothing);
     expect(find.textContaining('Due 23:59'), findsOneWidget);
-    expect(find.textContaining('Time TBA'), findsOneWidget);
+    expect(find.textContaining('Time TBA'), findsAtLeastNWidgets(1));
+    expect(find.text('Subjects'), findsOneWidget);
+    expect(find.text("Today's classes"), findsOneWidget);
 
     // Switch to Schedule -> renders full grid + slim banner even with 0 weekly slots!
     await tester.tap(find.text('Schedule').first);

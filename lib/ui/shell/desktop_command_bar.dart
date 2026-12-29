@@ -33,6 +33,7 @@ class DesktopCommandBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final sidebarOwnsChrome = MediaQuery.sizeOf(context).width >= 1080;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -40,7 +41,7 @@ class DesktopCommandBar extends StatelessWidget {
         final searchWidth = constraints.maxWidth >= 1040 ? 276.0 : 210.0;
 
         return Container(
-          height: 60,
+          height: 54,
           padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 22),
           decoration: BoxDecoration(
             color: c.commandBar,
@@ -55,12 +56,12 @@ class DesktopCommandBar extends StatelessWidget {
                     Flexible(
                       child: Text(
                         title,
-                        style: ObservatoryType.display(context, size: compact ? 18 : 19),
+                        style: ObservatoryType.display(context, size: compact ? 17.5 : 18.5),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (showSemesterPill && onManageSemesters != null && !compact) ...[
+                    if (showSemesterPill && onManageSemesters != null && !compact && !sidebarOwnsChrome) ...[
                       const SizedBox(width: 12),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 168),
@@ -87,7 +88,7 @@ class DesktopCommandBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              if (onOpenPalette != null) ...[
+              if (onOpenPalette != null && !sidebarOwnsChrome) ...[
                 _CommandSearchPill(
                   width: compact ? null : searchWidth,
                   onTap: onOpenPalette!,
@@ -99,8 +100,8 @@ class DesktopCommandBar extends StatelessWidget {
                 ObservatoryPressScale(
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 38),
-                      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                       shape: const StadiumBorder(),
                     ),
                     onPressed: onPrimaryAction,

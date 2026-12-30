@@ -58,15 +58,32 @@ class LocalStore implements AppStore {
       dbPath,
       options: OpenDatabaseOptions(
         version: kSchemaVersion,
+        onConfigure: (db) => _configurePragmas(db, inMemory: inMemory),
         onCreate: (db, _) async => createSchemaV2(db),
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
             await migrateV1ToV2(db);
           }
+          if (oldVersion < 3) {
+            await migrateV2ToV3(db);
+          }
         },
       ),
     );
     return LocalStore._(db);
+  }
+
+  static Future<void> _configurePragmas(
+    Database db, {
+    required bool inMemory,
+  }) async {
+    if (!inMemory) {
+      await db.rawQuery('PRAGMA journal_mode = WAL;');
+    }
+    await db.rawQuery('PRAGMA synchronous = NORMAL;');
+    await db.rawQuery('PRAGMA busy_timeout = 5000;');
+    await db.rawQuery('PRAGMA temp_store = MEMORY;');
+    await db.rawQuery('PRAGMA cache_size = -16000;');
   }
 
   @override
@@ -75,6 +92,9 @@ class LocalStore implements AppStore {
   // --- Key-Value Config ---
   @override
   Future<String?> getConfig(String key) => _sync.getConfig(key);
+  @override
+  Future<Map<String, String>> getConfigs(List<String> keys) =>
+      _sync.getConfigs(keys);
   @override
   Future<void> setConfig(String key, String value) =>
       _sync.setConfig(key, value);
@@ -152,6 +172,8 @@ class LocalStore implements AppStore {
   @override
   Future<void> saveSlot(ScheduleSlot slot) => _courses.saveSlot(slot);
   @override
+  Future<void> saveSlots(List<ScheduleSlot> slots) => _courses.saveSlots(slots);
+  @override
   Future<void> replaceAllSlots(
     List<ScheduleSlot> slots, {
     String? semesterId,
@@ -159,8 +181,10 @@ class LocalStore implements AppStore {
   @override
   Future<void> deleteSlot(String id) => _courses.deleteSlot(id);
   @override
-  Future<List<ScheduleException>> loadScheduleExceptions({String? slotId}) =>
-      _courses.loadScheduleExceptions(slotId: slotId);
+  Future<List<ScheduleException>> loadScheduleExceptions({
+    String? slotId,
+    String? semesterId,
+  }) => _courses.loadScheduleExceptions(slotId: slotId, semesterId: semesterId);
   @override
   Future<void> saveScheduleException(ScheduleException exception) =>
       _courses.saveScheduleException(exception);
@@ -178,14 +202,19 @@ class LocalStore implements AppStore {
   @override
   Future<void> deleteAssessment(String id) => _assessments.deleteAssessment(id);
   @override
-  Future<List<AssessmentEvidence>> loadEvidence({String? assessmentId}) =>
-      _assessments.loadEvidence(assessmentId: assessmentId);
+  Future<List<AssessmentEvidence>> loadEvidence({
+    String? assessmentId,
+    String? semesterId,
+  }) => _assessments.loadEvidence(
+    assessmentId: assessmentId,
+    semesterId: semesterId,
+  );
   @override
   Future<void> upsertEvidence(List<AssessmentEvidence> items) =>
       _assessments.upsertEvidence(items);
   @override
-  Future<Map<String, AssessmentOverride>> loadOverrides() =>
-      _assessments.loadOverrides();
+  Future<Map<String, AssessmentOverride>> loadOverrides({String? semesterId}) =>
+      _assessments.loadOverrides(semesterId: semesterId);
   @override
   Future<void> saveOverride(AssessmentOverride override) =>
       _assessments.saveOverride(override);
@@ -193,8 +222,13 @@ class LocalStore implements AppStore {
   Future<void> deleteOverride(String assessmentId) =>
       _assessments.deleteOverride(assessmentId);
   @override
-  Future<List<ChecklistItem>> loadChecklistItems({String? assessmentId}) =>
-      _assessments.loadChecklistItems(assessmentId: assessmentId);
+  Future<List<ChecklistItem>> loadChecklistItems({
+    String? assessmentId,
+    String? semesterId,
+  }) => _assessments.loadChecklistItems(
+    assessmentId: assessmentId,
+    semesterId: semesterId,
+  );
   @override
   Future<void> upsertChecklistItem(ChecklistItem item) =>
       _assessments.upsertChecklistItem(item);

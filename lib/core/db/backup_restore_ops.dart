@@ -15,6 +15,22 @@ Future<void> applyBackupRestoreSqlite(
   required bool replace,
 }) async {
   await db.transaction((txn) async {
+    final semesters = payload.semesters.isNotEmpty
+        ? payload.semesters
+        : const [Semester(id: kDefaultSemesterId, name: kDefaultSemesterName, isActive: true)];
+    final activeSem = semesters.firstWhere(
+      (s) => s.isActive && !s.isArchived,
+      orElse: () => semesters.firstWhere(
+        (s) => !s.isArchived,
+        orElse: () => semesters.first,
+      ),
+    );
+
+    final otherRows = replace
+        ? const <Map<String, Object?>>[]
+        : await txn.query('semesters', where: 'id != ?', whereArgs: [activeSem.id]);
+
+    final batch = txn.batch();
     if (replace) {
       for (final table in const [
         'completed_topics',
@@ -32,20 +48,21 @@ Future<void> applyBackupRestoreSqlite(
         'courses',
         'semesters',
       ]) {
-        await txn.delete(table);
+        batch.delete(table);
+      }
+    } else {
+      for (final r in otherRows) {
+        final existing = Semester.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
+        if (!existing.isActive && (r['is_active'] as int? ?? 0) == 0) continue;
+        final deactivated = existing.copyWith(isActive: false);
+        batch.update(
+          'semesters',
+          {'is_active': 0, 'json': jsonEncode(deactivated.toJson())},
+          where: 'id = ?',
+          whereArgs: [existing.id],
+        );
       }
     }
-
-    final semesters = payload.semesters.isNotEmpty
-        ? payload.semesters
-        : const [Semester(id: kDefaultSemesterId, name: kDefaultSemesterName, isActive: true)];
-    final activeSem = semesters.firstWhere(
-      (s) => s.isActive && !s.isArchived,
-      orElse: () => semesters.firstWhere(
-        (s) => !s.isArchived,
-        orElse: () => semesters.first,
-      ),
-    );
 
     for (final sem in semesters) {
       final isAct = sem.id == activeSem.id;
@@ -53,7 +70,7 @@ Future<void> applyBackupRestoreSqlite(
         isActive: isAct,
         isArchived: isAct ? false : sem.isArchived,
       );
-      await txn.insert(
+      batch.insert(
         'semesters',
         {
           'id': normalized.id,
@@ -69,23 +86,9 @@ Future<void> applyBackupRestoreSqlite(
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
-    if (!replace) {
-      final otherRows = await txn.query('semesters', where: 'id != ?', whereArgs: [activeSem.id]);
-      for (final r in otherRows) {
-        final existing = Semester.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
-        if (!existing.isActive && (r['is_active'] as int? ?? 0) == 0) continue;
-        final deactivated = existing.copyWith(isActive: false);
-        await txn.update(
-          'semesters',
-          {'is_active': 0, 'json': jsonEncode(deactivated.toJson())},
-          where: 'id = ?',
-          whereArgs: [existing.id],
-        );
-      }
-    }
 
     for (final c in payload.courses) {
-      await txn.insert(
+      batch.insert(
         'courses',
         {'id': c.id, 'semester_id': c.semesterId, 'json': jsonEncode(c.toJson())},
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -93,7 +96,7 @@ Future<void> applyBackupRestoreSqlite(
     }
 
     for (final s in payload.slots) {
-      await txn.insert(
+      batch.insert(
         'slots',
         {'id': s.id, 'course_id': s.courseId, 'day_index': s.dayIndex, 'json': jsonEncode(s.toJson())},
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -101,7 +104,7 @@ Future<void> applyBackupRestoreSqlite(
     }
 
     for (final ex in payload.exceptions) {
-      await txn.insert(
+      batch.insert(
         'schedule_exceptions',
         {'id': ex.id, 'slot_id': ex.slotId, 'date_iso': ex.dateIso, 'kind': ex.kind.name, 'json': jsonEncode(ex.toJson())},
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -109,7 +112,7 @@ Future<void> applyBackupRestoreSqlite(
     }
 
     for (final a in payload.assessments) {
-      await txn.insert(
+      batch.insert(
         'assessments',
         {
           'id': a.id,
@@ -124,7 +127,7 @@ Future<void> applyBackupRestoreSqlite(
     }
 
     for (final ov in payload.overrides) {
-      await txn.insert(
+      batch.insert(
         'assessment_overrides',
         {'assessment_id': ov.assessmentId, 'updated_at_iso': ov.updatedAtIso, 'json': jsonEncode(ov.toJson())},
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -132,7 +135,7 @@ Future<void> applyBackupRestoreSqlite(
     }
 
     for (final item in payload.checklistItems) {
-      await txn.insert(
+      batch.insert(
         'checklist_items',
         {
           'id': item.id,
@@ -147,7 +150,7 @@ Future<void> applyBackupRestoreSqlite(
     }
 
     for (final key in payload.completedTopicKeys) {
-      await txn.insert(
+      batch.insert(
         'completed_topics',
         {'topic_key': key},
         conflictAlgorithm: ConflictAlgorithm.ignore,
@@ -155,7 +158,7 @@ Future<void> applyBackupRestoreSqlite(
     }
 
     for (final ev in payload.customEvents) {
-      await txn.insert(
+      batch.insert(
         'custom_events',
         {'id': ev.id, 'json': jsonEncode(ev.toJson())},
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -167,11 +170,13 @@ Future<void> applyBackupRestoreSqlite(
       'quiet_hours_json': jsonEncode(payload.quietHours.toJson()),
       'onboarding_done': '1',
     }.entries) {
-      await txn.insert(
+      batch.insert(
         'kv',
         {'k': entry.key, 'v': entry.value},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
+
+    await batch.commit(noResult: true);
   });
 }

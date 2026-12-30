@@ -41,9 +41,9 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
     final grades = await _db.loadGradeItems(semesterId: semesterId);
     final posts = await _db.loadForumPosts(semesterId: semesterId);
     final entityIds = {...aIds, for (final g in grades) g.id, for (final p in posts) p.id};
-    final allEvidence = await _db.loadEvidence();
-    final allOverrides = await _db.loadOverrides();
-    final allChecklist = await _db.loadChecklistItems();
+    final evidence = await _db.loadEvidence(semesterId: semesterId);
+    final overrides = await _db.loadOverrides(semesterId: semesterId);
+    final checklist = await _db.loadChecklistItems(semesterId: semesterId);
     final allChanges = await _db.loadChangeEvents();
     final scopedChanges = allChanges.where((ch) {
       if (ch.courseId != null) return cIds.contains(ch.courseId);
@@ -55,9 +55,9 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
     return RadarState(
       semesterId: semesterId,
       assessments: assessments,
-      evidence: allEvidence.where((e) => aIds.contains(e.assessmentId)).toList(),
-      overrides: {for (final e in allOverrides.entries) if (aIds.contains(e.key)) e.key: e.value},
-      checklistItems: allChecklist.where((c) => c.assessmentId.isEmpty || aIds.contains(c.assessmentId)).toList(),
+      evidence: evidence,
+      overrides: overrides,
+      checklistItems: checklist,
       grades: grades,
       forumPosts: posts,
       changes: scopedChanges,
@@ -91,10 +91,7 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
     await _db.upsertChecklistItem(
       ChecklistItem(id: 'ck_$key', assessmentId: assessmentId, topicKey: key, text: topicText, isDone: done),
     );
-    final aIds = {for (final a in cur.assessments) a.id};
-    final items = (await _db.loadChecklistItems())
-        .where((c) => c.assessmentId.isEmpty || aIds.contains(c.assessmentId))
-        .toList();
+    final items = await _db.loadChecklistItems(semesterId: cur.semesterId);
     if (!_disposed) state = AsyncData(cur.copyWith(completedTopics: next, checklistItems: items));
   }
 

@@ -54,21 +54,12 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
       courses = colorized;
     }
     final slots = await _db.loadSlots(semesterId: semesterId);
-    final slotIds = {for (final s in slots) s.id};
-    final courseIds = {for (final c in courses) c.id};
-    final allEx = await _db.loadScheduleExceptions();
+    final exceptions = await _db.loadScheduleExceptions(semesterId: semesterId);
     return CoursesState(
       semesterId: semesterId,
       courses: courses,
       slots: slots,
-      exceptions: allEx.where((e) {
-        if (slotIds.contains(e.slotId)) return true;
-        if (e.kind == ScheduleExceptionKind.extraSession) {
-          final cid = e.slotId.startsWith('extra:') ? e.slotId.substring(6) : e.slotId;
-          return courseIds.contains(cid);
-        }
-        return false;
-      }).toList(),
+      exceptions: exceptions,
     );
   }
 
@@ -263,6 +254,7 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
         final usedIds = {for (final s in cur.slots) s.id};
         final stamp = DateTime.now().microsecondsSinceEpoch;
         var seq = 0;
+        final toInsert = <ScheduleSlot>[];
         for (final slot in plan.slotsToWrite) {
           if (!seen.add('${slot.courseId}|${slot.dedupeSignature}')) continue;
           final toSave = usedIds.contains(slot.id)
@@ -274,8 +266,9 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
                 )
               : slot;
           usedIds.add(toSave.id);
-          await _db.saveSlot(toSave);
+          toInsert.add(toSave);
         }
+        await _db.saveSlots(toInsert);
       }
       await reload();
     }, bumpsEpoch: true);

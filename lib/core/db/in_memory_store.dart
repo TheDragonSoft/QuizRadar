@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../backup/backup_payload.dart';
 import '../models/models.dart';
 import 'app_store.dart';
@@ -12,6 +10,11 @@ class InMemoryStore implements AppStore {
   Future<void> close() async {}
   @override
   Future<String?> getConfig(String key) async => _t.kv[key];
+  @override
+  Future<Map<String, String>> getConfigs(List<String> keys) async => {
+    for (final k in keys)
+      if (_t.kv.containsKey(k)) k: _t.kv[k]!,
+  };
   @override
   Future<void> setConfig(String key, String value) async => _t.kv[key] = value;
   @override
@@ -42,19 +45,8 @@ class InMemoryStore implements AppStore {
   @override
   Future<void> unarchiveSemester(String semesterId) async => _t.unarchiveSemester(semesterId);
   @override
-  Future<SemesterDeletePreview> previewDeleteSemester(String semesterId) async {
-    final sem = _t.requireSemester(semesterId);
-    final cIds = _t.courses.values.where((c) => c.semesterId == semesterId).map((c) => c.id).toSet();
-    return SemesterDeletePreview(
-      semesterId: semesterId,
-      semesterName: sem.name,
-      courseCount: cIds.length,
-      slotCount: _t.slots.values.where((s) => cIds.contains(s.courseId)).length,
-      assessmentCount: _t.assessments.values.where((a) => a.semesterId == semesterId || cIds.contains(a.courseId)).length,
-      gradeCount: _t.grades.values.where((g) => cIds.contains(g.courseId)).length,
-      forumPostCount: _t.posts.values.where((p) => cIds.contains(p.courseId)).length,
-    );
-  }
+  Future<SemesterDeletePreview> previewDeleteSemester(String semesterId) async =>
+      _t.previewDeleteSemester(semesterId);
   @override
   Future<CascadeOperationResult> deleteSemesterCascade(String semesterId) async => _t.deleteSemesterCascade(semesterId);
 
@@ -71,19 +63,8 @@ class InMemoryStore implements AppStore {
   @override
   Future<void> deleteCourse(String id) async { _t.deleteCourseCascade(id); }
   @override
-  Future<CourseDeletePreview> previewDeleteCourse(String courseId) async {
-    final course = _t.requireCourse(courseId);
-    final sIds = _t.slots.values.where((s) => s.courseId == courseId).map((s) => s.id).toSet();
-    return CourseDeletePreview(
-      course: course,
-      slotCount: sIds.length,
-      exceptionCount: _t.exceptions.values.where((e) => sIds.contains(e.slotId)).length,
-      assessmentCount: _t.assessments.values.where((a) => a.courseId == courseId).length,
-      gradeCount: _t.grades.values.where((g) => g.courseId == courseId).length,
-      forumPostCount: _t.posts.values.where((p) => p.courseId == courseId).length,
-      changeEventCount: _t.changes.values.where((ch) => ch.courseId == courseId).length,
-    );
-  }
+  Future<CourseDeletePreview> previewDeleteCourse(String courseId) async =>
+      _t.previewDeleteCourse(courseId);
   @override
   Future<CascadeOperationResult> deleteCourseCascade(String courseId, {bool suppressMoodleResync = false}) async =>
       _t.deleteCourseCascade(courseId, suppressMoodleResync: suppressMoodleResync);
@@ -103,6 +84,10 @@ class InMemoryStore implements AppStore {
   @override
   Future<void> saveSlot(ScheduleSlot slot) async => _t.slots[slot.id] = slot;
   @override
+  Future<void> saveSlots(List<ScheduleSlot> slots) async {
+    for (final s in slots) { _t.slots[s.id] = s; }
+  }
+  @override
   Future<void> replaceAllSlots(List<ScheduleSlot> slots, {String? semesterId}) async {
     if (semesterId == null) {
       _t.exceptions.clear();
@@ -121,8 +106,26 @@ class InMemoryStore implements AppStore {
     _t.exceptions.removeWhere((_, e) => e.slotId == id);
   }
   @override
-  Future<List<ScheduleException>> loadScheduleExceptions({String? slotId}) async =>
-      slotId == null ? _t.exceptions.values.toList() : _t.exceptions.values.where((e) => e.slotId == slotId).toList();
+  Future<List<ScheduleException>> loadScheduleExceptions({
+    String? slotId,
+    String? semesterId,
+  }) async {
+    Iterable<ScheduleException> list = _t.exceptions.values;
+    if (slotId != null) list = list.where((e) => e.slotId == slotId);
+    if (semesterId != null) {
+      final cIds = _t.courses.values.where((c) => c.semesterId == semesterId).map((c) => c.id).toSet();
+      final sIds = _t.slots.values.where((s) => cIds.contains(s.courseId)).map((s) => s.id).toSet();
+      list = list.where((e) {
+        if (sIds.contains(e.slotId)) return true;
+        if (e.kind == ScheduleExceptionKind.extraSession) {
+          final cid = e.slotId.startsWith('extra:') ? e.slotId.substring(6) : e.slotId;
+          return cIds.contains(cid);
+        }
+        return false;
+      });
+    }
+    return list.toList();
+  }
   @override
   Future<void> saveScheduleException(ScheduleException ex) async => _t.exceptions[ex.id] = ex;
   @override
@@ -143,24 +146,46 @@ class InMemoryStore implements AppStore {
     _t.checklist.removeWhere((_, c) => c.assessmentId == id);
   }
   @override
-  Future<List<AssessmentEvidence>> loadEvidence({String? assessmentId}) async =>
-      assessmentId == null ? _t.evidence.values.toList() : _t.evidence.values.where((e) => e.assessmentId == assessmentId).toList();
+  Future<List<AssessmentEvidence>> loadEvidence({
+    String? assessmentId,
+    String? semesterId,
+  }) async {
+    Iterable<AssessmentEvidence> list = _t.evidence.values;
+    if (assessmentId != null) list = list.where((e) => e.assessmentId == assessmentId);
+    if (semesterId != null) {
+      list = list.where((e) => _t.assessments[e.assessmentId]?.semesterId == semesterId);
+    }
+    return list.toList();
+  }
   @override
   Future<void> upsertEvidence(List<AssessmentEvidence> items) async {
     for (final e in items) { _t.evidence[e.id] = e; }
   }
   @override
-  Future<Map<String, AssessmentOverride>> loadOverrides() async => Map.from(_t.overrides);
+  Future<Map<String, AssessmentOverride>> loadOverrides({String? semesterId}) async {
+    if (semesterId == null) return Map.from(_t.overrides);
+    return {
+      for (final e in _t.overrides.entries)
+        if (_t.assessments[e.key]?.semesterId == semesterId) e.key: e.value,
+    };
+  }
   @override
   Future<void> saveOverride(AssessmentOverride o) async => _t.overrides[o.assessmentId] = o;
   @override
   Future<void> deleteOverride(String id) async => _t.overrides.remove(id);
   @override
-  Future<List<ChecklistItem>> loadChecklistItems({String? assessmentId}) async {
-    final list = assessmentId == null
-        ? _t.checklist.values.toList()
-        : _t.checklist.values.where((c) => c.assessmentId == assessmentId).toList();
-    return list..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  Future<List<ChecklistItem>> loadChecklistItems({
+    String? assessmentId,
+    String? semesterId,
+  }) async {
+    Iterable<ChecklistItem> list = _t.checklist.values;
+    if (assessmentId != null) list = list.where((c) => c.assessmentId == assessmentId);
+    if (semesterId != null) {
+      list = list.where(
+        (c) => c.assessmentId.isEmpty || _t.assessments[c.assessmentId]?.semesterId == semesterId,
+      );
+    }
+    return list.toList()..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
   }
   @override
   Future<void> upsertChecklistItem(ChecklistItem item) async => _t.checklist[item.id] = item;
@@ -255,38 +280,5 @@ class InMemoryStore implements AppStore {
   Future<void> applyBackupRestoreAtomic(
     BackupPayloadV2 payload, {
     required bool replace,
-  }) async {
-    if (replace) {
-      _t.semesters.clear(); _t.courses.clear(); _t.slots.clear();
-      _t.exceptions.clear(); _t.assessments.clear(); _t.evidence.clear();
-      _t.overrides.clear(); _t.checklist.clear(); _t.events.clear();
-      _t.topics.clear(); _t.grades.clear(); _t.posts.clear();
-      _t.changes.clear(); _t.syncRuns.clear();
-    }
-    final semesters = payload.semesters.isNotEmpty
-        ? payload.semesters
-        : const [Semester(id: kDefaultSemesterId, name: kDefaultSemesterName, isActive: true)];
-    final activeSem = semesters.firstWhere(
-      (s) => s.isActive && !s.isArchived,
-      orElse: () => semesters.firstWhere((s) => !s.isArchived, orElse: () => semesters.first),
-    );
-    for (final k in _t.semesters.keys.toList()) {
-      _t.semesters[k] = _t.semesters[k]!.copyWith(isActive: false);
-    }
-    for (final sem in semesters) {
-      final isAct = sem.id == activeSem.id;
-      _t.semesters[sem.id] = sem.copyWith(isActive: isAct, isArchived: isAct ? false : sem.isArchived);
-    }
-    for (final c in payload.courses) { _t.courses[c.id] = c; }
-    for (final s in payload.slots) { _t.slots[s.id] = s; }
-    for (final ex in payload.exceptions) { _t.exceptions[ex.id] = ex; }
-    for (final a in payload.assessments) { _t.assessments[a.id] = a; }
-    for (final ov in payload.overrides) { _t.overrides[ov.assessmentId] = ov; }
-    for (final item in payload.checklistItems) { _t.checklist[item.id] = item; }
-    for (final key in payload.completedTopicKeys) { _t.topics.add(key); }
-    for (final ev in payload.customEvents) { _t.events[ev.id] = ev; }
-    _t.kv['theme_mode'] = payload.themeMode.name;
-    _t.kv['quiet_hours_json'] = jsonEncode(payload.quietHours.toJson());
-    _t.kv['onboarding_done'] = '1';
-  }
+  }) async => _t.applyBackupRestoreAtomic(payload, replace: replace);
 }

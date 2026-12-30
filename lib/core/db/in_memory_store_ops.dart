@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import '../backup/backup_payload.dart';
 import '../models/models.dart';
 import 'course_ops_dao.dart';
 
@@ -36,6 +39,34 @@ class InMemoryStoreTables {
     final c = courses[id];
     if (c == null) throw StateError('Course not found: $id');
     return c;
+  }
+
+  SemesterDeletePreview previewDeleteSemester(String semesterId) {
+    final sem = requireSemester(semesterId);
+    final cIds = courses.values.where((c) => c.semesterId == semesterId).map((c) => c.id).toSet();
+    return SemesterDeletePreview(
+      semesterId: semesterId,
+      semesterName: sem.name,
+      courseCount: cIds.length,
+      slotCount: slots.values.where((s) => cIds.contains(s.courseId)).length,
+      assessmentCount: assessments.values.where((a) => a.semesterId == semesterId || cIds.contains(a.courseId)).length,
+      gradeCount: grades.values.where((g) => cIds.contains(g.courseId)).length,
+      forumPostCount: posts.values.where((p) => cIds.contains(p.courseId)).length,
+    );
+  }
+
+  CourseDeletePreview previewDeleteCourse(String courseId) {
+    final course = requireCourse(courseId);
+    final sIds = slots.values.where((s) => s.courseId == courseId).map((s) => s.id).toSet();
+    return CourseDeletePreview(
+      course: course,
+      slotCount: sIds.length,
+      exceptionCount: exceptions.values.where((e) => sIds.contains(e.slotId)).length,
+      assessmentCount: assessments.values.where((a) => a.courseId == courseId).length,
+      gradeCount: grades.values.where((g) => g.courseId == courseId).length,
+      forumPostCount: posts.values.where((p) => p.courseId == courseId).length,
+      changeEventCount: changes.values.where((ch) => ch.courseId == courseId).length,
+    );
   }
 
   CascadeOperationResult archiveSemester(String semesterId) {
@@ -211,5 +242,43 @@ class InMemoryStoreTables {
     }
     courses.remove(d.id);
     return merged;
+  }
+
+  void applyBackupRestoreAtomic(
+    BackupPayloadV2 payload, {
+    required bool replace,
+  }) {
+    if (replace) {
+      semesters.clear(); courses.clear(); slots.clear();
+      exceptions.clear(); assessments.clear(); evidence.clear();
+      overrides.clear(); checklist.clear(); events.clear();
+      topics.clear(); grades.clear(); posts.clear();
+      changes.clear(); syncRuns.clear();
+    }
+    final sems = payload.semesters.isNotEmpty
+        ? payload.semesters
+        : const [Semester(id: kDefaultSemesterId, name: kDefaultSemesterName, isActive: true)];
+    final activeSem = sems.firstWhere(
+      (s) => s.isActive && !s.isArchived,
+      orElse: () => sems.firstWhere((s) => !s.isArchived, orElse: () => sems.first),
+    );
+    for (final k in semesters.keys.toList()) {
+      semesters[k] = semesters[k]!.copyWith(isActive: false);
+    }
+    for (final sem in sems) {
+      final isAct = sem.id == activeSem.id;
+      semesters[sem.id] = sem.copyWith(isActive: isAct, isArchived: isAct ? false : sem.isArchived);
+    }
+    for (final c in payload.courses) { courses[c.id] = c; }
+    for (final s in payload.slots) { slots[s.id] = s; }
+    for (final ex in payload.exceptions) { exceptions[ex.id] = ex; }
+    for (final a in payload.assessments) { assessments[a.id] = a; }
+    for (final ov in payload.overrides) { overrides[ov.assessmentId] = ov; }
+    for (final item in payload.checklistItems) { checklist[item.id] = item; }
+    for (final key in payload.completedTopicKeys) { topics.add(key); }
+    for (final ev in payload.customEvents) { events[ev.id] = ev; }
+    kv['theme_mode'] = payload.themeMode.name;
+    kv['quiet_hours_json'] = jsonEncode(payload.quietHours.toJson());
+    kv['onboarding_done'] = '1';
   }
 }

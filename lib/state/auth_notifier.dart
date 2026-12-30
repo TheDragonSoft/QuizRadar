@@ -226,6 +226,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     await _secrets.clearGmailTokens();
     await _db.deleteConfig('gmail_email');
     await _db.deleteConfig('gmail_last_epoch');
+    await _db.deleteConfig('gmail_history_id');
     await _db.deleteConfig('gmail_seen_ids');
     await _db.deleteConfig('gmail_baseline_done');
     await _clearSourceAuthExpired('gmail');

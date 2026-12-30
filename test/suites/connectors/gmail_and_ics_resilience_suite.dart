@@ -109,9 +109,16 @@ void main() {
               contentType: Headers.jsonContentType,
             );
           }
+          if (opts.path == '/messages/m2') {
+            return (
+              body: '{"error":{"code":429,"message":"Rate Limit Exceeded"}}',
+              status: 429,
+              contentType: Headers.jsonContentType,
+            );
+          }
           return (
-            body: '{"error":{"code":429,"message":"Rate Limit Exceeded"}}',
-            status: 429,
+            body: '{"error":{"code":404,"message":"Not Found"}}',
+            status: 404,
             contentType: Headers.jsonContentType,
           );
         });

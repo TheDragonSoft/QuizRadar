@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'suites/connectors/gmail_and_ics_resilience_suite.dart'
     as gmail_and_ics_resilience;
+import 'suites/connectors/gmail_history_batch_perf_suite.dart'
+    as gmail_history_batch_perf;
 import 'suites/connectors/moodle_and_sync_bugfixes_suite.dart'
     as moodle_and_sync_bugfixes;
 import 'suites/connectors/moodle_live_hardening_suite.dart'
@@ -27,6 +29,7 @@ import 'suites/parser_fixtures_suite.dart' as parser_fixtures;
 
 void main() {
   group('connectors/gmail_and_ics_resilience', gmail_and_ics_resilience.main);
+  group('connectors/gmail_history_batch_perf', gmail_history_batch_perf.main);
   group('connectors/moodle_and_sync_bugfixes', moodle_and_sync_bugfixes.main);
   group('connectors/moodle_live_hardening', moodle_live_hardening.main);
   group('connectors/moodle_live_smoke', moodle_live_smoke.main);

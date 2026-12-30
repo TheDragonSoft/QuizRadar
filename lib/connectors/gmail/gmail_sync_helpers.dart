@@ -4,8 +4,9 @@ import 'dart:math' as math;
 import 'package:dio/dio.dart';
 
 import '../connector.dart';
+import 'gmail_batch_transport.dart';
 
-/// Error classification and bounded concurrent message fetch helpers for
+/// Error classification and batch/bounded concurrent message fetch helpers for
 /// `GmailClient` (`UC-06.3`, `UC-10.1`).
 class GmailSyncHelpers {
   static const int maxConcurrentMessages = 5;
@@ -49,9 +50,52 @@ class GmailSyncHelpers {
         : 'Could not load Gmail messages. Try syncing again.',
   };
 
+  /// Uses Gmail multipart batch API when [useBatchApi] is true and there are
+  /// multiple unseen messages; falls back seamlessly to [fetchMessagesBounded].
+  static Future<({
+    List<Map<String, dynamic>?> messages,
+    List<String> errors,
+    ConnectorErrorKind abortKind,
+  })> fetchMessagesOptimized({
+    required Dio dio,
+    required List<String> messageIds,
+    required Options authOptions,
+    bool useBatchApi = true,
+    CancelToken? cancelToken,
+  }) async {
+    if (messageIds.isEmpty) {
+      return (
+        messages: const <Map<String, dynamic>?>[],
+        errors: const <String>[],
+        abortKind: ConnectorErrorKind.none,
+      );
+    }
+    if (useBatchApi && messageIds.length > 1) {
+      final batch = await GmailBatchTransport.fetchMessagesBatch(
+        dio: dio,
+        messageIds: messageIds,
+        authOptions: authOptions,
+        cancelToken: cancelToken,
+      );
+      if (!batch.unsupported) {
+        return (
+          messages: batch.messages,
+          errors: batch.errors,
+          abortKind: batch.abortKind,
+        );
+      }
+    }
+    return fetchMessagesBounded(
+      dio: dio,
+      messageIds: messageIds,
+      authOptions: authOptions,
+      cancelToken: cancelToken,
+    );
+  }
+
   /// Fetches Gmail message payloads in bounded concurrency ([maxConcurrentMessages])
-  /// preserving deterministic [messageIds] order and stopping immediately on
-  /// `AuthExpired`, HTTP `429` rate limit, or [cancelToken] cancellation.
+  /// with partial `fields` projection, preserving deterministic [messageIds]
+  /// order and stopping immediately on `AuthExpired`, HTTP `429`, or cancel.
   static Future<({
     List<Map<String, dynamic>?> messages,
     List<String> errors,
@@ -84,7 +128,10 @@ class GmailSyncHelpers {
         try {
           final res = await dio.get<Map<String, dynamic>>(
             '/messages/$id',
-            queryParameters: const {'format': 'full'},
+            queryParameters: const {
+              'format': 'full',
+              'fields': GmailBatchTransport.messageFieldsMask,
+            },
             options: authOptions,
             cancelToken: cancelToken,
           );

@@ -28,7 +28,7 @@
 - **Trigger / Entry Points:** Settings → Sources → Google → **Disconnect**.
 - **Main Success Scenario:**
   1. Confirms disconnect (preserving local courses/manual items; optionally removing Gmail-only unedited evidence).
-  2. Best-effort revokes token with Google revoke endpoint (if online) and unconditionally deletes access & refresh tokens from OS `SecureStore`.
+  2. Best-effort revokes token with Google revoke endpoint (if online) and unconditionally deletes access & refresh tokens from OS `SecureStore`, plus clears Gmail sync cursor metadata (`gmail_email`, `gmail_last_epoch`, `gmail_seen_ids`, `gmail_history_id`, `gmail_baseline_done`) from non-secret `kv`.
   3. Disables Gmail sync and Google Drive backup toggles cleanly.
 - **Verification:** `test/google_oauth_test.dart`.
 
@@ -40,17 +40,18 @@
 - **Preconditions:** Google connected; valid access token (auto-refreshed via refresh token if expired).
 - **Main Success Scenario:**
   1. Opens `SyncRun(source: 'gmail', status: running)`.
-  2. Builds targeted read-only Gmail query scoped to messages newer than `lastGmailSyncEpoch` matching: known `Course.instructorEmail` addresses, active course codes/aliases, OR university domain + academic keywords (`quiz`, `exam`, `midterm`, `final`, `assignment`, `rescheduled`, `cancelled`, `كويز`, `امتحان`).
-  3. Fetches matching message headers + bodies in bounded concurrent batches (concurrency 5, deterministic ordering, immediate abort on `AuthExpired`, HTTP `429`, or `CancelToken`).
+  2. **Incremental History Cursor (`users.history.list`):** On non-baseline syncs when non-secret `kv['gmail_history_id']` is present, queries `GET /history?startHistoryId=<id>&historyTypes=messageAdded` (paginated via `nextPageToken` with minimal `fields` mask). When zero messages were added, finishes in **1 tiny HTTP request** (0 message fetches). On HTTP `404` (expired `historyId`) or baseline/missing cursor, seamlessly falls back to a bounded paginated (`maxPages = 3`, up to 150 messages) read-only `/messages` query scoped to `after:<sinceEpoch>` matching known `Course.instructorEmail` addresses, active course codes/aliases, OR academic keywords (`quiz`, `exam`, `midterm`, `final`, `assignment`, `rescheduled`, `cancelled`, `كويز`, `امتحان`).
+  3. **Pre-Fetch Dedupe & Multipart Batch Fetch:** Filters out already-processed `previousSeenIds` *before* any message GET request. Fetches unseen messages using Google's `POST https://www.googleapis.com/batch/gmail/v1` (`multipart/mixed`, up to 50 sub-requests per batch) with partial response `fields` projection (`id,threadId,historyId,labelIds,snippet,payload(mimeType,headers(name,value),body/data,parts(...))`), automatically falling back to bounded concurrent GETs (concurrency 5, deterministic ordering) when the batch endpoint is unavailable, and aborting immediately on `AuthExpired`, HTTP `429`, offline, or `CancelToken`.
   4. **HTML Sanitization & Reply-Chain Isolation:** Strips HTML cleanly and isolates the **newest top-level message** above quote markers (`On ... wrote:`, `-----Original Message-----`, `>`) so an old quoted date from last month never overwrites a professor's new rescheduled date!
   5. **Negative-Signal Spam Filter:** Drops automated newsletters, marketing emails, password resets, and bulk university digests (0% false positives required on Corpus noise fixtures).
-  6. Passes surviving academic emails into Announcement Parser (`UC-08.1`) and Reconciliation Engine (`UC-08.3`) with `AssessmentEvidence(source: gmail, sourceUrl: 'https://mail.google.com/mail/u/0/#inbox/<threadId>')`.
+  6. Passes surviving academic emails into Announcement Parser (`UC-08.1`) and Reconciliation Engine (`UC-08.3`) with `AssessmentEvidence(source: gmail, sourceUrl: 'https://mail.google.com/mail/u/0/#inbox/<threadId>')` resolved via O(1) ID lookup.
   7. Emits `ChangeKind.professorEmail` events on non-baseline syncs for confirmed course/instructor emails.
-  8. Advances `lastGmailSyncEpoch` cursor and commits `SyncRun(status: succeeded)`.
+  8. Advances `lastGmailSyncEpoch` and non-secret `gmail_history_id` cursor and commits `SyncRun(status: succeeded)`.
 - **Exception / Failure Paths:**
   - **E1 (Access token expired & refresh returns `invalid_grant`):** Transitions to `AuthExpired` (`UC-05.5` single-notification recovery pattern) without touching local data.
-  - **E2 (HTTP 429 rate limit):** Saves partial cursor for completed messages, marks `SyncRun(status: partialSuccess)`, backs off cleanly.
-- **Verification:** `test/connectors/gmail_sync_and_filter_test.dart`, `test/corpus/email_corpus_benchmark_test.dart`.
+  - **E2 (HTTP 429 rate limit — top-level or per-part inside batch):** Saves partial results for completed messages, preserves cursor, marks `SyncRun(status: partialSuccess)`, backs off cleanly.
+  - **E3 (Expired `historyId` HTTP 404):** Seamlessly falls back to `after:<sinceEpoch>` `/messages` search without surfacing an error.
+- **Verification:** `test/suites/connectors/gmail_and_ics_resilience_suite.dart`, `test/suites/connectors/gmail_history_batch_perf_suite.dart`, `test/suites/corpus/email_corpus_benchmark_suite.dart`.
 
 ---
 

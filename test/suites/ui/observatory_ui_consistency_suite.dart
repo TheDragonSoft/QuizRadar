@@ -1,9 +1,35 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quizradar/core/db/app_store.dart';
 import 'package:quizradar/core/models/models.dart';
+import 'package:quizradar/platform/secure_store.dart';
+import 'package:quizradar/state/app_controller.dart';
 import 'package:quizradar/theme/tokens.dart';
+import 'package:quizradar/ui/courses/course_attendance_bar.dart';
+import 'package:quizradar/ui/courses/course_detail_screen.dart';
+import 'package:quizradar/ui/courses/course_grades_tab.dart';
+import 'package:quizradar/ui/courses/course_what_if_card.dart';
+import 'package:quizradar/ui/courses/mobile_courses_view.dart';
 import 'package:quizradar/ui/shared/observatory_ui.dart';
+
+class _MemSecrets extends SecureSecretStore {
+  @override Future<String?> readMoodleToken() async => null;
+  @override Future<void> writeMoodleToken(String t) async {}
+  @override Future<void> clearMoodleToken() async {}
+  @override Future<String?> readGmailAccessToken() async => null;
+  @override Future<void> writeGmailAccessToken(String t) async {}
+  @override Future<String?> readGmailRefreshToken() async => null;
+  @override Future<void> writeGmailRefreshToken(String t) async {}
+  @override Future<int?> readGmailExpiresAtEpoch() async => null;
+  @override Future<void> writeGmailExpiresAtEpoch(int e) async {}
+  @override Future<void> clearGmailTokens() async {}
+  @override Future<String?> readGeminiApiKey() async => null;
+  @override Future<void> writeGeminiApiKey(String k) async {}
+  @override Future<void> clearGeminiApiKey() async {}
+  @override Future<void> clearAll() async {}
+}
 
 Widget _harness({
   required Widget child,
@@ -475,5 +501,311 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  });
+
+  group('Mobile Courses & Grades v8.1 overhaul', () {
+    testWidgets(
+      'MobileCoursesView renders orbital color badges, clean overflow menu, honest summaries, attendance bar, pull-to-refresh, and empty state',
+      (tester) async {
+        _setViewport(tester, const Size(360, 800));
+        var refreshCount = 0;
+        var mergeTapped = false;
+        var addTapped = false;
+        final tomorrow = DateTime.now()
+            .add(const Duration(days: 1))
+            .toIso8601String()
+            .substring(0, 10);
+
+        const c1 = Course(
+          id: 'MTH201',
+          name: 'Linear Algebra',
+          colorHex: '#2563EB',
+          studentSection: 'Sec 2',
+          instructorName: 'Dr. Omar',
+          attendanceTargetPercent: 75,
+        );
+        const c2 = Course(
+          id: 'course_new',
+          name: 'Signals and Systems',
+          colorHex: '#10B981',
+        );
+
+        final populatedState = AppState(
+          themeMode: AppThemeMode.solarDawn,
+          courses: const [c1, c2],
+          assessments: [
+            Assessment(
+              id: 'a1',
+              courseId: 'MTH201',
+              courseName: 'Linear Algebra',
+              title: 'Quiz 2',
+              type: AssessmentType.midtermExam,
+              source: AssessmentSource.moodle,
+              dateIso: tomorrow,
+              startTime: '10:00',
+            ),
+          ],
+          grades: const [
+            GradeItem(
+              id: 'g_att',
+              courseId: 'MTH201',
+              name: 'Attendance',
+              rawScore: 71.5,
+              maxScore: 100,
+              isAttendance: true,
+            ),
+            GradeItem(
+              id: 'g_cw',
+              courseId: 'MTH201',
+              name: 'Midterm',
+              rawScore: 86,
+              maxScore: 100,
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _harness(
+            mode: AppThemeMode.solarDawn,
+            size: const Size(360, 800),
+            child: Scaffold(
+              body: MobileCoursesView(
+                appState: populatedState,
+                isReadOnly: false,
+                onAddCourse: () => addTapped = true,
+                onOpenCourse: (_) {},
+                onEditCourse: (_) {},
+                onMergeCourse: (_) => mergeTapped = true,
+                onDeleteCourse: (_) {},
+                onSync: () {},
+                onRefresh: () async => refreshCount++,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CourseOrbitalBadge), findsNWidgets(2));
+        expect(find.text('Merge ⇄'), findsNothing);
+        expect(find.text('Linear Algebra'), findsOneWidget);
+        expect(find.text('Signals and Systems'), findsOneWidget);
+        expect(find.text('1 upcoming'), findsOneWidget);
+        expect(find.text('86.0% avg'), findsOneWidget);
+        expect(find.text('No grades yet · No upcoming deadlines'), findsOneWidget);
+        expect(find.byType(CourseAttendanceProgressBar), findsOneWidget);
+        expect(find.text('71.5% · Target 75%'), findsOneWidget);
+        expect(find.text(kUnknownDisplay), findsNothing);
+
+        final overflowBtn = find.byTooltip('Course actions');
+        expect(overflowBtn, findsOneWidget);
+        final btnSize = tester.getSize(overflowBtn);
+        expect(btnSize.width, greaterThanOrEqualTo(48));
+        expect(btnSize.height, greaterThanOrEqualTo(48));
+
+        await tester.tap(overflowBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('Add course'), findsOneWidget);
+        expect(find.text('Merge duplicate courses…'), findsOneWidget);
+        await tester.tap(find.text('Merge duplicate courses…'));
+        await tester.pumpAndSettle();
+        expect(mergeTapped, isTrue);
+
+        await tester.tap(overflowBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add course'));
+        await tester.pumpAndSettle();
+        expect(addTapped, isTrue);
+
+        await tester.fling(
+          find.byType(CustomScrollView),
+          const Offset(0, 320),
+          1000,
+        );
+        await tester.pumpAndSettle();
+        expect(refreshCount, 1);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(
+          _harness(
+            mode: AppThemeMode.obsidianNight,
+            size: const Size(360, 800),
+            child: Scaffold(
+              body: MobileCoursesView(
+                appState: const AppState(),
+                isReadOnly: false,
+                onAddCourse: () {},
+                onOpenCourse: (_) {},
+                onEditCourse: (_) {},
+                onMergeCourse: (_) {},
+                onDeleteCourse: (_) {},
+                onSync: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ObservatoryEmptyState), findsOneWidget);
+        expect(find.text('No courses yet'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'CourseDetailScreen renders title once on mobile push while desktop split keeps header',
+      (tester) async {
+        _setViewport(tester, const Size(360, 800));
+        final store = InMemoryStore();
+        addTearDown(store.close);
+        const course = Course(
+          id: 'MTH201',
+          name: 'Linear Algebra',
+          colorHex: '#2563EB',
+          studentSection: 'Sec 2',
+        );
+        await store.saveCourse(course);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              localStoreProvider.overrideWithValue(store),
+              secureStoreProvider.overrideWithValue(_MemSecrets()),
+            ],
+            child: _harness(
+              size: const Size(360, 800),
+              child: CourseDetailScreen(
+                courseId: 'MTH201',
+                onEdit: (_) {},
+                onSelectAssessment: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Linear Algebra'), findsOneWidget);
+        expect(find.byType(CourseOrbitalBadge), findsOneWidget);
+        expect(find.text('MTH201 · Sec 2'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        _setViewport(tester, const Size(1280, 800));
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              localStoreProvider.overrideWithValue(store),
+              secureStoreProvider.overrideWithValue(_MemSecrets()),
+            ],
+            child: _harness(
+              size: const Size(1280, 800),
+              child: Scaffold(
+                body: CourseDetailBody(
+                  course: course,
+                  appState: const AppState(courses: [course]),
+                  onEdit: () {},
+                  onSelectAssessment: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Linear Algebra'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'CourseGradesTab renders attendance progress bars and CourseWhatIfCard slider fits at 360x800 with 1.3x text scale',
+      (tester) async {
+        _setViewport(tester, const Size(360, 800));
+        const courseWithWeights = Course(
+          id: 'CSE241',
+          name: 'Digital Logic',
+          attendanceTargetPercent: 75,
+          syllabusWeights: [
+            SyllabusWeight(id: 'sw1', label: 'Midterm', weightPercent: 40),
+            SyllabusWeight(id: 'sw2', label: 'Final', weightPercent: 60),
+          ],
+        );
+        const grades = [
+          GradeItem(
+            id: 'att1',
+            courseId: 'CSE241',
+            name: 'Lecture Attendance',
+            rawScore: 71.5,
+            maxScore: 100,
+            isAttendance: true,
+          ),
+          GradeItem(
+            id: 'cw1',
+            courseId: 'CSE241',
+            name: 'Midterm',
+            rawScore: 34,
+            maxScore: 40,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildObservatoryTheme(AppThemeMode.solarDawn),
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(360, 800),
+                disableAnimations: true,
+                textScaler: TextScaler.linear(1.3),
+              ),
+              child: Scaffold(
+                body: CourseGradesTab(
+                  course: courseWithWeights,
+                  grades: grades,
+                  isReadOnly: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CourseAttendanceProgressBar), findsOneWidget);
+        expect(find.text('Below 75% target'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.byType(CourseWhatIfCard),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Try a score'), findsOneWidget);
+        expect(find.textContaining('Current average:'), findsOneWidget);
+        final slider = tester.widget<Slider>(find.byType(Slider));
+        expect(slider.semanticFormatterCallback, isNotNull);
+        expect(slider.semanticFormatterCallback!(85), '85 percent target');
+
+        await tester.tap(find.text('A (90%)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Target 90%'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(
+          _harness(
+            size: const Size(360, 800),
+            child: const Scaffold(
+              body: CourseWhatIfCard(
+                course: Course(id: 'CSE100', name: 'Intro'),
+                courseworkGrades: [],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Add weights to calculate average'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

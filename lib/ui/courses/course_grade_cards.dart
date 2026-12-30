@@ -37,16 +37,21 @@ class _BundledCourseworkCardState extends State<BundledCourseworkCard> {
     final pctLabel = pct != null ? '${pct.toStringAsFixed(1)}%' : kUnknownDisplay;
     final countNoun = widget.items.length == 1 ? 'item' : 'items';
 
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
     return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           InkWell(
             onTap: () => setState(() => _expanded = !_expanded),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: isCompact ? ObservatoryTouch.mobileMin : 0,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
                 children: [
                   Expanded(
                     child: Column(
@@ -79,6 +84,7 @@ class _BundledCourseworkCardState extends State<BundledCourseworkCard> {
                 ],
               ),
             ),
+          ),
           ),
           if (_expanded) ...[
             Divider(height: 1, color: c.hairline),
@@ -172,7 +178,6 @@ class TotalCourseworkCard extends StatelessWidget {
     }
 
     return Container(
-      margin: const EdgeInsets.only(top: 2, bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: c.accentSoft,
@@ -196,11 +201,17 @@ class TotalCourseworkCard extends StatelessWidget {
               ],
             ),
           ),
-          Text(
-            scoreText,
-            style: ObservatoryType.mono(context, size: 13.5, weight: FontWeight.w800, color: c.ink),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 110),
+            child: Text(
+              scoreText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: ObservatoryType.mono(context, size: 13.5, weight: FontWeight.w800, color: c.ink),
+            ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(

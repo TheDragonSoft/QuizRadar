@@ -6,6 +6,7 @@ import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
 import '../shell/desktop_command_bar.dart';
+import '../shell/mobile_chrome.dart';
 import 'course_detail_screen.dart';
 import 'course_editor_sheet.dart';
 import 'course_hub_card.dart';
@@ -36,6 +37,7 @@ class CoursesScreen extends ConsumerStatefulWidget {
 
 class _CoursesScreenState extends ConsumerState<CoursesScreen> {
   String? _selectedCourseId;
+  final ScrollController _mobileScrollController = ScrollController();
 
   @override
   void initState() {
@@ -49,6 +51,24 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
     if (widget.focusedCourseId != null && widget.focusNonce != oldWidget.focusNonce) {
       _selectedCourseId = widget.focusedCourseId;
     }
+    if (widget.scrollToTopNonce != oldWidget.scrollToTopNonce &&
+        _mobileScrollController.hasClients) {
+      if (ObservatoryMotion.isReduced(context)) {
+        _mobileScrollController.jumpTo(0);
+      } else {
+        _mobileScrollController.animateTo(
+          0,
+          duration: ObservatoryMotion.standard,
+          curve: ObservatoryMotion.enterCurve,
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _mobileScrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -63,6 +83,8 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
           return MobileCoursesView(
             appState: appState,
             isReadOnly: isReadOnly,
+            scrollController: _mobileScrollController,
+            onTapSemester: () => showMobileSemesterSwitcherSheet(context),
             onAddCourse: () => showCourseEditorSheet(context),
             onOpenCourse: (course) => Navigator.of(context).push(
               observatoryPageRoute<void>(
@@ -77,6 +99,10 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
             onMergeCourse: (course) => showMergeCoursesDialog(context, ref, primary: course, candidates: appState.courses),
             onDeleteCourse: (course) => showDeleteCourseDialog(context, ref, course),
             onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
+            onRefresh: () async {
+              ObservatoryHaptics.detent();
+              await ref.read(syncNotifierProvider.notifier).syncAllSources();
+            },
           );
         }
         final isSplit = constraints.maxWidth >= 600 && appState.courses.isNotEmpty;

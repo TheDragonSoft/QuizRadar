@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/plan/planner.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_haptics.dart';
 
-/// Honest What-If target grade calculator (`UC-02.10`) with transparent math
-/// that never mutates SQLite `grade_items`.
+/// Honest What-If target grade calculator (`UC-02.10`) with tactile integer
+/// step detents and transparent math that never mutates SQLite `grade_items`.
 class CourseWhatIfCard extends StatefulWidget {
   const CourseWhatIfCard({
     super.key,
@@ -22,6 +23,7 @@ class CourseWhatIfCard extends StatefulWidget {
 
 class _CourseWhatIfCardState extends State<CourseWhatIfCard> {
   double _targetPercent = 85.0;
+  int _lastHapticStep = 85;
 
   static const _presets = [
     ('A (90%)', 90.0),
@@ -29,6 +31,24 @@ class _CourseWhatIfCardState extends State<CourseWhatIfCard> {
     ('B (80%)', 80.0),
     ('Pass (60%)', 60.0),
   ];
+
+  void _selectPreset(double value) {
+    final step = value.round();
+    if (step != _lastHapticStep) {
+      _lastHapticStep = step;
+      ObservatoryHaptics.selection();
+    }
+    setState(() => _targetPercent = value);
+  }
+
+  void _onSliderChanged(double value) {
+    final step = value.round();
+    if (step != _lastHapticStep) {
+      _lastHapticStep = step;
+      ObservatoryHaptics.detent();
+    }
+    setState(() => _targetPercent = value);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,12 +63,12 @@ class _CourseWhatIfCardState extends State<CourseWhatIfCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'What-If target calculator',
+                'Try a score',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 6),
               Text(
-                'Add syllabus weights above to calculate the score you need on remaining coursework.',
+                'Add weights to calculate average and see what score you need on remaining coursework.',
                 style: TextStyle(fontSize: 13, color: c.inkMuted),
               ),
             ],
@@ -81,13 +101,15 @@ class _CourseWhatIfCardState extends State<CourseWhatIfCard> {
       gradedParts: gradedParts,
       targetPercent: _targetPercent,
     );
+    final currentAvg =
+        completedWeight > 0 ? (res.earnedPercent / completedWeight) * 100.0 : null;
 
     final String verdict;
     final Color verdictColor;
     final req = res.requiredScorePercent;
     if (res.remainingWeight <= 0.01 || req == null) {
       verdict =
-          'All coursework is graded. Current standing: ${res.earnedPercent.toStringAsFixed(1)}%.';
+          'All coursework is graded. Final standing: ${res.earnedPercent.toStringAsFixed(1)}%.';
       verdictColor = res.achievable ? c.calm : c.high;
     } else if (req <= 0) {
       verdict =
@@ -114,47 +136,84 @@ class _CourseWhatIfCardState extends State<CourseWhatIfCard> {
               children: [
                 Expanded(
                   child: Text(
-                    'What-If target calculator',
+                    'Try a score',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                Text(
-                  '${_targetPercent.toStringAsFixed(0)}%',
-                  style: ObservatoryType.mono(
-                    context,
-                    size: 14,
-                    weight: FontWeight.w700,
-                    color: c.accent,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.accentSoft,
+                    borderRadius: ObservatoryRadius.pill,
+                    border: Border.all(
+                      color: c.accent.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Text(
+                    'Target ${_targetPercent.toStringAsFixed(0)}%',
+                    style: ObservatoryType.mono(
+                      context,
+                      size: 12.5,
+                      weight: FontWeight.w700,
+                      color: c.accent,
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
                 for (final (label, val) in _presets)
                   ChoiceChip(
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
                     label: Text(label),
                     selected: (_targetPercent - val).abs() < 0.5,
-                    onSelected: (_) => setState(() => _targetPercent = val),
+                    onSelected: (_) => _selectPreset(val),
                   ),
               ],
             ),
+            const SizedBox(height: 4),
             Slider(
               min: 50,
               max: 100,
               divisions: 50,
               value: _targetPercent,
               label: '${_targetPercent.toStringAsFixed(0)}%',
-              onChanged: (v) => setState(() => _targetPercent = v),
+              semanticFormatterCallback: (double v) =>
+                  '${v.round()} percent target',
+              onChanged: _onSliderChanged,
             ),
-            Text(
-              'Earned so far: ${res.earnedPercent.toStringAsFixed(1)} / ${completedWeight.toStringAsFixed(0)}% · Remaining: ${res.remainingWeight.toStringAsFixed(0)}%',
-              style: ObservatoryType.mono(context, size: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                Text(
+                  currentAvg != null
+                      ? 'Current average: ${currentAvg.toStringAsFixed(1)}%'
+                      : 'Current average: $kUnknownDisplay',
+                  style: ObservatoryType.mono(
+                    context,
+                    size: 12,
+                    color: c.inkMuted,
+                  ),
+                ),
+                Text(
+                  'Earned: ${res.earnedPercent.toStringAsFixed(1)} / ${completedWeight.toStringAsFixed(0)}% · Left: ${res.remainingWeight.toStringAsFixed(0)}%',
+                  style: ObservatoryType.mono(
+                    context,
+                    size: 12,
+                    color: c.inkMuted,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               verdict,
               style: TextStyle(

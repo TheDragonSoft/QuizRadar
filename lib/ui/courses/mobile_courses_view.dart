@@ -5,9 +5,10 @@ import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
 import '../shell/mobile_chrome.dart';
+import 'mobile_course_card.dart';
 
-/// Mobile Courses Hub (`< 600px`) with constellation sky header and tactile
-/// metric cards matching the approved hybrid phone UI.
+/// Mobile Courses Hub (`< 600px`) with collapsing celestial sky header,
+/// pull-to-refresh, scroll-to-top, and orbital subject-first course cards.
 class MobileCoursesView extends StatelessWidget {
   const MobileCoursesView({
     super.key,
@@ -19,6 +20,9 @@ class MobileCoursesView extends StatelessWidget {
     required this.onMergeCourse,
     required this.onDeleteCourse,
     required this.onSync,
+    this.scrollController,
+    this.onTapSemester,
+    this.onRefresh,
   });
 
   final AppState appState;
@@ -29,6 +33,9 @@ class MobileCoursesView extends StatelessWidget {
   final ValueChanged<Course> onMergeCourse;
   final ValueChanged<Course> onDeleteCourse;
   final VoidCallback onSync;
+  final ScrollController? scrollController;
+  final VoidCallback? onTapSemester;
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -36,254 +43,150 @@ class MobileCoursesView extends StatelessWidget {
     final now = DateTime.now();
     final canMerge = !isReadOnly && appState.courses.length >= 2;
     final hasSources =
-        appState.moodleConnected || appState.gmailConnected || appState.icsFeedUrls.isNotEmpty;
+        appState.moodleConnected ||
+        appState.gmailConnected ||
+        appState.icsFeedUrls.isNotEmpty;
+    final topPad = MediaQuery.paddingOf(context).top;
+    final bottomPad = 104.0 + MediaQuery.paddingOf(context).bottom;
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 104),
-      children: [
-        MobileStarryTopBar(
-          themeMode: appState.themeMode,
-          semesterName: appState.viewingSemester?.name ?? kDefaultSemesterName,
-          isSyncing: appState.isSyncing,
-          showSync: !isReadOnly && hasSources,
-          onSync: onSync,
-          bottomPadding: 34,
-          child: Row(
-            children: [
-              Text(
-                'Courses',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.6,
-                  color: ObservatorySkyTokens.headerForeground(appState.themeMode),
-                ),
-              ),
-              const Spacer(),
-              if (canMerge)
-                InkWell(
-                  onTap: () => onMergeCourse(appState.courses.first),
-                  borderRadius: ObservatoryRadius.pill,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: ObservatorySkyTokens.headerPillFill(appState.themeMode),
-                      borderRadius: ObservatoryRadius.pill,
-                      border: Border.all(
-                        color: ObservatorySkyTokens.headerPillBorder(appState.themeMode),
+    Future<void> handleRefresh() async {
+      if (onRefresh != null) {
+        await onRefresh!();
+      } else {
+        ObservatoryHaptics.detent();
+        onSync();
+      }
+    }
+
+    return RefreshIndicator(
+      onRefresh: handleRefresh,
+      color: c.accent,
+      backgroundColor: c.surface,
+      edgeOffset: topPad + 64,
+      child: CustomScrollView(
+        controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          MobileCelestialSliverHeader(
+            themeMode: appState.themeMode,
+            semesterName:
+                appState.viewingSemester?.name ?? kDefaultSemesterName,
+            isSyncing: appState.isSyncing,
+            title: 'Courses',
+            expandedHeight: 132,
+            showSync: !isReadOnly && hasSources,
+            onTapSemester: onTapSemester,
+            onSync: onSync,
+            trailing: isReadOnly
+                ? null
+                : ObservatoryPopupMenuButton<String>(
+                    tooltip: 'Course actions',
+                    onSelected: (v) {
+                      if (v == 'add') {
+                        onAddCourse();
+                      } else if (v == 'merge' && appState.courses.isNotEmpty) {
+                        onMergeCourse(appState.courses.first);
+                      }
+                    },
+                    actions: [
+                      const ObservatoryMenuAction(
+                        value: 'add',
+                        label: 'Add course',
+                        icon: Icons.add_rounded,
                       ),
-                    ),
-                    child: Text(
-                      'Merge ⇄',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: ObservatorySkyTokens.headerForeground(appState.themeMode),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
-        if (appState.courses.isEmpty && appState.isSyncing)
-          const Padding(
-            padding: EdgeInsets.all(ObservatorySpace.lg),
-            child: CoursesListSkeleton(),
-          )
-        else if (appState.courses.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: ObservatoryRadius.sheet,
-                border: Border.all(color: c.hairline),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('No courses yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink)),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Add a course manually, import a timetable screenshot, or connect Moodle in Settings.',
-                    style: TextStyle(fontSize: 13, color: c.inkMuted),
-                  ),
-                  if (!isReadOnly) ...[
-                    const SizedBox(height: 14),
-                    FilledButton(onPressed: onAddCourse, child: const Text('Add first course')),
-                  ],
-                ],
-              ),
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                for (final course in appState.courses)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _MobileCourseCard(
-                      course: course,
-                      appState: appState,
-                      now: now,
-                      isReadOnly: isReadOnly,
-                      canMerge: canMerge,
-                      onTap: () => onOpenCourse(course),
-                      onEdit: () => onEditCourse(course),
-                      onMerge: () => onMergeCourse(course),
-                      onDelete: () => onDeleteCourse(course),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _MobileCourseCard extends StatelessWidget {
-  const _MobileCourseCard({
-    required this.course,
-    required this.appState,
-    required this.now,
-    required this.isReadOnly,
-    required this.canMerge,
-    required this.onTap,
-    required this.onEdit,
-    required this.onMerge,
-    required this.onDelete,
-  });
-
-  final Course course;
-  final AppState appState;
-  final DateTime now;
-  final bool isReadOnly, canMerge;
-  final VoidCallback onTap, onEdit, onMerge, onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.obs;
-    final attItems = appState.grades.where((g) => g.courseId == course.id && g.isAttendance && g.computedPercent != null).toList();
-    final attPct = attItems.isEmpty ? null : attItems.first.computedPercent;
-    final belowAtt = attPct != null && attPct < course.attendanceTargetPercent;
-
-    final graded = appState.grades.where((g) => g.courseId == course.id && !g.isAttendance && g.rawScore != null && g.maxScore != null).toList();
-    final latestGrade = graded.isEmpty
-        ? kUnknownDisplay
-        : '${graded.first.rawScore!.toStringAsFixed(0)} / ${graded.first.maxScore!.toStringAsFixed(0)}';
-    final latestGradeLabel = graded.isEmpty ? 'Graded' : graded.first.name;
-
-    final upcoming = appState.assessments
-        .where((a) =>
-            a.courseId == course.id &&
-            a.effectiveLifecycleState != AssessmentLifecycleState.dismissed &&
-            a.isUpcomingAt(now))
-        .toList();
-    final nextTitle = upcoming.isEmpty ? kUnknownDisplay : upcoming.first.title;
-    final metaLine = [
-      if (course.instructorName != null && course.instructorName!.isNotEmpty) course.instructorName!,
-      if (course.studentSection != null && course.studentSection!.isNotEmpty) course.studentSection!,
-      if (!course.id.startsWith('course_') && (course.instructorName == null || course.instructorName!.isEmpty)) course.id,
-    ].join(' · ');
-
-    return ObservatoryInteractiveCard(
-      onTap: onTap,
-      haptic: true,
-      borderRadius: ObservatoryRadius.sheet,
-      padding: const EdgeInsets.fromLTRB(15, 13, 12, 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      course.displayName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink),
-                    ),
-                    if (metaLine.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(metaLine, style: TextStyle(fontSize: 12, color: c.inkMuted)),
+                      if (canMerge)
+                        const ObservatoryMenuAction(
+                          value: 'merge',
+                          label: 'Merge duplicate courses…',
+                          icon: Icons.merge_rounded,
+                        ),
                     ],
-                  ],
+                    child: SizedBox(
+                      width: ObservatoryTouch.mobileMin,
+                      height: ObservatoryTouch.mobileMin,
+                      child: Center(
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: ObservatorySkyTokens.headerPillFill(
+                              appState.themeMode,
+                            ),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: ObservatorySkyTokens.headerPillBorder(
+                                appState.themeMode,
+                              ),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.more_horiz_rounded,
+                            size: 19,
+                            color: ObservatorySkyTokens.headerForeground(
+                              appState.themeMode,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+          if (appState.courses.isEmpty && appState.isSyncing)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPad),
+              sliver: const SliverToBoxAdapter(
+                child: CoursesListSkeleton(),
+              ),
+            )
+          else if (appState.courses.isEmpty)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, bottomPad),
+              sliver: SliverToBoxAdapter(
+                child: ObservatoryEmptyState(
+                  emblem: ObservatoryEmptyEmblemKind.coursesUncharted,
+                  title: 'No courses yet',
+                  body:
+                      'Add a course manually, import a timetable screenshot, or connect Moodle in Settings.',
+                  primaryAction: isReadOnly
+                      ? null
+                      : FilledButton(
+                          onPressed: onAddCourse,
+                          child: const Text('Add first course'),
+                        ),
                 ),
               ),
-              if (attPct != null) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                  decoration: BoxDecoration(
-                    color: (belowAtt ? c.critical : c.calm).withValues(alpha: 0.14),
-                    borderRadius: ObservatoryRadius.pill,
-                    border: Border.all(color: (belowAtt ? c.critical : c.calm).withValues(alpha: 0.35)),
-                  ),
-                  child: Text(
-                    '${attPct.toStringAsFixed(1)}% Att.',
-                    style: ObservatoryType.mono(context, size: 11, weight: FontWeight.w800, color: belowAtt ? c.critical : c.calm),
-                  ),
-                ),
-              ],
-              if (!isReadOnly)
-                ObservatoryPopupMenuButton<String>(
-                  tooltip: 'Options for ${course.displayName}',
-                  onSelected: (v) {
-                    if (v == 'edit') onEdit();
-                    if (v == 'merge') onMerge();
-                    if (v == 'delete') onDelete();
-                  },
-                  actions: [
-                    const ObservatoryMenuAction(value: 'edit', label: 'Edit', icon: Icons.edit_rounded),
-                    if (canMerge)
-                      const ObservatoryMenuAction(value: 'merge', label: 'Merge duplicate…', icon: Icons.merge_rounded),
-                    const ObservatoryMenuAction(value: 'delete', label: 'Delete', icon: Icons.delete_outline_rounded, destructive: true, dividerBefore: true),
-                  ],
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(child: _MetricTile(label: latestGradeLabel, value: latestGrade, mono: true)),
-              const SizedBox(width: 8),
-              Expanded(child: _MetricTile(label: 'Upcoming', value: nextTitle, mono: false)),
-            ],
-          ),
+            )
+          else
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, bottomPad),
+              sliver: SliverList.separated(
+                itemCount: appState.courses.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (_, idx) {
+                  final course = appState.courses[idx];
+                  final card = MobileCourseCard(
+                    course: course,
+                    appState: appState,
+                    now: now,
+                    isReadOnly: isReadOnly,
+                    canMerge: canMerge,
+                    onTap: () => onOpenCourse(course),
+                    onEdit: () => onEditCourse(course),
+                    onMerge: () => onMergeCourse(course),
+                    onDelete: () => onDeleteCourse(course),
+                  );
+                  if (idx < 6) {
+                    return ObservatoryStaggeredReveal(
+                      index: idx,
+                      child: card,
+                    );
+                  }
+                  return card;
+                },
+              ),
+            ),
         ],
       ),
-    );
-  }
-}
-
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({required this.label, required this.value, required this.mono});
-  final String label, value;
-  final bool mono;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.obs;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(color: c.surfaceElevated, borderRadius: ObservatoryRadius.card, border: Border.all(color: c.hairline)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: c.inkMuted)),
-        const SizedBox(height: 2),
-        Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: mono ? ObservatoryType.mono(context, size: 13.5, weight: FontWeight.w800, color: c.ink)
-              : TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: c.ink)),
-      ]),
     );
   }
 }

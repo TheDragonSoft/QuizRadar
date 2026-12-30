@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import 'course_attendance_bar.dart';
 import 'course_grade_cards.dart';
 import 'course_weights_sheet.dart';
 import 'course_what_if_card.dart';
@@ -35,8 +36,10 @@ class CourseGradesTab extends StatelessWidget {
         : gradedCoursework.fold<double>(0, (s, g) => s + g.computedPercent!) /
               gradedCoursework.length;
 
+    final bottomPad = 28.0 + MediaQuery.paddingOf(context).bottom;
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      padding: EdgeInsets.fromLTRB(18, 14, 18, bottomPad),
       children: [
         // Attendance section (strictly separated from coursework!)
         Row(
@@ -158,43 +161,62 @@ class _AttendanceCard extends StatelessWidget {
     final c = context.obs;
     final pct = item.computedPercent;
     final below = pct != null && pct < targetPercent;
+    final statusText = pct == null
+        ? 'No percentage recorded'
+        : below
+            ? 'Below ${targetPercent.toStringAsFixed(0)}% target'
+            : 'Meeting ${targetPercent.toStringAsFixed(0)}% target';
+    final statusColor = pct == null
+        ? c.inkMuted
+        : (below ? c.critical : c.calm);
+
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
                     item.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                       color: c.ink,
                     ),
                   ),
-                  if (below)
-                    Text(
-                      '${pct.toStringAsFixed(1)}% — below ${targetPercent.toStringAsFixed(0)}% target',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: c.high,
-                      ),
-                    ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  pct != null ? '${pct.toStringAsFixed(1)}%' : kUnknownDisplay,
+                  style: ObservatoryType.mono(
+                    context,
+                    size: 14,
+                    weight: FontWeight.w700,
+                    color: statusColor,
+                  ),
+                ),
+              ],
             ),
+            if (pct != null) ...[
+              const SizedBox(height: 8),
+              CourseAttendanceProgressBar(
+                percent: pct,
+                targetPercent: targetPercent,
+              ),
+            ],
+            const SizedBox(height: 6),
             Text(
-              pct != null ? '${pct.toStringAsFixed(1)}%' : kUnknownDisplay,
-              style: ObservatoryType.mono(
-                context,
-                size: 14,
-                weight: FontWeight.w700,
-                color: below ? c.high : c.calm,
+              statusText,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: below ? FontWeight.w600 : FontWeight.w500,
+                color: statusColor,
               ),
             ),
           ],

@@ -53,8 +53,10 @@ class CourseAssessmentsTab extends StatelessWidget {
     undated.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     completed.sort((a, b) => (b.dateIso ?? '').compareTo(a.dateIso ?? ''));
 
+    final bottomPad = 28.0 + MediaQuery.paddingOf(context).bottom;
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      padding: EdgeInsets.fromLTRB(18, 14, 18, bottomPad),
       children: [
         if (!isReadOnly) ...[
           Align(

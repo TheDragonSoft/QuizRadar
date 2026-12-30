@@ -160,15 +160,19 @@ class CourseOverviewTab extends ConsumerWidget {
                     ),
                   ),
                   if (!isReadOnly)
-                    IconButton(
-                      tooltip: 'Edit class slot',
-                      onPressed: () => showSlotEditor(
-                        context, appState: appState, existing: slots[i],
-                        onSave: (u, {newCourseName}) =>
-                            ref.read(coursesNotifierProvider.notifier).saveSlot(u, newCourseName: newCourseName),
-                        onDelete: (d) => ref.read(coursesNotifierProvider.notifier).deleteSlot(d.id),
+                    SizedBox(
+                      width: isCompact ? ObservatoryTouch.mobileMin : 40,
+                      height: isCompact ? ObservatoryTouch.mobileMin : 40,
+                      child: IconButton(
+                        tooltip: 'Edit class slot',
+                        onPressed: () => showSlotEditor(
+                          context, appState: appState, existing: slots[i],
+                          onSave: (u, {newCourseName}) =>
+                              ref.read(coursesNotifierProvider.notifier).saveSlot(u, newCourseName: newCourseName),
+                          onDelete: (d) => ref.read(coursesNotifierProvider.notifier).deleteSlot(d.id),
+                        ),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
                       ),
-                      icon: const Icon(Icons.edit_outlined, size: 18),
                     ),
                 ],
               ),
@@ -194,8 +198,9 @@ class CourseOverviewTab extends ConsumerWidget {
             ],
           );
         }
+        final bottomPad = 28.0 + MediaQuery.paddingOf(context).bottom;
         return ListView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+          padding: EdgeInsets.fromLTRB(18, 14, 18, bottomPad),
           children: [glanceCard, const SizedBox(height: 14), classesCard, const SizedBox(height: 14), detailsCard],
         );
       },
@@ -226,8 +231,11 @@ class _CourseAnnouncementsTabState extends State<CourseAnnouncementsTab> {
         ? widget.posts
         : widget.posts.where((p) => p.subject.toLowerCase().contains(q) || p.message.toLowerCase().contains(q)).toList();
 
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final bottomPad = 28.0 + MediaQuery.paddingOf(context).bottom;
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      padding: EdgeInsets.fromLTRB(18, 14, 18, bottomPad),
       children: [
         if (widget.posts.isNotEmpty) ...[
           TextField(
@@ -249,8 +257,15 @@ class _CourseAnnouncementsTabState extends State<CourseAnnouncementsTab> {
                   Row(children: [
                     Expanded(child: Text(p.subject, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink))),
                     if (p.url != null)
-                      IconButton(tooltip: 'Open announcement', onPressed: () => launchSafeExternalUrl(context, p.url),
-                          icon: Icon(Icons.open_in_new_rounded, size: 16, color: c.accent)),
+                      SizedBox(
+                        width: isCompact ? ObservatoryTouch.mobileMin : 40,
+                        height: isCompact ? ObservatoryTouch.mobileMin : 40,
+                        child: IconButton(
+                          tooltip: 'Open announcement',
+                          onPressed: () => launchSafeExternalUrl(context, p.url),
+                          icon: Icon(Icons.open_in_new_rounded, size: 16, color: c.accent),
+                        ),
+                      ),
                   ]),
                   if (p.author != null) Text(p.author!, style: TextStyle(fontSize: 11.5, color: c.inkMuted)),
                   const SizedBox(height: 6),

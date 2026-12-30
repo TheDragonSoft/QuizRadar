@@ -21,13 +21,23 @@ import java.util.Locale
  * upcoming assessment headlines — zero grades, emails, or credentials.
  */
 class QuizRadarWidgetProvider : AppWidgetProvider() {
+    private data class WidgetRenderData(
+        val dateLabel: String,
+        val pendingIntent: PendingIntent,
+        val state: String,
+        val nextClass: JSONObject?,
+        val assessments: JSONArray,
+    )
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        if (appWidgetIds.isEmpty()) return
+        val data = loadRenderData(context)
         for (appWidgetId in appWidgetIds) {
-            updateOne(context, appWidgetManager, appWidgetId)
+            updateOne(context, appWidgetManager, appWidgetId, data)
         }
     }
 
@@ -37,18 +47,12 @@ class QuizRadarWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: Bundle,
     ) {
-        updateOne(context, appWidgetManager, appWidgetId)
+        val data = loadRenderData(context)
+        updateOne(context, appWidgetManager, appWidgetId, data, newOptions)
     }
 
-    private fun updateOne(
-        context: Context,
-        manager: AppWidgetManager,
-        appWidgetId: Int,
-    ) {
-        val views = RemoteViews(context.packageName, R.layout.quizradar_widget)
-
+    private fun loadRenderData(context: Context): WidgetRenderData {
         val dateLabel = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date())
-        views.setTextViewText(R.id.widget_date, dateLabel)
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -59,7 +63,6 @@ class QuizRadarWidgetProvider : AppWidgetProvider() {
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
         val raw = context.getSharedPreferences(WidgetBridge.PREFS_NAME, Context.MODE_PRIVATE)
             .getString(WidgetBridge.KEY_SUMMARY_JSON, null)
@@ -73,6 +76,31 @@ class QuizRadarWidgetProvider : AppWidgetProvider() {
         val state = json?.optString("state", "unconfigured") ?: "unconfigured"
         val nextClass = json?.optJSONObject("nextClass")
         val assessments = json?.optJSONArray("nextAssessments") ?: JSONArray()
+
+        return WidgetRenderData(
+            dateLabel = dateLabel,
+            pendingIntent = pendingIntent,
+            state = state,
+            nextClass = nextClass,
+            assessments = assessments,
+        )
+    }
+
+    private fun updateOne(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        data: WidgetRenderData,
+        options: Bundle? = null,
+    ) {
+        val views = RemoteViews(context.packageName, R.layout.quizradar_widget)
+
+        views.setTextViewText(R.id.widget_date, data.dateLabel)
+        views.setOnClickPendingIntent(R.id.widget_root, data.pendingIntent)
+
+        val state = data.state
+        val nextClass = data.nextClass
+        val assessments = data.assessments
 
         if (state == "unconfigured" || (state == "empty_day" && nextClass == null && assessments.length() == 0)) {
             val isUnconfigured = state == "unconfigured"
@@ -94,7 +122,7 @@ class QuizRadarWidgetProvider : AppWidgetProvider() {
         views.setViewVisibility(R.id.widget_empty_box, View.GONE)
         views.setViewVisibility(R.id.widget_content_box, View.VISIBLE)
 
-        val descParts = mutableListOf("QuizRadar, $dateLabel.")
+        val descParts = mutableListOf("QuizRadar, ${data.dateLabel}.")
         if (nextClass != null) {
             views.setViewVisibility(R.id.widget_next_class_row, View.VISIBLE)
             views.setViewVisibility(R.id.widget_no_more_classes, View.GONE)
@@ -126,8 +154,8 @@ class QuizRadarWidgetProvider : AppWidgetProvider() {
         }
 
         val count = assessments.length()
-        val minHeightDp = manager.getAppWidgetOptions(appWidgetId)
-            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140)
+        val widgetOptions = options ?: manager.getAppWidgetOptions(appWidgetId)
+        val minHeightDp = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140)
         val allowSecondRow = minHeightDp >= 130
         views.setViewVisibility(R.id.widget_divider, if (count > 0) View.VISIBLE else View.GONE)
 

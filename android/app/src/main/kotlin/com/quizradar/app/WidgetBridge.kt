@@ -23,6 +23,7 @@ class WidgetBridge(
     }
 
     private val channel = MethodChannel(messenger, CHANNEL)
+    private var lastPayload: String? = null
 
     init {
         channel.setMethodCallHandler(this)
@@ -36,8 +37,24 @@ class WidgetBridge(
                     result.error("INVALID_ARGS", "payload is required", null)
                     return
                 }
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
+                val current = lastPayload
+                if (current != null && payload == current) {
+                    result.success(null)
+                    return
+                }
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                if (current == null) {
+                    val persisted = prefs.getString(KEY_SUMMARY_JSON, null)
+                    if (persisted != null) {
+                        lastPayload = persisted
+                        if (payload == persisted) {
+                            result.success(null)
+                            return
+                        }
+                    }
+                }
+                lastPayload = payload
+                prefs.edit()
                     .putString(KEY_SUMMARY_JSON, payload)
                     .apply()
                 requestWidgetRefresh()
@@ -48,6 +65,7 @@ class WidgetBridge(
     }
 
     fun dispose() {
+        lastPayload = null
         channel.setMethodCallHandler(null)
     }
 

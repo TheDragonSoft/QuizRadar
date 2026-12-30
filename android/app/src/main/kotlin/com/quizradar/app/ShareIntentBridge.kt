@@ -28,8 +28,15 @@ class ShareIntentBridge(
     companion object {
         const val CHANNEL = "com.quizradar.app/share"
         private const val MAX_BYTES = 15 * 1024 * 1024
+        private const val INITIAL_BUFFER_BYTES = 8192
         private val ALLOWED_MIMES = setOf("image/png", "image/jpeg", "image/webp")
+        private val UNSAFE_FILENAME_REGEX = Regex("""[\\/:*?"<>|]""")
     }
+
+    private data class SharedFileMeta(
+        val displayName: String?,
+        val sizeBytes: Long?,
+    )
 
     private val channel = MethodChannel(messenger, CHANNEL)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -112,10 +119,21 @@ class ShareIntentBridge(
     private fun readSharedImage(uri: Uri): Map<String, Any> {
         return try {
             val resolver = context.contentResolver
+            val meta = queryFileMeta(uri)
+            val knownSize = meta.sizeBytes
+            if (knownSize != null && knownSize > MAX_BYTES) {
+                return mapOf("error" to "too_large")
+            }
+
             val stream = resolver.openInputStream(uri)
                 ?: return mapOf("error" to "read_failed")
 
-            val out = ByteArrayOutputStream()
+            val initialCapacity = if (knownSize != null) {
+                knownSize.toInt().coerceIn(INITIAL_BUFFER_BYTES, MAX_BYTES)
+            } else {
+                INITIAL_BUFFER_BYTES
+            }
+            val out = ByteArrayOutputStream(initialCapacity)
             stream.use { input ->
                 val buf = ByteArray(16 * 1024)
                 var total = 0
@@ -137,7 +155,7 @@ class ShareIntentBridge(
                 return mapOf("error" to "unsupported_mime")
             }
 
-            val filename = resolveSafeFilename(uri, sniffedMime)
+            val filename = resolveSafeFilename(meta.displayName, sniffedMime)
             mapOf(
                 "bytes" to bytes,
                 "mimeType" to sniffedMime,
@@ -148,6 +166,36 @@ class ShareIntentBridge(
         } catch (_: Throwable) {
             mapOf("error" to "read_failed")
         }
+    }
+
+    private fun queryFileMeta(uri: Uri): SharedFileMeta {
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    val rawName = if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
+                        cursor.getString(nameIdx)?.trim()
+                    } else {
+                        null
+                    }
+                    val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                        cursor.getLong(sizeIdx).takeIf { it >= 0L }
+                    } else {
+                        null
+                    }
+                    return SharedFileMeta(displayName = rawName, sizeBytes = size)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return SharedFileMeta(displayName = null, sizeBytes = null)
     }
 
     private fun sniffImageMime(bytes: ByteArray): String? {
@@ -181,27 +229,16 @@ class ShareIntentBridge(
         return null
     }
 
-    private fun resolveSafeFilename(uri: Uri, mimeType: String): String {
+    private fun resolveSafeFilename(rawDisplayName: String?, mimeType: String): String {
         val fallbackExt = when (mimeType) {
             "image/png" -> "png"
             "image/webp" -> "webp"
             else -> "jpg"
         }
-        try {
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME),
-                null,
-                null,
-                null,
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val raw = cursor.getString(0)?.trim().orEmpty()
-                    val clean = raw.replace(Regex("""[\\/:*?"<>|]"""), "_").take(80)
-                    if (clean.isNotEmpty()) return clean
-                }
-            }
-        } catch (_: Throwable) {
+        val raw = rawDisplayName?.trim().orEmpty()
+        if (raw.isNotEmpty()) {
+            val clean = raw.replace(UNSAFE_FILENAME_REGEX, "_").take(80)
+            if (clean.isNotEmpty()) return clean
         }
         return "shared_timetable.$fallbackExt"
     }

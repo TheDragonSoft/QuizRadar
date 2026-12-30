@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Rect
@@ -13,7 +12,6 @@ import android.os.Looper
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -40,11 +38,38 @@ class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         private const val MAX_DECODE_DIM = 2200
         private const val PASS1_MAX_DIM = 2800
         private const val PASS2_MAX_DIM = 3200
+        private const val THEME_SAMPLE_SIZE = 32
+        private const val CONTRAST_GAIN = 1.6f
+        private const val CONTRAST_BIAS = -0.3f
+
+        private val INVERT_MATRIX = floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+
+        private val GRAY_CONTRAST_MATRIX = floatArrayOf(
+            0.299f * CONTRAST_GAIN, 0.587f * CONTRAST_GAIN, 0.114f * CONTRAST_GAIN, 0f, CONTRAST_BIAS * 255f,
+            0.299f * CONTRAST_GAIN, 0.587f * CONTRAST_GAIN, 0.114f * CONTRAST_GAIN, 0f, CONTRAST_BIAS * 255f,
+            0.299f * CONTRAST_GAIN, 0.587f * CONTRAST_GAIN, 0.114f * CONTRAST_GAIN, 0f, CONTRAST_BIAS * 255f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+
+        private val GRAY_INVERT_CONTRAST_MATRIX = floatArrayOf(
+            -0.299f * CONTRAST_GAIN, -0.587f * CONTRAST_GAIN, -0.114f * CONTRAST_GAIN, 0f, (CONTRAST_GAIN + CONTRAST_BIAS) * 255f,
+            -0.299f * CONTRAST_GAIN, -0.587f * CONTRAST_GAIN, -0.114f * CONTRAST_GAIN, 0f, (CONTRAST_GAIN + CONTRAST_BIAS) * 255f,
+            -0.299f * CONTRAST_GAIN, -0.587f * CONTRAST_GAIN, -0.114f * CONTRAST_GAIN, 0f, (CONTRAST_GAIN + CONTRAST_BIAS) * 255f,
+            0f, 0f, 0f, 1f, 0f,
+        )
     }
 
     private val channel = MethodChannel(messenger, CHANNEL)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val passPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val srcRect = Rect()
+    private val dstRect = Rect()
     @Volatile
     private var disposed = false
     private val recognizerLazy = lazy {
@@ -145,23 +170,25 @@ class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
     }
 
     private fun detectDarkTheme(src: Bitmap): Boolean {
-        val yStart = (src.height * 0.45).toInt().coerceIn(0, max(0, src.height - 1))
-        val yStep = max(1, src.height / 40)
-        val xStep = max(1, src.width / 40)
-        var lumSum = 0.0
-        var samples = 0
-        var y = yStart
-        while (y < src.height) {
-            var x = 0
-            while (x < src.width) {
-                val px = src.getPixel(x, y)
+        if (src.width <= 0 || src.height <= 0) return false
+        val thumb = Bitmap.createScaledBitmap(src, THEME_SAMPLE_SIZE, THEME_SAMPLE_SIZE, false)
+        return try {
+            val pixels = IntArray(THEME_SAMPLE_SIZE * THEME_SAMPLE_SIZE)
+            thumb.getPixels(pixels, 0, THEME_SAMPLE_SIZE, 0, 0, THEME_SAMPLE_SIZE, THEME_SAMPLE_SIZE)
+            val startRow = (THEME_SAMPLE_SIZE * 0.45).toInt().coerceIn(0, THEME_SAMPLE_SIZE - 1)
+            val startIdx = startRow * THEME_SAMPLE_SIZE
+            var lumSum = 0.0
+            for (i in startIdx until pixels.size) {
+                val px = pixels[i]
                 lumSum += 0.299 * Color.red(px) + 0.587 * Color.green(px) + 0.114 * Color.blue(px)
-                samples++
-                x += xStep
             }
-            y += yStep
+            val samples = pixels.size - startIdx
+            samples > 0 && (lumSum / samples) < 115.0
+        } finally {
+            if (thumb !== src) {
+                thumb.recycle()
+            }
         }
-        return samples > 0 && (lumSum / samples) < 115.0
     }
 
     private fun runPass(
@@ -179,62 +206,30 @@ class AndroidOcrBridge(messenger: BinaryMessenger) : MethodChannel.MethodCallHan
         val dst = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(dst)
-            val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-            buildColorMatrix(invert, contrastGray)?.let {
-                paint.colorFilter = ColorMatrixColorFilter(it)
+            passPaint.colorFilter = colorMatrixFor(invert, contrastGray)?.let {
+                ColorMatrixColorFilter(it)
             }
-            val srcRect = Rect(0, 0, src.width, src.height)
-            val dstRect = Rect(0, 0, outW, outH)
-            canvas.drawBitmap(src, srcRect, dstRect, paint)
+            srcRect.set(0, 0, src.width, src.height)
+            dstRect.set(0, 0, outW, outH)
+            canvas.drawBitmap(src, srcRect, dstRect, passPaint)
+            passPaint.colorFilter = null
 
             val image = InputImage.fromBitmap(dst, 0)
             val visionText = Tasks.await(recognizerLazy.value.process(image), 15, TimeUnit.SECONDS)
             return groupElementsIntoRows(visionText, effectiveScale)
         } finally {
+            passPaint.colorFilter = null
             dst.recycle()
         }
     }
 
-    private fun buildColorMatrix(invert: Boolean, contrastGray: Boolean): ColorMatrix? {
-        if (!invert && !contrastGray) return null
-        if (contrastGray) {
-            val gain = 1.6f
-            val bias = -0.3f
-            if (invert) {
-                val r = -0.299f * gain
-                val g = -0.587f * gain
-                val b = -0.114f * gain
-                val off = (gain + bias) * 255f
-                return ColorMatrix(
-                    floatArrayOf(
-                        r, g, b, 0f, off,
-                        r, g, b, 0f, off,
-                        r, g, b, 0f, off,
-                        0f, 0f, 0f, 1f, 0f,
-                    ),
-                )
-            }
-            val r = 0.299f * gain
-            val g = 0.587f * gain
-            val b = 0.114f * gain
-            val off = bias * 255f
-            return ColorMatrix(
-                floatArrayOf(
-                    r, g, b, 0f, off,
-                    r, g, b, 0f, off,
-                    r, g, b, 0f, off,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            )
+    private fun colorMatrixFor(invert: Boolean, contrastGray: Boolean): FloatArray? {
+        return when {
+            contrastGray && invert -> GRAY_INVERT_CONTRAST_MATRIX
+            contrastGray -> GRAY_CONTRAST_MATRIX
+            invert -> INVERT_MATRIX
+            else -> null
         }
-        return ColorMatrix(
-            floatArrayOf(
-                -1f, 0f, 0f, 0f, 255f,
-                0f, -1f, 0f, 0f, 255f,
-                0f, 0f, -1f, 0f, 255f,
-                0f, 0f, 0f, 1f, 0f,
-            ),
-        )
     }
 
     private data class WordBox(val x: Float, val y: Float, val h: Float, val text: String)

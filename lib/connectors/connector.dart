@@ -50,6 +50,7 @@ class SyncPayload {
     this.notes = const [],
     this.errorKind = ConnectorErrorKind.none,
     this.cancelledExternalIds = const [],
+    this.syncCacheJson,
   });
 
   final List<Course> courses;
@@ -60,6 +61,7 @@ class SyncPayload {
   final List<String> notes;
   final ConnectorErrorKind errorKind;
   final List<String> cancelledExternalIds;
+  final String? syncCacheJson;
 
   bool get hasErrors => errors.isNotEmpty;
   bool get isAuthExpired =>

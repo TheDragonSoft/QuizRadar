@@ -123,6 +123,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     if (prevUrl != cleanUrl || prevUserId != info.userId.toString()) {
       await _db.deleteConfig('moodle_baseline_done');
     }
+    await _db.deleteConfig(MoodleSyncCache.configKey);
     await _secrets.writeMoodleToken(cleanToken);
     await _db.setConfig('moodle_url', cleanUrl);
     await _db.setConfig('moodle_site_name', info.siteName);
@@ -151,6 +152,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     await _db.deleteConfig('moodle_site_name');
     await _db.deleteConfig('moodle_user_id');
     await _db.deleteConfig('moodle_baseline_done');
+    await _db.deleteConfig(MoodleSyncCache.configKey);
     await _clearSourceAuthExpired('moodle');
     var removed = 0;
     if (removeMoodleOnlyItems) {

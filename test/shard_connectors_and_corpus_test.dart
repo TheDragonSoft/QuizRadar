@@ -4,6 +4,8 @@ import 'suites/connectors/gmail_and_ics_resilience_suite.dart'
     as gmail_and_ics_resilience;
 import 'suites/connectors/moodle_and_sync_bugfixes_suite.dart'
     as moodle_and_sync_bugfixes;
+import 'suites/connectors/moodle_incremental_perf_suite.dart'
+    as moodle_incremental_perf;
 import 'suites/connectors/moodle_live_hardening_suite.dart'
     as moodle_live_hardening;
 import 'suites/connectors/moodle_live_smoke_suite.dart' as moodle_live_smoke;
@@ -28,6 +30,7 @@ import 'suites/parser_fixtures_suite.dart' as parser_fixtures;
 void main() {
   group('connectors/gmail_and_ics_resilience', gmail_and_ics_resilience.main);
   group('connectors/moodle_and_sync_bugfixes', moodle_and_sync_bugfixes.main);
+  group('connectors/moodle_incremental_perf', moodle_incremental_perf.main);
   group('connectors/moodle_live_hardening', moodle_live_hardening.main);
   group('connectors/moodle_live_smoke', moodle_live_smoke.main);
   group('connectors/moodle_resilience', moodle_resilience.main);

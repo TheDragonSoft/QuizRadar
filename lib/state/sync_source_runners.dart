@@ -85,6 +85,7 @@ class SyncSourceRunners {
           .toList();
       final prevGrades = await db.loadGradeItems(semesterId: activeSemId);
       final prevPosts = await db.loadForumPosts(semesterId: activeSemId);
+      final prevCache = MoodleSyncCache.decode(await db.getConfig(MoodleSyncCache.configKey));
 
       final payload = await _moodle.syncAll(
         baseUrl: moodleUrl,
@@ -93,6 +94,9 @@ class SyncSourceRunners {
         nowUtc: nowUtc,
         cachedUserId: int.tryParse(uidStr ?? ''),
         previousSubmissionStatuses: {for (final a in prevAssess) a.id: a.submissionStatus},
+        previousForumPosts: prevPosts,
+        previousCache: prevCache,
+        manual: manual,
         ignoredMoodleCourseIds: ignoredIds,
         parseForumAnnouncements: true,
         cancelToken: cancelToken,
@@ -151,6 +155,9 @@ class SyncSourceRunners {
       newChanges..addAll(diffs)..addAll(rec.conflictChanges);
       await db.upsertGradeItems(scopedGrades);
       await db.upsertForumPosts(scopedPosts);
+      if (payload.syncCacheJson != null) {
+        await db.setConfig(MoodleSyncCache.configKey, payload.syncCacheJson!);
+      }
 
       if (filteredCourses.isNotEmpty) {
         await _health.clearAuthExpired('moodle');

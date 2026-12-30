@@ -7,6 +7,7 @@ import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
 import 'settings_edge_ai_card.dart';
+import 'settings_local_parser_card.dart';
 
 /// Timetable & Syllabus AI Import backend selector (Off, On-Device, Gemini BYOK,
 /// Local OpenAI/Ollama server).
@@ -205,6 +206,7 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
                 },
                 child: const Text('Save local AI'),
               ),
+              SettingsLocalParserPanel(onStatus: widget.onStatus),
             ],
           ],
         ),

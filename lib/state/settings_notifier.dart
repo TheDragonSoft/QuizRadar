@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../connectors/ics/ics_client.dart';
 import '../core/ai/edge_ai_service.dart';
+import '../core/ai/local_parser_service.dart';
 import '../core/ai/vision_extractor.dart';
 import '../core/db/app_store.dart';
 import '../core/models/models.dart';
@@ -41,6 +42,9 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     final aiMode = AiBackendMode.fromString(await _db.getConfig('ai_mode'));
     final edgeModelId =
         await _db.getConfig('edge_ai_model_id') ?? EdgeAiService.defaultModelId;
+    final localParserModelId =
+        await _db.getConfig('local_parser_model_id') ??
+        LocalParserService.defaultModelId;
     final localAiUrl =
         await _db.getConfig('local_ai_url') ?? 'http://localhost:11434/v1';
     final localAiModel =
@@ -68,6 +72,7 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
       calendarViewMode: calMode,
       aiBackendMode: aiMode,
       edgeAiModelId: edgeModelId,
+      localParserModelId: localParserModelId,
       localAiUrl: localAiUrl,
       localAiModel: localAiModel,
       hasGeminiKey: hasGeminiKey,
@@ -106,6 +111,12 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
   Future<void> setEdgeAiModelId(String modelId) async {
     await _db.setConfig('edge_ai_model_id', modelId);
     _patch((s) => s.copyWith(edgeAiModelId: modelId));
+  }
+
+  Future<void> setLocalParserModelId(String modelId) async {
+    final normalized = LocalParserService.modelById(modelId).id;
+    await _db.setConfig('local_parser_model_id', normalized);
+    _patch((s) => s.copyWith(localParserModelId: normalized));
   }
 
   Future<void> setExamRemindersEnabled(bool enabled) async {

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'suites/ui/local_parser_settings_suite.dart' as local_parser_settings;
 import 'suites/ui/m4_golden_screenshots_suite.dart' as m4_golden_screenshots;
 import 'suites/ui/m4_onboarding_and_semesters_suite.dart'
     as m4_onboarding_and_semesters;
@@ -18,6 +19,7 @@ import 'suites/ui/v8_ui_layouts_and_timeless_suite.dart'
 import 'suites/widget_smoke_suite.dart' as widget_smoke;
 
 void main() {
+  group('ui/local_parser_settings', local_parser_settings.main);
   group('ui/m4_golden_screenshots', m4_golden_screenshots.main);
   group('ui/m4_onboarding_and_semesters', m4_onboarding_and_semesters.main);
   group('ui/m4_radar_schedule_courses', m4_radar_schedule_courses.main);

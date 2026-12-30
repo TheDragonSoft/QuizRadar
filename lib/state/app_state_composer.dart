@@ -38,6 +38,7 @@ AppState composeAppState({
   calendarViewMode: settings.calendarViewMode,
   aiBackendMode: settings.aiBackendMode,
   edgeAiModelId: settings.edgeAiModelId,
+  localParserModelId: settings.localParserModelId,
   localAiUrl: settings.localAiUrl,
   localAiModel: settings.localAiModel,
   hasGeminiKey: settings.hasGeminiKey,

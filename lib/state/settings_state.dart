@@ -1,5 +1,6 @@
 import '../connectors/ics/ics_client.dart';
 import '../core/ai/edge_ai_service.dart';
+import '../core/ai/local_parser_service.dart';
 import '../core/models/models.dart';
 import '../platform/background_sync.dart';
 import '../platform/quiet_hours_config.dart';
@@ -10,6 +11,7 @@ class SettingsState {
     this.calendarViewMode = CalendarViewMode.week,
     this.aiBackendMode = AiBackendMode.off,
     this.edgeAiModelId = EdgeAiService.defaultModelId,
+    this.localParserModelId = LocalParserService.defaultModelId,
     this.localAiUrl = 'http://localhost:11434/v1',
     this.localAiModel = 'qwen2.5vl:3b',
     this.hasGeminiKey = false,
@@ -28,6 +30,7 @@ class SettingsState {
   final CalendarViewMode calendarViewMode;
   final AiBackendMode aiBackendMode;
   final String edgeAiModelId;
+  final String localParserModelId;
   final String localAiUrl;
   final String localAiModel;
   final bool hasGeminiKey;
@@ -48,6 +51,7 @@ class SettingsState {
     CalendarViewMode? calendarViewMode,
     AiBackendMode? aiBackendMode,
     String? edgeAiModelId,
+    String? localParserModelId,
     String? localAiUrl,
     String? localAiModel,
     bool? hasGeminiKey,
@@ -65,6 +69,7 @@ class SettingsState {
     calendarViewMode: calendarViewMode ?? this.calendarViewMode,
     aiBackendMode: aiBackendMode ?? this.aiBackendMode,
     edgeAiModelId: edgeAiModelId ?? this.edgeAiModelId,
+    localParserModelId: localParserModelId ?? this.localParserModelId,
     localAiUrl: localAiUrl ?? this.localAiUrl,
     localAiModel: localAiModel ?? this.localAiModel,
     hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,

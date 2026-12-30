@@ -99,6 +99,7 @@ class AppController extends AsyncNotifier<AppState> {
           calendarViewMode: v.calendarViewMode,
           aiBackendMode: v.aiBackendMode,
           edgeAiModelId: v.edgeAiModelId,
+          localParserModelId: v.localParserModelId,
           localAiUrl: v.localAiUrl,
           localAiModel: v.localAiModel,
           hasGeminiKey: v.hasGeminiKey,
@@ -166,6 +167,8 @@ class AppController extends AsyncNotifier<AppState> {
       ref.read(settingsNotifierProvider.notifier).setAiMode(mode);
   Future<void> setEdgeAiModelId(String modelId) =>
       ref.read(settingsNotifierProvider.notifier).setEdgeAiModelId(modelId);
+  Future<void> setLocalParserModelId(String modelId) =>
+      ref.read(settingsNotifierProvider.notifier).setLocalParserModelId(modelId);
   Future<void> setExamRemindersEnabled(bool enabled) =>
       ref.read(settingsNotifierProvider.notifier).setExamRemindersEnabled(enabled);
   Future<void> setChangeAlertsEnabled(bool enabled) =>

@@ -4,6 +4,7 @@ import '../connectors/gmail/gmail_client.dart';
 import '../connectors/ics/ics_client.dart';
 import '../connectors/moodle/moodle_client.dart';
 import '../core/ai/edge_ai_service.dart';
+import '../core/ai/local_parser_service.dart';
 import '../core/db/app_store.dart';
 import '../core/util/async_mutex.dart';
 import '../platform/desktop_tray.dart';
@@ -21,6 +22,10 @@ final secureStoreProvider = Provider<SecureSecretStore>(
 
 final edgeAiServiceProvider = Provider<EdgeAiService>(
   (ref) => EdgeAiService(),
+);
+
+final localParserServiceProvider = Provider<LocalParserService>(
+  (ref) => LocalParserService(),
 );
 
 final notificationServiceProvider = Provider<NotificationService>(

@@ -12,6 +12,7 @@ import 'suites/connectors/moodle_sqlite_e2e_suite.dart' as moodle_sqlite_e2e;
 import 'suites/connectors/moodle_units_and_edge_cases_suite.dart'
     as moodle_units_and_edge_cases;
 import 'suites/connectors_and_ai_suite.dart' as connectors_and_ai;
+import 'suites/core/local_event_parser_suite.dart' as local_event_parser;
 import 'suites/corpus/announcement_corpus_benchmark_suite.dart'
     as announcement_corpus_benchmark;
 import 'suites/corpus/email_corpus_benchmark_suite.dart'
@@ -34,6 +35,7 @@ void main() {
   group('connectors/moodle_sqlite_e2e', moodle_sqlite_e2e.main);
   group('connectors/moodle_units_and_edge_cases', moodle_units_and_edge_cases.main);
   group('connectors_and_ai', connectors_and_ai.main);
+  group('core/local_event_parser', local_event_parser.main);
   group('corpus/announcement_corpus_benchmark', announcement_corpus_benchmark.main);
   group('corpus/email_corpus_benchmark', email_corpus_benchmark.main);
   group('corpus/ics_corpus_benchmark', ics_corpus_benchmark.main);

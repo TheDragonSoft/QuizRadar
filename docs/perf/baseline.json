@@ -1,0 +1,203 @@
+{
+  "capturedAtUtc": "2026-12-30T00:50:11.409181+00:00",
+  "metrics": {
+    "algo.announcement_parse_50": {
+      "domain": "algorithms",
+      "id": "algo.announcement_parse_50",
+      "unit": "ms",
+      "value": 78.429
+    },
+    "algo.day_agenda_100": {
+      "domain": "algorithms",
+      "id": "algo.day_agenda_100",
+      "unit": "ms",
+      "value": 63.502
+    },
+    "algo.detect_class_collisions_300x60": {
+      "domain": "algorithms",
+      "id": "algo.detect_class_collisions_300x60",
+      "unit": "ms",
+      "value": 202.452
+    },
+    "algo.find_course_5000": {
+      "domain": "algorithms",
+      "id": "algo.find_course_5000",
+      "unit": "ms",
+      "value": 203.069
+    },
+    "algo.ics_parse_150_with_rrule": {
+      "domain": "algorithms",
+      "id": "algo.ics_parse_150_with_rrule",
+      "unit": "ms",
+      "value": 73.534
+    },
+    "algo.ocr_multipass_2x16": {
+      "domain": "algorithms",
+      "id": "algo.ocr_multipass_2x16",
+      "unit": "ms",
+      "value": 3.566
+    },
+    "algo.reconcile_150x300x400": {
+      "domain": "algorithms",
+      "id": "algo.reconcile_150x300x400",
+      "unit": "ms",
+      "value": 15.794
+    },
+    "algo.schedule_resolve_7d_x20": {
+      "domain": "algorithms",
+      "id": "algo.schedule_resolve_7d_x20",
+      "unit": "ms",
+      "value": 6.677
+    },
+    "algo.sort_for_radar_300x5": {
+      "domain": "algorithms",
+      "id": "algo.sort_for_radar_300x5",
+      "unit": "ms",
+      "value": 471.122
+    },
+    "algo.topic_key_for_2000": {
+      "domain": "algorithms",
+      "id": "algo.topic_key_for_2000",
+      "unit": "ms",
+      "value": 27.413
+    },
+    "backup.export_plain_json": {
+      "domain": "db",
+      "id": "backup.export_plain_json",
+      "unit": "ms",
+      "value": 28.63
+    },
+    "backup.inspect_plain_json": {
+      "domain": "db",
+      "id": "backup.inspect_plain_json",
+      "unit": "ms",
+      "value": 7.46
+    },
+    "db.backup_restore_650_rows": {
+      "domain": "db",
+      "id": "db.backup_restore_650_rows",
+      "unit": "ms",
+      "value": 459.795
+    },
+    "db.config_read_21": {
+      "domain": "db",
+      "id": "db.config_read_21",
+      "unit": "ms",
+      "value": 9.577
+    },
+    "db.course_delete_cascade": {
+      "domain": "db",
+      "id": "db.course_delete_cascade",
+      "unit": "ms",
+      "value": 13.193
+    },
+    "db.replace_50_slots": {
+      "domain": "db",
+      "id": "db.replace_50_slots",
+      "unit": "ms",
+      "value": 13.031
+    },
+    "db.semester_reload_reads": {
+      "domain": "db",
+      "id": "db.semester_reload_reads",
+      "unit": "ms",
+      "value": 21.532
+    },
+    "platform.notifications_unchanged_ipcs": {
+      "domain": "startup_platform",
+      "id": "platform.notifications_unchanged_ipcs",
+      "unit": "ipcs",
+      "value": 48.0
+    },
+    "platform.secure_store_20_reads_ipcs": {
+      "domain": "startup_platform",
+      "id": "platform.secure_store_20_reads_ipcs",
+      "unit": "ipcs",
+      "value": 20.0
+    },
+    "startup.cold_boot_db_reads": {
+      "domain": "startup_platform",
+      "id": "startup.cold_boot_db_reads",
+      "unit": "queries",
+      "value": 38.0
+    },
+    "startup.cold_boot_ms": {
+      "domain": "startup_platform",
+      "id": "startup.cold_boot_ms",
+      "unit": "ms",
+      "value": 69.8
+    },
+    "state.toggle_pin_db_reads": {
+      "domain": "startup_platform",
+      "id": "state.toggle_pin_db_reads",
+      "unit": "queries",
+      "value": 10.0
+    },
+    "state.toggle_pin_ms": {
+      "domain": "startup_platform",
+      "id": "state.toggle_pin_ms",
+      "unit": "ms",
+      "value": 6.002
+    },
+    "sync.gmail_incremental_http_calls": {
+      "domain": "sync",
+      "id": "sync.gmail_incremental_http_calls",
+      "unit": "calls",
+      "value": 28.0
+    },
+    "sync.ics_repeat_full_bodies_served": {
+      "domain": "sync",
+      "id": "sync.ics_repeat_full_bodies_served",
+      "unit": "downloads",
+      "value": 2.0
+    },
+    "sync.ics_repeat_latency": {
+      "domain": "sync",
+      "id": "sync.ics_repeat_latency",
+      "unit": "ms",
+      "value": 107.73
+    },
+    "sync.moodle_mock_latency": {
+      "domain": "sync",
+      "id": "sync.moodle_mock_latency",
+      "unit": "ms",
+      "value": 144.819
+    },
+    "sync.moodle_rpc_count": {
+      "domain": "sync",
+      "id": "sync.moodle_rpc_count",
+      "unit": "rpcs",
+      "value": 75.0
+    },
+    "ui.courses_mount_12x240_ms": {
+      "domain": "ui",
+      "id": "ui.courses_mount_12x240_ms",
+      "unit": "ms",
+      "value": 613.428
+    },
+    "ui.radar_mount_150_ms": {
+      "domain": "ui",
+      "id": "ui.radar_mount_150_ms",
+      "unit": "ms",
+      "value": 721.774
+    },
+    "ui.root_theme_thrashes_per_5_mutations": {
+      "domain": "ui",
+      "id": "ui.root_theme_thrashes_per_5_mutations",
+      "unit": "thrashes",
+      "value": 5.0
+    },
+    "ui.schedule_mount_60slots_ms": {
+      "domain": "ui",
+      "id": "ui.schedule_mount_60slots_ms",
+      "unit": "ms",
+      "value": 1149.519
+    },
+    "ui.theme_non_equal_modes": {
+      "domain": "ui",
+      "id": "ui.theme_non_equal_modes",
+      "unit": "modes",
+      "value": 2.0
+    }
+  }
+}

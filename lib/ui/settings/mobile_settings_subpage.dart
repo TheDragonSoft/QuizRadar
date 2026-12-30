@@ -9,6 +9,7 @@ import 'settings_gmail_ics_card.dart';
 import 'settings_ics_card.dart';
 import 'settings_moodle_card.dart';
 import 'settings_notifications_card.dart';
+import 'settings_perf_monitor_card.dart';
 import 'settings_section_group.dart';
 import 'settings_semesters_card.dart';
 import 'settings_status_banner.dart';
@@ -57,6 +58,7 @@ class _MobileSettingsSubpageState extends ConsumerState<MobileSettingsSubpage> {
       SettingsSectionGroup.privacyBackupsDiagnostics => <Widget>[
         SettingsGoogleAndBackupCard(onStatus: _setStatus),
         SettingsSyncDiagnosticsCard(onStatus: _setStatus),
+        SettingsPerfMonitorCard(onStatus: _setStatus),
       ],
       SettingsSectionGroup.aiAndUpdates => <Widget>[
         SettingsAiCard(onStatus: _setStatus),

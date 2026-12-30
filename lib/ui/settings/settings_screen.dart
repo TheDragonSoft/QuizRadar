@@ -13,6 +13,7 @@ import 'settings_gmail_ics_card.dart';
 import 'settings_ics_card.dart';
 import 'settings_moodle_card.dart';
 import 'settings_notifications_card.dart';
+import 'settings_perf_monitor_card.dart';
 import 'settings_section_group.dart';
 import 'settings_semesters_card.dart';
 import 'settings_status_banner.dart';
@@ -71,6 +72,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         final alertsCard = SettingsNotificationsCard(onStatus: _setStatus);
         const backgroundCard = SettingsBackgroundCard();
         final diagnosticsCard = SettingsSyncDiagnosticsCard(onStatus: _setStatus);
+        final perfCard = SettingsPerfMonitorCard(onStatus: _setStatus);
         final aiCard = SettingsAiCard(onStatus: _setStatus);
         final icsCard = SettingsIcsFeedsCard(onStatus: _setStatus);
         final updatesCard = SettingsUpdatesCard(
@@ -156,6 +158,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               googleCard,
                               const SizedBox(height: 16),
                               diagnosticsCard,
+                              const SizedBox(height: 16),
+                              perfCard,
                             ]),
                             SettingsSectionGroup.aiAndUpdates =>
                               wrapSection([aiCard, const SizedBox(height: 16), updatesCard]),
@@ -188,6 +192,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 alertsCard, const SizedBox(height: 16),
                 backgroundCard, const SizedBox(height: 16),
                 diagnosticsCard, const SizedBox(height: 16),
+                perfCard, const SizedBox(height: 16),
                 aiCard, const SizedBox(height: 16),
                 updatesCard,
               ],

@@ -17,6 +17,7 @@
   <link rel="icon" href="./assets/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="./assets/brand/favicon.ico" sizes="48x48">
   <link rel="apple-touch-icon" href="./assets/brand/apple-touch-icon.png">
+  <link rel="preload" href="./assets/fonts/PlusJakartaSans-Variable.ttf" as="font" type="font/ttf" crossorigin>
   <script src="./scripts/theme-init.js"></script>
   <link rel="stylesheet" href="./styles/tokens.css">
   <link rel="stylesheet" href="./styles/layout.css">
@@ -28,7 +29,7 @@
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand-link" href="./index.html" aria-label="QuizRadar home">
-        <img class="brand-mark" src="./assets/brand/favicon.svg" alt="" width="32" height="32">
+        <img class="brand-mark" src="./assets/brand/favicon.svg" alt="" width="32" height="32" decoding="async">
         <span>QuizRadar</span>
         <span class="version-chip" data-release-version>v7.4.2</span>
       </a>
@@ -105,15 +106,15 @@
         <figure class="hero-stage">
           <div class="stage-chrome">
             <div class="stage-brand">
-              <img src="./assets/brand/favicon.svg" alt="" width="18" height="18">
+              <img src="./assets/brand/favicon.svg" alt="" width="18" height="18" decoding="async">
               <p class="chrome-title">QuizRadar · Academic Radar &amp; Live Conflict Inspector</p>
             </div>
             <div class="chrome-badges">
               <span class="chrome-gold" data-stage-theme>Obsidian Night</span>
             </div>
           </div>
-          <img class="only-night" src="./assets/screenshots/radar-desktop-night.png" alt="QuizRadar v7.3 desktop Radar view in Obsidian Night pure-black theme showing the 72px Lunar Icon Rail, Top Command Strip, Pulse Column, and side-by-side Moodle vs Gmail conflict inspector" width="1366" height="840">
-          <img class="only-dawn" src="./assets/screenshots/radar-desktop-dawn.png" alt="QuizRadar v7.3 desktop Radar view in Solar Dawn light theme showing the 72px Lunar Icon Rail, Top Command Strip, Pulse Column, and side-by-side Moodle vs Gmail conflict inspector" width="1366" height="840">
+          <img class="only-night" src="./assets/screenshots/radar-desktop-night.png" alt="QuizRadar v7.3 desktop Radar view in Obsidian Night pure-black theme showing the 72px Lunar Icon Rail, Top Command Strip, Pulse Column, and side-by-side Moodle vs Gmail conflict inspector" width="1366" height="840" decoding="async" fetchpriority="high">
+          <img class="only-dawn" src="./assets/screenshots/radar-desktop-dawn.png" alt="QuizRadar v7.3 desktop Radar view in Solar Dawn light theme showing the 72px Lunar Icon Rail, Top Command Strip, Pulse Column, and side-by-side Moodle vs Gmail conflict inspector" width="1366" height="840" decoding="async" fetchpriority="high">
         </figure>
       </div>
     </section>
@@ -230,8 +231,8 @@
             </div>
             <p>Track attendance threshold alerts, inspect TA feedback, and slide your target grade against real syllabus weights to see the exact score needed on remaining work.</p>
             <div class="bento-frame">
-              <img class="only-dark" src="./assets/screenshots/courses-desktop-night.png" alt="QuizRadar v7.3 Courses and Gradebook view in Obsidian Night showing attendance alert, collapsible Labs Quizzes and Portfolio, Total Coursework, and What-If final exam calculator" width="1366" height="840" loading="lazy">
-              <img class="only-dawn" src="./assets/screenshots/courses-desktop-dawn.png" alt="QuizRadar v7.3 Courses and Gradebook view in Solar Dawn showing attendance alert, collapsible Labs Quizzes and Portfolio, Total Coursework, and What-If final exam calculator" width="1366" height="840" loading="lazy">
+              <img class="only-dark" src="./assets/screenshots/courses-desktop-night.png" alt="QuizRadar v7.3 Courses and Gradebook view in Obsidian Night showing attendance alert, collapsible Labs Quizzes and Portfolio, Total Coursework, and What-If final exam calculator" width="1366" height="840" loading="lazy" decoding="async">
+              <img class="only-dawn" src="./assets/screenshots/courses-desktop-dawn.png" alt="QuizRadar v7.3 Courses and Gradebook view in Solar Dawn showing attendance alert, collapsible Labs Quizzes and Portfolio, Total Coursework, and What-If final exam calculator" width="1366" height="840" loading="lazy" decoding="async">
             </div>
           </article>
 
@@ -243,8 +244,8 @@
             <p>One-handed mobile navigation, Share Sheet offline ML Kit OCR, Quiet Hours channels, and a home-screen glance widget for your next class and exams.</p>
             <div class="phone-bezel">
               <div class="phone-screen">
-                <img class="only-dark" src="./assets/screenshots/radar-mobile-night.png" alt="QuizRadar v7.3 Android mobile Radar view in Obsidian Night showing starry Next-Up hero, pill filters, and floating dock" width="390" height="844" loading="lazy">
-                <img class="only-dawn" src="./assets/screenshots/radar-mobile-dawn.png" alt="QuizRadar v7.3 Android mobile Radar view in Solar Dawn showing starry Next-Up hero, pill filters, and floating dock" width="390" height="844" loading="lazy">
+                <img class="only-dark" src="./assets/screenshots/radar-mobile-night.png" alt="QuizRadar v7.3 Android mobile Radar view in Obsidian Night showing starry Next-Up hero, pill filters, and floating dock" width="390" height="844" loading="lazy" decoding="async">
+                <img class="only-dawn" src="./assets/screenshots/radar-mobile-dawn.png" alt="QuizRadar v7.3 Android mobile Radar view in Solar Dawn showing starry Next-Up hero, pill filters, and floating dock" width="390" height="844" loading="lazy" decoding="async">
               </div>
             </div>
           </article>
@@ -256,8 +257,8 @@
             </div>
             <p>Timed assessments appear right in their hourly slot beside classes with side-by-side lane splitting. Cancel or move a single session without editing your recurring weekly template.</p>
             <div class="bento-frame">
-              <img class="only-dark" src="./assets/screenshots/schedule-desktop-night.png" alt="QuizRadar v7.3 desktop weekly Schedule in Obsidian Night showing the Lunar Rail, calendar side panel, classes, moved-session provenance, and timed Midterm Exam tile" width="1366" height="840" loading="lazy">
-              <img class="only-dawn" src="./assets/screenshots/schedule-desktop-dawn.png" alt="QuizRadar v7.3 desktop weekly Schedule in Solar Dawn showing the Lunar Rail, calendar side panel, classes, moved-session provenance, and timed Midterm Exam tile" width="1366" height="840" loading="lazy">
+              <img class="only-dark" src="./assets/screenshots/schedule-desktop-night.png" alt="QuizRadar v7.3 desktop weekly Schedule in Obsidian Night showing the Lunar Rail, calendar side panel, classes, moved-session provenance, and timed Midterm Exam tile" width="1366" height="840" loading="lazy" decoding="async">
+              <img class="only-dawn" src="./assets/screenshots/schedule-desktop-dawn.png" alt="QuizRadar v7.3 desktop weekly Schedule in Solar Dawn showing the Lunar Rail, calendar side panel, classes, moved-session provenance, and timed Midterm Exam tile" width="1366" height="840" loading="lazy" decoding="async">
             </div>
           </article>
 
@@ -268,20 +269,20 @@
             </div>
             <p>Jump to any course, exam, semester, or theme without lifting your hands from the keyboard, and read sync status directly from the Windows taskbar tray icon.</p>
             <div class="palette-crop">
-              <img class="only-dark" src="./assets/screenshots/palette-desktop-night.png" alt="QuizRadar Ctrl+K Command Palette in Obsidian Night showing keyboard-first course and action search" width="1280" height="840" loading="lazy">
-              <img class="only-dawn" src="./assets/screenshots/palette-desktop-dawn.png" alt="QuizRadar Ctrl+K Command Palette in Solar Dawn showing keyboard-first course and action search" width="1280" height="840" loading="lazy">
+              <img class="only-dark" src="./assets/screenshots/palette-desktop-night.png" alt="QuizRadar Ctrl+K Command Palette in Obsidian Night showing keyboard-first course and action search" width="1280" height="840" loading="lazy" decoding="async">
+              <img class="only-dawn" src="./assets/screenshots/palette-desktop-dawn.png" alt="QuizRadar Ctrl+K Command Palette in Solar Dawn showing keyboard-first course and action search" width="1280" height="840" loading="lazy" decoding="async">
             </div>
             <div class="tray-showcase" aria-label="Windows 3-state system tray icons">
               <span class="tray-pill">
-                <img src="./assets/tray/tray_idle_48.png" alt="Idle Windows tray icon" width="20" height="20" loading="lazy">
+                <img src="./assets/tray/tray_idle_48.png" alt="Idle Windows tray icon" width="20" height="20" loading="lazy" decoding="async">
                 <span>Idle</span>
               </span>
               <span class="tray-pill">
-                <img src="./assets/tray/tray_syncing_48.png" alt="Syncing Windows tray icon" width="20" height="20" loading="lazy">
+                <img src="./assets/tray/tray_syncing_48.png" alt="Syncing Windows tray icon" width="20" height="20" loading="lazy" decoding="async">
                 <span>Syncing</span>
               </span>
               <span class="tray-pill">
-                <img src="./assets/tray/tray_attention_48.png" alt="Attention Windows tray icon" width="20" height="20" loading="lazy">
+                <img src="./assets/tray/tray_attention_48.png" alt="Attention Windows tray icon" width="20" height="20" loading="lazy" decoding="async">
                 <span>Attention</span>
               </span>
             </div>
@@ -323,7 +324,7 @@
         <div class="launchpad">
           <div class="canopy-stars" aria-hidden="true"></div>
           <div class="canopy-inner">
-            <img class="launchpad-logo" src="./assets/brand/favicon.svg" alt="QuizRadar Calendar-Radar emblem" width="56" height="56" loading="lazy">
+            <img class="launchpad-logo" src="./assets/brand/favicon.svg" alt="QuizRadar Calendar-Radar emblem" width="56" height="56" loading="lazy" decoding="async">
             <h2>Download QuizRadar for Windows and Android</h2>
             <p>Native portable Windows x64 and Android arm64 releases published directly on GitHub Releases with SHA-256 checksum verification.</p>
             <div class="btn-row canopy-actions">
@@ -339,7 +340,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-brand">
-        <img class="brand-mark" src="./assets/brand/favicon.svg" alt="" width="24" height="24" loading="lazy">
+        <img class="brand-mark" src="./assets/brand/favicon.svg" alt="" width="24" height="24" loading="lazy" decoding="async">
         <span>QuizRadar · Local-first academic radar for Windows and Android.</span>
       </div>
       <div class="footer-links">

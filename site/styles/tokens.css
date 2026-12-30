@@ -208,6 +208,11 @@ figure {
   .docs-mobile-nav {
     display: none !important;
   }
+  .section,
+  .release-entry,
+  .doc-grid {
+    content-visibility: visible;
+  }
   body {
     background: #ffffff;
     color: #111111;

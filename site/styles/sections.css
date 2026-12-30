@@ -210,6 +210,8 @@
 .section {
   padding: 68px 0;
   border-bottom: 1px solid var(--hairline);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
 }
 
 .section-head {

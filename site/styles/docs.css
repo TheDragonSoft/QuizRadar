@@ -223,6 +223,8 @@ code {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-top: 20px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
 }
 
 .doc-card {
@@ -254,6 +256,8 @@ code {
 .release-entry {
   padding: 28px 0;
   border-bottom: 1px solid var(--hairline);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
 }
 
 .release-entry:last-child {

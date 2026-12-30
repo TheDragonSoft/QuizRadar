@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quizradar/core/db/in_memory_store.dart';
 import 'package:quizradar/core/models/models.dart';
+import 'package:quizradar/core/perf/perf_monitor.dart';
 import 'package:quizradar/platform/notifications.dart';
 import 'package:quizradar/platform/secure_store.dart';
 import 'package:quizradar/state/app_controller.dart';
@@ -269,11 +270,14 @@ void main() {
       addTearDown(container.dispose);
 
       // Measure cold boot across all notifiers
+      PerfMonitor.instance.reset();
       final swBoot = Stopwatch()..start();
       final state = await container.read(appControllerProvider.future);
       swBoot.stop();
       expect(state.courses.length, 12);
       expect(state.assessments.length, 120);
+      expect(identical(state.schedule, state.schedule), isTrue);
+      expect(PerfMonitor.instance.span('startup.app_controller_boot')?.count, greaterThanOrEqualTo(1));
 
       PerfBenchReporter.reportValue(
         'startup.cold_boot_db_reads',
@@ -288,11 +292,19 @@ void main() {
         unit: 'ms',
       );
 
-      // Measure single-item togglePin DB read storm
+      final wasPinned = assessments.first.isPinned;
+      // Measure single-item togglePin DB read storm (must be 0 DB reads!)
       store.resetCounts();
       final swPin = Stopwatch()..start();
       await container.read(radarNotifierProvider.notifier).togglePin(assessments.first.id);
       swPin.stop();
+      expect(store.readCalls, 0);
+      final afterPin = container.read(appControllerProvider).requireValue;
+      expect(
+        afterPin.assessments.firstWhere((a) => a.id == assessments.first.id).isPinned,
+        !wasPinned,
+      );
+      expect(identical(afterPin.schedule, state.schedule), isTrue);
 
       PerfBenchReporter.reportValue(
         'state.toggle_pin_db_reads',
@@ -308,7 +320,75 @@ void main() {
       );
     });
 
+    test('In-memory patching avoids reload storms across RadarNotifier and CoursesNotifier mutations', () async {
+      final store = _CountingStore();
+      await store.saveSemester(const Semester(id: 'sem_1', name: 'Spring 2027', isActive: true));
+      await store.switchActiveSemester('sem_1');
+      final course = const Course(id: 'CS101', name: 'Algorithms', semesterId: 'sem_1');
+      await store.saveCourse(course);
+      const slot = ScheduleSlot(id: 'sl_1', courseId: 'CS101', dayIndex: 1, startTime: '09:00', endTime: '10:30');
+      await store.saveSlot(slot);
+      const item = Assessment(
+        id: 'a_1', semesterId: 'sem_1', courseId: 'CS101', courseName: 'Algorithms',
+        title: 'Quiz 1', type: AssessmentType.classQuiz, source: AssessmentSource.moodle,
+        dateIso: '2027-04-10', startTime: '10:00',
+      );
+      await store.upsertAssessments([item]);
+
+      final container = ProviderContainer(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          secureStoreProvider.overrideWithValue(SecureSecretStore(_CountingSecureStorage())),
+          notificationServiceProvider.overrideWithValue(_NoopNotifications()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(appControllerProvider.future);
+      final radar = container.read(radarNotifierProvider.notifier);
+      final courses = container.read(coursesNotifierProvider.notifier);
+
+      store.resetCounts();
+      await radar.togglePin('a_1');
+      await radar.addCustomChecklistItem('a_1', 'Review graphs');
+      final addedCk = container.read(radarNotifierProvider).requireValue.checklistItems.first;
+      await radar.deleteChecklistItem(addedCk.id);
+      await radar.saveNotes('a_1', 'Bring calculator');
+      await radar.editAssessment(assessmentId: 'a_1', room: 'Hall B');
+      final subUndo = await radar.markSubmitted('a_1');
+      await radar.restoreAssessment(subUndo);
+      final disUndo = await radar.dismissAssessment('a_1');
+      await radar.restoreAssessment(disUndo);
+      await radar.saveOverride(
+        const AssessmentOverride(
+          assessmentId: 'a_1',
+          userNotes: 'Updated note',
+          updatedAtIso: '2027-04-01T10:00:00Z',
+        ),
+      );
+      const customEv = CustomCalendarEvent(id: 'ev_1', title: 'Study Group', dateIso: '2027-04-09');
+      await radar.saveCustomEvent(customEv);
+      await radar.deleteCustomEvent('ev_1');
+
+      await courses.editCourse(courseId: 'CS101', name: 'Algorithms & Data Structures');
+      await courses.saveCourse(const Course(id: 'CS202', name: 'Operating Systems', semesterId: 'sem_1'));
+      const slot2 = ScheduleSlot(id: 'sl_2', courseId: 'CS202', dayIndex: 2, startTime: '11:00', endTime: '12:30');
+      await courses.saveSlot(slot2);
+      const ex = ScheduleException(id: 'ex_1', slotId: 'sl_2', dateIso: '2027-04-06', kind: ScheduleExceptionKind.cancelled);
+      await courses.saveException(ex);
+      await courses.deleteException('ex_1');
+      await courses.deleteSlot('sl_2');
+
+      expect(store.readCalls, 0);
+      final finalState = container.read(appControllerProvider).requireValue;
+      expect(finalState.courses.map((c) => c.id), containsAll(['CS101', 'CS202']));
+      expect(finalState.courses.firstWhere((c) => c.id == 'CS101').name, 'Algorithms & Data Structures');
+      expect(finalState.overrides['a_1']?.userNotes, 'Updated note');
+      expect(finalState.assessments.first.room, 'Hall B');
+    });
+
     test('SecureSecretStore repeated read IPC count (20 reads)', () async {
+      PerfMonitor.instance.reset();
       final fakeStorage = _CountingSecureStorage();
       final secrets = SecureSecretStore(fakeStorage);
 
@@ -319,10 +399,24 @@ void main() {
         expect(await secrets.readGeminiApiKey(), 'tok_gemini');
       }
 
+      final ipcsAfter20Reads = fakeStorage.readIpcCount;
+      expect(ipcsAfter20Reads, lessThanOrEqualTo(4));
+      expect(PerfMonitor.instance.span('platform.secure_store_read')?.count, 20);
+
+      // Verify write-through update, clear invalidation, and null-miss caching
+      await secrets.writeMoodleToken('tok_moodle_v2');
+      expect(await secrets.readMoodleToken(), 'tok_moodle_v2');
+      await secrets.clearMoodleToken();
+      expect(await secrets.readMoodleToken(), isNull);
+      expect(fakeStorage.readIpcCount, ipcsAfter20Reads);
+      expect(await secrets.readGmailExpiresAtEpoch(), isNull);
+      expect(await secrets.readGmailExpiresAtEpoch(), isNull);
+      expect(fakeStorage.readIpcCount, ipcsAfter20Reads + 1);
+
       PerfBenchReporter.reportValue(
         'platform.secure_store_20_reads_ipcs',
         domain: 'startup_platform',
-        value: fakeStorage.readIpcCount,
+        value: ipcsAfter20Reads,
         unit: 'ipcs',
       );
     });
@@ -357,16 +451,20 @@ void main() {
       );
       expect(firstCount, greaterThan(0));
 
-      // Second sync with IDENTICAL assessments should ideally issue 0 IPCs!
+      // Second sync with IDENTICAL assessments must issue 0 IPCs!
+      PerfMonitor.instance.reset();
       plugin.cancelCalls = 0;
       plugin.scheduleCalls = 0;
-      await svc.syncExamReminders(
+      final secondCount = await svc.syncExamReminders(
         upcoming,
         enabled: true,
         nowLocal: nowLocal,
         config: const QuietHoursConfig(enabled: false),
         courses: courses,
       );
+      expect(secondCount, firstCount);
+      expect(plugin.cancelCalls + plugin.scheduleCalls, 0);
+      expect(PerfMonitor.instance.span('platform.notifications_sync')?.count, 1);
 
       PerfBenchReporter.reportValue(
         'platform.notifications_unchanged_ipcs',
@@ -374,6 +472,36 @@ void main() {
         value: plugin.cancelCalls + plugin.scheduleCalls,
         unit: 'ipcs',
       );
+
+      // Modifying 1 assessment reschedules only its changed reminders (0 cancels)
+      final modified = [
+        upcoming.first.copyWith(room: 'Hall Z'),
+        ...upcoming.skip(1),
+      ];
+      plugin.cancelCalls = 0;
+      plugin.scheduleCalls = 0;
+      await svc.syncExamReminders(
+        modified,
+        enabled: true,
+        nowLocal: nowLocal,
+        config: const QuietHoursConfig(enabled: false),
+        courses: courses,
+      );
+      expect(plugin.cancelCalls, 0);
+      expect(plugin.scheduleCalls, 3); // 48h, 24h, 2h for rem_0 only
+
+      // Removing 1 assessment cancels only its reminders and schedules 0
+      plugin.cancelCalls = 0;
+      plugin.scheduleCalls = 0;
+      await svc.syncExamReminders(
+        modified.skip(1).toList(),
+        enabled: true,
+        nowLocal: nowLocal,
+        config: const QuietHoursConfig(enabled: false),
+        courses: courses,
+      );
+      expect(plugin.cancelCalls, 3);
+      expect(plugin.scheduleCalls, lessThanOrEqualTo(3)); // may backfill up to maxScheduledReminders
     });
   });
 }

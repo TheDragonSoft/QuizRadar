@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/ai/ocr_confidence_scorer.dart';
 import '../core/models/models.dart';
+import '../core/perf/perf_monitor.dart';
 import 'app_state.dart';
 import 'app_state_composer.dart';
 import 'auth_notifier.dart';
@@ -36,20 +37,33 @@ class AppController extends AsyncNotifier<AppState> {
     ref.onDispose(() => _disposed = true);
     _wireListeners();
 
-    final sem = await ref.read(semesterNotifierProvider.future);
-    final settings = await ref.read(settingsNotifierProvider.future);
-    final auth = await ref.read(authNotifierProvider.future);
-    final courses = await ref.read(coursesNotifierProvider.future);
-    final radar = await ref.read(radarNotifierProvider.future);
-    final sync = await ref.read(syncNotifierProvider.future);
+    return PerfMonitor.instance.measureAsync(
+      'startup.app_controller_boot',
+      PerfCategory.startup,
+      () async {
+        final semFuture = ref.read(semesterNotifierProvider.future);
+        final settingsFuture = ref.read(settingsNotifierProvider.future);
+        final authFuture = ref.read(authNotifierProvider.future);
+        final syncFuture = ref.read(syncNotifierProvider.future);
 
-    return composeAppState(
-      sem: sem,
-      settings: settings,
-      auth: auth,
-      courses: courses,
-      radar: radar,
-      sync: sync,
+        final sem = await semFuture;
+        final wave = await Future.wait<Object>([
+          ref.read(coursesNotifierProvider.future),
+          ref.read(radarNotifierProvider.future),
+          settingsFuture,
+          authFuture,
+          syncFuture,
+        ]);
+
+        return composeAppState(
+          sem: sem,
+          courses: wave[0] as CoursesState,
+          radar: wave[1] as RadarState,
+          settings: wave[2] as SettingsState,
+          auth: wave[3] as AuthState,
+          sync: wave[4] as SyncState,
+        );
+      },
     );
   }
 

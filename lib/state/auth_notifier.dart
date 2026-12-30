@@ -70,22 +70,26 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     _disposed = false;
     ref.onDispose(() => _disposed = true);
 
-    final moodleUrl = await _db.getConfig('moodle_url');
-    final moodleSiteName = await _db.getConfig('moodle_site_name');
-    final googleClientId = await _db.getConfig('google_client_id');
-    final gmailEmail = await _db.getConfig('gmail_email');
-    final hasMoodleToken =
-        (await _secrets.readMoodleToken())?.isNotEmpty ?? false;
+    final vals = await Future.wait<String?>([
+      _db.getConfig('moodle_url'),
+      _db.getConfig('moodle_site_name'),
+      _db.getConfig('google_client_id'),
+      _db.getConfig('gmail_email'),
+      _secrets.readMoodleToken(),
+      _secrets.readGmailAccessToken(),
+    ]);
+    final moodleUrl = vals[0];
+    final hasMoodleToken = vals[4]?.isNotEmpty ?? false;
     final hasGmailToken =
-        ((await _secrets.readGmailAccessToken())?.isNotEmpty ?? false) ||
+        (vals[5]?.isNotEmpty ?? false) ||
         ((await _secrets.readGmailRefreshToken())?.isNotEmpty ?? false);
 
     return AuthState(
       moodleUrl: moodleUrl,
-      moodleSiteName: moodleSiteName,
+      moodleSiteName: vals[1],
       moodleConnected: hasMoodleToken && (moodleUrl?.isNotEmpty ?? false),
-      googleClientId: googleClientId,
-      gmailEmail: gmailEmail,
+      googleClientId: vals[2],
+      gmailEmail: vals[3],
       gmailConnected: hasGmailToken,
     );
   }

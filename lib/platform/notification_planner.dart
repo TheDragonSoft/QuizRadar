@@ -8,10 +8,11 @@ export 'quiet_hours_config.dart';
 /// Strictly honors Honesty Doctrine (`INV-01`) and Subject Names First (`INV-05`).
 class NotificationPlanner {
   static const int maxScheduledReminders = 24;
+  static final RegExp _hmRegex = RegExp(r'^(\d{1,2}):(\d{2})$');
 
   static (int, int)? parseHm(String? raw) {
     if (raw == null) return null;
-    final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(raw.trim());
+    final m = _hmRegex.firstMatch(raw.trim());
     if (m == null) return null;
     final h = int.parse(m.group(1)!);
     final min = int.parse(m.group(2)!);

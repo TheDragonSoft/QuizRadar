@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
@@ -208,7 +209,7 @@ class AppUpdater {
         },
       );
     } on DioException catch (_) {
-      if (file.existsSync()) {
+      if (await file.exists()) {
         try { await file.delete(); } catch (_) {}
       }
       throw const UpdateException(
@@ -225,8 +226,8 @@ class AppUpdater {
       );
     }
 
-    final digest = await sha256.bind(file.openRead()).first;
-    if (digest.toString().toLowerCase() != release.sha256Hex) {
+    final actualHex = await _computeSha256Hex(file.path);
+    if (actualHex != release.sha256Hex) {
       await file.delete();
       throw const UpdateException(
         UpdateErrorCode.integrity,
@@ -235,6 +236,12 @@ class AppUpdater {
     }
     return file;
   }
+
+  static Future<String> _computeSha256Hex(String filePath) =>
+      Isolate.run(() async {
+        final digest = await sha256.bind(File(filePath).openRead()).first;
+        return digest.toString().toLowerCase();
+      });
 
   static bool isNewerVersion(String latest, String current) {
     final a = _parseSemver(latest);

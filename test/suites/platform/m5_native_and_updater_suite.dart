@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quizradar/core/db/app_store.dart';
@@ -94,6 +95,49 @@ void main() {
       final payload = AndroidWidgetService.buildWidgetPayload(state, now, maxAssessments: 3);
       expect(payload['state'], 'empty_day');
       expect(payload['emptyMessage'], 'Clear sky — nothing upcoming');
+    });
+
+    test('sync skips MethodChannel invoke when input slice is unchanged', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('com.quizradar.app/widget_test_dedupe');
+      var invokeCount = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        invokeCount++;
+        return null;
+      });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+
+      final service = AndroidWidgetService(channel: channel, supportedOverride: true);
+      final now = DateTime(2027, 4, 5, 8, 0);
+      const base = AppState(
+        moodleConnected: true,
+        courses: [Course(id: 'CSE241', name: 'Electronic Design Automation')],
+      );
+      await service.sync(base, now: now);
+      expect(invokeCount, 1);
+
+      // Unrelated state mutation (themeMode) within same minute must short-circuit
+      await service.sync(base.copyWith(themeMode: AppThemeMode.solarDawn), now: now);
+      expect(invokeCount, 1);
+
+      // Adding an assessment triggers a single update
+      await service.sync(
+        base.copyWith(
+          assessments: const [
+            Assessment(
+              id: 'a1', courseId: 'CSE241', title: 'Quiz 1',
+              type: AssessmentType.classQuiz, source: AssessmentSource.manual,
+              dateIso: '2027-04-06',
+            ),
+          ],
+        ),
+        now: now,
+      );
+      expect(invokeCount, 2);
     });
   });
 
@@ -198,6 +242,42 @@ void main() {
       final included = await updater.checkForUpdate('7.0.0', includePreReleases: true);
       expect(included?.version, '7.1.0-beta.1');
       expect(included?.isPreRelease, isTrue);
+    });
+
+    test('downloadVerified verifies SHA-256 in isolate and deletes file on mismatch', () async {
+      final tmpDir = await Directory.systemTemp.createTemp('qr_updater_iso_');
+      addTearDown(() => tmpDir.delete(recursive: true));
+
+      final payloadBytes = Uint8List.fromList(utf8.encode('quizradar installer binary payload'));
+      final validSha = sha256.convert(payloadBytes).toString().toLowerCase();
+      final dio = Dio()
+        ..httpClientAdapter = _StubAdapter(
+          (_) async => ResponseBody.fromBytes(payloadBytes, 200),
+        );
+      final updater = AppUpdater(dio: dio, downloadDirectory: tmpDir);
+
+      final good = await updater.downloadVerified(
+        ReleaseInfo(
+          version: '7.2.0',
+          notes: 'Release',
+          downloadUrl: 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v7.2.0/app.zip',
+          sha256Hex: validSha,
+        ),
+      );
+      expect(await good.exists(), isTrue);
+
+      await expectLater(
+        () => updater.downloadVerified(
+          const ReleaseInfo(
+            version: '7.2.1',
+            notes: 'Corrupted',
+            downloadUrl: 'https://github.com/TheDragonSoft/QuizRadar/releases/download/v7.2.1/app.zip',
+            sha256Hex: '0000000000000000000000000000000000000000000000000000000000000000',
+          ),
+        ),
+        throwsA(isA<UpdateException>().having((e) => e.code, 'code', UpdateErrorCode.integrity)),
+      );
+      expect(await File('${tmpDir.path}/quizradar_7.2.1.zip').exists(), isFalse);
     });
   });
 

@@ -61,11 +61,8 @@ class RadarActions {
     String? notes,
   }) async {
     validateManualAssessment(
-      title: title,
-      dateIso: dateIso,
-      startTime: startTime,
-      endTime: endTime,
-      weightPercent: weightPercent,
+      title: title, dateIso: dateIso, startTime: startTime,
+      endTime: endTime, weightPercent: weightPercent,
     );
     final nowIso = DateTime.now().toUtc().toIso8601String();
     final id = 'manual_${DateTime.now().microsecondsSinceEpoch}';
@@ -100,7 +97,7 @@ class RadarActions {
   }
 
   /// Applies validated field-level edit (`UC-04.4`) & clears `conflicted` state.
-  Future<Assessment> editAssessment({
+  Future<({Assessment assessment, AssessmentOverride? override})> editAssessment({
     required Assessment current,
     AssessmentOverride? existingOverride,
     String? title,
@@ -123,11 +120,8 @@ class RadarActions {
     final effWeight = weightPercent ?? current.weightPercent;
 
     validateManualAssessment(
-      title: effTitle,
-      dateIso: effDate,
-      startTime: effStart,
-      endTime: effEnd,
-      weightPercent: effWeight,
+      title: effTitle, dateIso: effDate, startTime: effStart,
+      endTime: effEnd, weightPercent: effWeight,
     );
 
     final nowIso = DateTime.now().toUtc().toIso8601String();
@@ -139,43 +133,37 @@ class RadarActions {
               : curState);
 
     final updated = current.copyWith(
-      title: effTitle,
-      type: type ?? current.type,
-      dateIso: effDate,
-      clearDateIso: effDate == null,
-      startTime: effStart,
-      clearStartTime: effStart == null,
-      endTime: effEnd,
-      clearEndTime: effEnd == null,
-      room: effRoom,
-      clearRoom: effRoom == null,
-      weightPercent: effWeight,
-      lifecycleState: nextState,
+      title: effTitle, type: type ?? current.type,
+      dateIso: effDate, clearDateIso: effDate == null,
+      startTime: effStart, clearStartTime: effStart == null,
+      endTime: effEnd, clearEndTime: effEnd == null,
+      room: effRoom, clearRoom: effRoom == null,
+      weightPercent: effWeight, lifecycleState: nextState,
       confidence: curState == AssessmentLifecycleState.conflicted ? ConfidenceTier.manual : current.confidence,
       updatedAtIso: nowIso,
     );
     await _db.upsertAssessments([updated]);
 
+    AssessmentOverride? savedOverride;
     if (current.source != AssessmentSource.manual) {
       final fields = Map<String, dynamic>.from(existingOverride?.overriddenFields ?? const {});
       if (updated.dateIso != current.dateIso) fields['dateIso'] = updated.dateIso;
       if (updated.startTime != current.startTime) fields['startTime'] = updated.startTime;
       if (updated.room != current.room) fields['room'] = updated.room;
-      await _db.saveOverride(
-        AssessmentOverride(
-          assessmentId: current.id,
-          overriddenFields: fields,
-          userNotes: existingOverride?.userNotes,
-          updatedAtIso: nowIso,
-        ),
+      savedOverride = AssessmentOverride(
+        assessmentId: current.id,
+        overriddenFields: fields,
+        userNotes: existingOverride?.userNotes,
+        updatedAtIso: nowIso,
       );
+      await _db.saveOverride(savedOverride);
     }
-    return updated;
+    return (assessment: updated, override: savedOverride);
   }
 
   /// Resets evidence-backed field overrides back to source truth (`UC-04.5`),
   /// properly clearing `null` fields and recomputing lifecycle & confidence.
-  Future<Assessment> resetOverrides({
+  Future<({Assessment assessment, AssessmentOverride? override})> resetOverrides({
     required Assessment current,
     required AssessmentOverride override,
     required List<AssessmentEvidence> evidence,
@@ -214,19 +202,19 @@ class RadarActions {
       updatedAtIso: nowIso,
     );
     await _db.upsertAssessments([restored]);
+    AssessmentOverride? remainingOverride;
     if (clearNotes || override.userNotes == null) {
       await _db.deleteOverride(current.id);
     } else {
-      await _db.saveOverride(
-        AssessmentOverride(
-          assessmentId: current.id,
-          overriddenFields: const {},
-          userNotes: override.userNotes,
-          updatedAtIso: nowIso,
-        ),
+      remainingOverride = AssessmentOverride(
+        assessmentId: current.id,
+        overriddenFields: const {},
+        userNotes: override.userNotes,
+        updatedAtIso: nowIso,
       );
+      await _db.saveOverride(remainingOverride);
     }
-    return restored;
+    return (assessment: restored, override: remainingOverride);
   }
 
   Future<ResolutionResult> resolveConflict({
@@ -277,23 +265,27 @@ class RadarActions {
     }
   }
 
-  Future<void> addCustomChecklistItem({required String assessmentId, required String text, required int sortOrder}) async {
+  Future<ChecklistItem> addCustomChecklistItem({required String assessmentId, required String text, required int sortOrder}) async {
     final clean = text.trim();
     if (clean.isEmpty || clean.length > 140) {
       throw const FieldValidationException({'text': 'Enter a prep item (1–140 characters).'});
     }
     final key = topicKeyFor(assessmentId, clean);
-    await _db.upsertChecklistItem(ChecklistItem(id: 'ck_$key', assessmentId: assessmentId, topicKey: key, text: clean, sortOrder: sortOrder));
+    final item = ChecklistItem(id: 'ck_$key', assessmentId: assessmentId, topicKey: key, text: clean, sortOrder: sortOrder);
+    await _db.upsertChecklistItem(item);
+    return item;
   }
 
-  Future<void> saveNotes({required String assessmentId, required String? notes, AssessmentOverride? previous}) async {
+  Future<AssessmentOverride> saveNotes({required String assessmentId, required String? notes, AssessmentOverride? previous}) async {
     final clean = notes?.trim();
-    await _db.saveOverride(AssessmentOverride(
+    final saved = AssessmentOverride(
       assessmentId: assessmentId,
       overriddenFields: previous?.overriddenFields ?? const {},
       userNotes: (clean == null || clean.isEmpty) ? null : clean,
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
-    ));
+    );
+    await _db.saveOverride(saved);
+    return saved;
   }
 
   static String? _opt(String? v) => (v == null || v.trim().isEmpty) ? null : v.trim();

@@ -27,7 +27,7 @@ class SyncNotifier extends AsyncNotifier<SyncState> {
   final Set<String> _pendingSources = <String>{};
   Completer<void>? _activeWaveCompleter;
   Completer<void>? _nextWaveCompleter;
-  CancelToken? _activeCancelToken;
+  final Map<String, CancelToken> _activeCancelTokens = <String, CancelToken>{};
   late SyncBackupOps _backupOps;
   late SyncWaveExecutor _waveExecutor;
 
@@ -44,8 +44,14 @@ class SyncNotifier extends AsyncNotifier<SyncState> {
       emitState: (next) {
         if (!_disposed) state = AsyncData(next);
       },
-      onActiveCancelToken: (tok) => _activeCancelToken = tok,
-      queuedForRemaining: _queuedSet,
+      onSourceCancelToken: (source, tok) {
+        if (tok == null) {
+          _activeCancelTokens.remove(source);
+        } else {
+          _activeCancelTokens[source] = tok;
+        }
+      },
+      queuedForWave: _queuedSet,
       hasMorePending: () => _pendingAll || _pendingSources.isNotEmpty,
       clearPendingOnOffline: () {
         _pendingAll = false;
@@ -54,15 +60,23 @@ class SyncNotifier extends AsyncNotifier<SyncState> {
     );
     ref.onDispose(() {
       _disposed = true;
-      _activeCancelToken?.cancel('disposed');
+      for (final tok in _activeCancelTokens.values.toList()) {
+        tok.cancel('disposed');
+      }
+      _activeCancelTokens.clear();
       _completeIfOpen(_activeWaveCompleter);
       _completeIfOpen(_nextWaveCompleter);
     });
     final health = SyncHealthPolicy(_db);
+    final (recentRuns, moodleExp, gmailExp) = await (
+      _db.loadSyncRuns(limit: 50),
+      health.isAuthExpired('moodle'),
+      health.isAuthExpired('gmail'),
+    ).wait;
     return SyncState(
-      recentRuns: await _db.loadSyncRuns(limit: 50),
-      moodleAuthExpired: await health.isAuthExpired('moodle'),
-      gmailAuthExpired: await health.isAuthExpired('gmail'),
+      recentRuns: recentRuns,
+      moodleAuthExpired: moodleExp,
+      gmailAuthExpired: gmailExp,
     );
   }
 
@@ -77,16 +91,21 @@ class SyncNotifier extends AsyncNotifier<SyncState> {
   }
 
   /// Cancels any active or queued sync for [source] (e.g., when disconnecting
-  /// a connector mid-wave so stale HTTP traffic stops immediately).
+  /// a connector mid-wave so stale HTTP traffic stops immediately while sibling
+  /// parallel sources continue cleanly).
   void cancelActiveSource(String source) {
     _pendingSources.remove(source);
+    _activeCancelTokens.remove(source)?.cancel('disconnected:$source');
     final cur = state.valueOrNull;
-    if (cur?.currentSyncSource == source) {
-      _activeCancelToken?.cancel('disconnected:$source');
-    }
-    if (!_disposed && cur != null && cur.queuedSources.contains(source)) {
-      final next = Set<String>.from(cur.queuedSources)..remove(source);
-      state = AsyncData(cur.copyWith(queuedSources: next));
+    if (!_disposed && cur != null && (cur.queuedSources.contains(source) || cur.activeSyncSources.contains(source))) {
+      final nextQueued = Set<String>.from(cur.queuedSources)..remove(source);
+      final nextActive = Set<String>.from(cur.activeSyncSources)..remove(source);
+      state = AsyncData(cur.copyWith(
+        queuedSources: nextQueued,
+        activeSyncSources: nextActive,
+        currentSyncSource: nextActive.length == 1 ? nextActive.first : null,
+        clearCurrentSource: nextActive.length != 1,
+      ));
     }
   }
 
@@ -157,25 +176,25 @@ class SyncNotifier extends AsyncNotifier<SyncState> {
       _pendingManual = false;
       _pendingSources.clear();
       _syncInFlight = false;
-      _activeCancelToken = null;
+      _activeCancelTokens.clear();
       _completeIfOpen(_activeWaveCompleter);
       _completeIfOpen(_nextWaveCompleter);
       _activeWaveCompleter = null;
       _nextWaveCompleter = null;
       final cur = state.valueOrNull;
-      if (!_disposed && cur != null && (cur.isSyncing || cur.queuedSources.isNotEmpty)) {
+      if (!_disposed && cur != null && (cur.isSyncing || cur.queuedSources.isNotEmpty || cur.activeSyncSources.isNotEmpty)) {
         state = AsyncData(cur.copyWith(
           isSyncing: false, clearActiveSource: true, clearCurrentSource: true,
-          queuedSources: const {},
+          activeSyncSources: const {}, queuedSources: const {},
         ));
       }
     }
   }
 
-  Set<String> _queuedSet(List<String> remainingInWave, {String? excludeSource}) {
-    final set = <String>{...remainingInWave, ..._pendingSources};
+  Set<String> _queuedSet({Set<String> excludeSources = const {}}) {
+    final set = <String>{..._pendingSources};
     if (_pendingAll) set.addAll(_sourceOrder);
-    if (excludeSource != null) set.remove(excludeSource);
+    set.removeAll(excludeSources);
     return set;
   }
 
@@ -185,6 +204,7 @@ class SyncNotifier extends AsyncNotifier<SyncState> {
     if (cur == null) return;
     final next = <String>{...cur.queuedSources, ..._pendingSources};
     if (_pendingAll) next.addAll(_sourceOrder);
+    next.removeAll(cur.activeSyncSources);
     next.remove(cur.currentSyncSource);
     state = AsyncData(cur.copyWith(queuedSources: next));
   }

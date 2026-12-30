@@ -70,15 +70,18 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     _disposed = false;
     ref.onDispose(() => _disposed = true);
 
-    final moodleUrl = await _db.getConfig('moodle_url');
-    final moodleSiteName = await _db.getConfig('moodle_site_name');
-    final googleClientId = await _db.getConfig('google_client_id');
-    final gmailEmail = await _db.getConfig('gmail_email');
-    final hasMoodleToken =
-        (await _secrets.readMoodleToken())?.isNotEmpty ?? false;
+    final (
+      moodleUrl, moodleSiteName, googleClientId, gmailEmail,
+      moodleToken, gmailAccessToken, gmailRefreshToken,
+    ) = await (
+      _db.getConfig('moodle_url'), _db.getConfig('moodle_site_name'),
+      _db.getConfig('google_client_id'), _db.getConfig('gmail_email'),
+      _secrets.readMoodleToken(), _secrets.readGmailAccessToken(),
+      _secrets.readGmailRefreshToken(),
+    ).wait;
+    final hasMoodleToken = moodleToken?.isNotEmpty ?? false;
     final hasGmailToken =
-        ((await _secrets.readGmailAccessToken())?.isNotEmpty ?? false) ||
-        ((await _secrets.readGmailRefreshToken())?.isNotEmpty ?? false);
+        (gmailAccessToken?.isNotEmpty ?? false) || (gmailRefreshToken?.isNotEmpty ?? false);
 
     return AuthState(
       moodleUrl: moodleUrl,
@@ -144,7 +147,6 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
   /// Disconnects Moodle; optionally removes single-source Moodle assessments
   /// while preserving manual items, overrides, corroborated items, and slots (`UC-05.2`).
   Future<int> disconnectMoodle({bool removeMoodleOnlyItems = false}) async {
-    ref.read(syncMutexProvider).bumpMutationEpoch();
     if (!_disposed) ref.read(syncNotifierProvider.notifier).cancelActiveSource('moodle');
     await _secrets.clearMoodleToken();
     await _db.deleteConfig('moodle_url');
@@ -221,7 +223,6 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
   /// Disconnects Google; optionally removes single-source Gmail assessments
   /// while preserving manual items, overrides, corroborated items, and slots (`UC-06.2`).
   Future<int> disconnectGoogle({bool removeGmailOnlyItems = false}) async {
-    ref.read(syncMutexProvider).bumpMutationEpoch();
     if (!_disposed) ref.read(syncNotifierProvider.notifier).cancelActiveSource('gmail');
     await _secrets.clearGmailTokens();
     await _db.deleteConfig('gmail_email');

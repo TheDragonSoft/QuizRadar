@@ -5,6 +5,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/models/models.dart';
+import '../core/util/async_mutex.dart';
 import 'notification_planner.dart';
 
 export 'notification_planner.dart';
@@ -30,6 +31,8 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin;
   final bool _customPlugin;
   final Set<int> _scheduledReminderIds = <int>{};
+  final AsyncMutex _reminderLock = AsyncMutex();
+  String? _lastScheduleFingerprint;
   Future<bool>? _initFuture;
   bool _initialized = false;
   static bool _tzInitialized = false;
@@ -49,25 +52,17 @@ class NotificationService {
         tz_data.initializeTimeZones();
         _tzInitialized = true;
       }
-      const androidSettings = AndroidInitializationSettings('@drawable/ic_stat_quizradar');
       const darwinSettings = DarwinInitializationSettings(
-        requestAlertPermission: false,
-        requestBadgePermission: false,
-        requestSoundPermission: false,
-      );
-      const linuxSettings = LinuxInitializationSettings(defaultActionName: 'Open QuizRadar');
-      const windowsSettings = WindowsInitializationSettings(
-        appName: 'QuizRadar',
-        appUserModelId: _windowsAppUserModelId,
-        guid: _windowsGuid,
-        groupName: 'quizradar',
+        requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false,
       );
       const initSettings = InitializationSettings(
-        android: androidSettings,
-        iOS: darwinSettings,
-        macOS: darwinSettings,
-        linux: linuxSettings,
-        windows: windowsSettings,
+        android: AndroidInitializationSettings('@drawable/ic_stat_quizradar'),
+        iOS: darwinSettings, macOS: darwinSettings,
+        linux: LinuxInitializationSettings(defaultActionName: 'Open QuizRadar'),
+        windows: WindowsInitializationSettings(
+          appName: 'QuizRadar', appUserModelId: _windowsAppUserModelId,
+          guid: _windowsGuid, groupName: 'quizradar',
+        ),
       );
       final ok = await _plugin.initialize(settings: initSettings);
       _initialized = ok ?? true;
@@ -130,16 +125,19 @@ class NotificationService {
 
   Future<void> cancelForAssessments(List<String> assessmentIds) async {
     if (_skipInTest || assessmentIds.isEmpty) return;
-    try {
-      await ensureInitialized();
-      for (final aId in assessmentIds) {
-        for (final kind in const ['48h', '24h', '2h']) {
-          final nid = NotificationPlanner.stableReminderId(aId, kind);
-          try { await _plugin.cancel(id: nid); } catch (_) {}
-          _scheduledReminderIds.remove(nid);
+    await _reminderLock.runExclusive(() async {
+      _lastScheduleFingerprint = null;
+      try {
+        await ensureInitialized();
+        for (final aId in assessmentIds) {
+          for (final kind in const ['48h', '24h', '2h']) {
+            final nid = NotificationPlanner.stableReminderId(aId, kind);
+            try { await _plugin.cancel(id: nid); } catch (_) {}
+            _scheduledReminderIds.remove(nid);
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    });
   }
 
   Future<int> syncExamReminders(
@@ -150,38 +148,42 @@ class NotificationService {
     List<Course> courses = const [],
   }) async {
     if (_skipInTest) return 0;
-    try {
-      await ensureInitialized();
-      for (final prevId in _scheduledReminderIds.toList()) {
-        try { await _plugin.cancel(id: prevId); } catch (_) {}
-      }
-      _scheduledReminderIds.clear();
-      if (!enabled) return 0;
+    return _reminderLock.runExclusive(() async {
+      try {
+        final items = enabled
+            ? buildExamReminders(assessments, nowLocal: nowLocal ?? DateTime.now(), config: config, courses: courses)
+            : const <ScheduledReminder>[];
+        final fingerprint = NotificationPlanner.scheduleFingerprint(enabled: enabled, items: items);
+        if (_lastScheduleFingerprint == fingerprint) return items.length;
 
-      final items = buildExamReminders(
-        assessments,
-        nowLocal: nowLocal ?? DateTime.now(),
-        config: config,
-        courses: courses,
-      );
-      final details = _reminderDetails();
-      for (final item in items) {
-        final tzWhen = tz.TZDateTime.from(item.scheduledAtUtc, tz.UTC);
-        await _plugin.zonedSchedule(
-          id: item.id,
-          title: item.title,
-          body: item.body,
-          scheduledDate: tzWhen,
-          notificationDetails: details,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          payload: 'assessment:${item.assessmentId}',
-        );
-        _scheduledReminderIds.add(item.id);
+        await ensureInitialized();
+        _lastScheduleFingerprint = null;
+        for (final prevId in _scheduledReminderIds.toList()) {
+          try { await _plugin.cancel(id: prevId); } catch (_) {}
+        }
+        _scheduledReminderIds.clear();
+        if (!enabled) {
+          _lastScheduleFingerprint = fingerprint;
+          return 0;
+        }
+
+        final details = _reminderDetails();
+        for (final item in items) {
+          await _plugin.zonedSchedule(
+            id: item.id, title: item.title, body: item.body,
+            scheduledDate: tz.TZDateTime.from(item.scheduledAtUtc, tz.UTC),
+            notificationDetails: details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            payload: 'assessment:${item.assessmentId}',
+          );
+          _scheduledReminderIds.add(item.id);
+        }
+        _lastScheduleFingerprint = fingerprint;
+        return items.length;
+      } catch (_) {
+        return 0;
       }
-      return items.length;
-    } catch (_) {
-      return 0;
-    }
+    });
   }
 
   /// Dispatches grouped change alerts immediately, or schedules 1 Morning Digest

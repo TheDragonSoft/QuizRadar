@@ -47,16 +47,17 @@ class CoursesNotifier extends AsyncNotifier<CoursesState> {
   }
 
   Future<CoursesState> _loadForSemester(String semesterId) async {
-    var courses = await _db.loadCourses(semesterId: semesterId);
+    final (loadedCourses, slots, allEx) = await (
+      _db.loadCourses(semesterId: semesterId), _db.loadSlots(semesterId: semesterId), _db.loadScheduleExceptions(),
+    ).wait;
+    var courses = loadedCourses;
     final colorized = assignDistinctCourseColors(courses);
     if (_colorsChanged(courses, colorized)) {
       await _db.saveCourses(colorized);
       courses = colorized;
     }
-    final slots = await _db.loadSlots(semesterId: semesterId);
     final slotIds = {for (final s in slots) s.id};
     final courseIds = {for (final c in courses) c.id};
-    final allEx = await _db.loadScheduleExceptions();
     return CoursesState(
       semesterId: semesterId,
       courses: courses,

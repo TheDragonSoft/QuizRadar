@@ -58,6 +58,7 @@ AppState composeAppState({
   isSyncing: sync.isSyncing,
   activeSyncSource: sync.activeSyncSource,
   currentSyncSource: sync.currentSyncSource,
+  activeSyncSources: sync.activeSyncSources,
   queuedSources: sync.queuedSources,
   lastSyncSummary: sync.lastSyncSummary,
   syncErrors: sync.syncErrors,

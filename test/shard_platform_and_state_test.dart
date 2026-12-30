@@ -12,6 +12,8 @@ import 'suites/state/m3_sync_and_disconnect_suite.dart'
     as m3_sync_and_disconnect;
 import 'suites/state/nonblocking_sync_and_queue_suite.dart'
     as nonblocking_sync_and_queue;
+import 'suites/state/parallel_sync_pipeline_suite.dart'
+    as parallel_sync_pipeline;
 import 'suites/state/semester_switch_isolation_suite.dart'
     as semester_switch_isolation;
 import 'suites/tray_and_background_sync_suite.dart'
@@ -26,6 +28,7 @@ void main() {
   group('security_and_updater', security_and_updater.main);
   group('state/m3_sync_and_disconnect', m3_sync_and_disconnect.main);
   group('state/nonblocking_sync_and_queue', nonblocking_sync_and_queue.main);
+  group('state/parallel_sync_pipeline', parallel_sync_pipeline.main);
   group('state/semester_switch_isolation', semester_switch_isolation.main);
   group('tray_and_background_sync', tray_and_background_sync.main);
 }

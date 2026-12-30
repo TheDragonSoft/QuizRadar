@@ -54,6 +54,28 @@ class NotificationPlanner {
     return 10000 + (hash % 10000);
   }
 
+  /// Deterministic schedule fingerprint over `(enabled, id, scheduledAtUtc, title, body)`
+  /// so OS cancel/re-schedule churn is skipped whenever reminders are unchanged.
+  static String scheduleFingerprint({
+    required bool enabled,
+    required List<ScheduledReminder> items,
+  }) {
+    if (!enabled) return 'disabled';
+    final buf = StringBuffer('enabled:${items.length}');
+    for (final item in items) {
+      buf
+        ..write('|')
+        ..write(item.id)
+        ..write('@')
+        ..write(item.scheduledAtUtc.microsecondsSinceEpoch)
+        ..write(':')
+        ..write(item.title)
+        ..write('\u001f')
+        ..write(item.body);
+    }
+    return buf.toString();
+  }
+
   /// Deterministic reminder planner supporting 48h (Midterms/Finals), 24h, and
   /// 2h (timed assessments only — never fabricates times on undated items).
   static List<ScheduledReminder> buildExamReminders(

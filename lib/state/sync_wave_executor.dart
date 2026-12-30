@@ -18,16 +18,17 @@ import 'sync_health_policy.dart';
 import 'sync_source_runners.dart';
 import 'sync_state.dart';
 
-/// Executes one single-flight sync wave inside `AsyncMutex` with per-source
-/// cooperative `CancelToken` timeouts and progressive UI reloads (`UC-10.1`).
+/// Executes one single-flight sync wave inside `AsyncMutex` with parallel
+/// multi-source network fetches, per-source cooperative `CancelToken` timeouts,
+/// serialized SQLite commits, and coalesced progressive UI reloads (`UC-10.1`).
 class SyncWaveExecutor {
   SyncWaveExecutor({
     required this.ref,
     required this.isDisposed,
     required this.readState,
     required this.emitState,
-    required this.onActiveCancelToken,
-    required this.queuedForRemaining,
+    required this.onSourceCancelToken,
+    required this.queuedForWave,
     required this.hasMorePending,
     required this.clearPendingOnOffline,
   });
@@ -36,8 +37,8 @@ class SyncWaveExecutor {
   final bool Function() isDisposed;
   final SyncState Function() readState;
   final void Function(SyncState next) emitState;
-  final void Function(CancelToken? token) onActiveCancelToken;
-  final Set<String> Function(List<String> remainingInWave, {String? excludeSource}) queuedForRemaining;
+  final void Function(String source, CancelToken? token) onSourceCancelToken;
+  final Set<String> Function({Set<String> excludeSources}) queuedForWave;
   final bool Function() hasMorePending;
   final void Function() clearPendingOnOffline;
 
@@ -82,7 +83,7 @@ class SyncWaveExecutor {
         if (!isDisposed()) {
           emitState(readState().copyWith(
             isSyncing: false, clearActiveSource: true, clearCurrentSource: true,
-            queuedSources: const {}, recentRuns: runs,
+            activeSyncSources: const {}, queuedSources: const {}, recentRuns: runs,
             lastSyncSummary: 'Offline — showing saved schedule',
           ));
         }
@@ -95,36 +96,41 @@ class SyncWaveExecutor {
       ];
       if (runnableSources.isEmpty) return;
 
+      final commitLock = AsyncMutex();
       final runners = SyncSourceRunners(
-        db: _db, secrets: _secrets, mutex: _mutex,
+        db: _db, secrets: _secrets, mutex: _mutex, commitLock: commitLock,
         moodle: ref.read(moodleClientProvider),
         gmail: ref.read(gmailClientProvider),
         ics: ref.read(icsClientProvider),
       );
       final errors = <String>[];
       final allNewChanges = <ChangeEvent>[];
+      final activeInWave = Set<String>.from(runnableSources);
+
+      if (!isDisposed()) {
+        emitState(readState().copyWith(
+          isSyncing: true,
+          activeSyncSource: activeLabel,
+          currentSyncSource: activeInWave.length == 1 ? activeInWave.first : null,
+          clearCurrentSource: activeInWave.length != 1,
+          activeSyncSources: Set<String>.from(activeInWave),
+          queuedSources: queuedForWave(excludeSources: activeInWave),
+          syncErrors: const [],
+        ));
+      }
 
       Future<void> runGuarded(
         String src,
-        List<String> remainingInWave,
-        Future<void> Function(CancelToken token, DateTime sourceStartUtc, List<ChangeEvent> srcChanges) fn,
+        Future<bool> Function(CancelToken token, DateTime sourceStartUtc, List<ChangeEvent> srcChanges) fn,
       ) async {
         final cancelToken = CancelToken();
         final sourceStartUtc = DateTime.now().toUtc();
-        onActiveCancelToken(cancelToken);
-        if (!isDisposed()) {
-          emitState(readState().copyWith(
-            isSyncing: true,
-            activeSyncSource: activeLabel,
-            currentSyncSource: src,
-            queuedSources: queuedForRemaining(remainingInWave, excludeSource: src),
-            syncErrors: List<String>.from(errors),
-          ));
-        }
+        onSourceCancelToken(src, cancelToken);
         final srcChanges = <ChangeEvent>[];
         final timeout = _sourceTimeout;
+        var dataChanged = false;
         try {
-          await fn(cancelToken, sourceStartUtc, srcChanges).timeout(
+          dataChanged = await fn(cancelToken, sourceStartUtc, srcChanges).timeout(
             timeout,
             onTimeout: () {
               cancelToken.cancel('timeout');
@@ -136,7 +142,8 @@ class SyncWaveExecutor {
           final secs = timeout.inSeconds;
           final label = src == 'ics' ? 'Calendar feeds' : '${src[0].toUpperCase()}${src.substring(1)}';
           errors.add('$label timed out after ${secs}s.');
-          if (!isDisposed() && _mutex.mutationEpoch == epochAtStart) {
+          await commitLock.runExclusive(() async {
+            if (isDisposed() || _mutex.mutationEpoch != epochAtStart) return;
             if (src != 'ics') await health.recordTransientFailure(src, sourceStartUtc);
             await _db.recordSyncRun(SyncRun(
               id: 'run_${src}_${DateTime.now().microsecondsSinceEpoch}',
@@ -145,89 +152,107 @@ class SyncWaveExecutor {
               finishedAtIso: DateTime.now().toUtc().toIso8601String(),
               errorCode: 'timeout', errorMessage: 'Request timed out after $secs seconds',
             ));
-          }
+          });
         } finally {
-          onActiveCancelToken(null);
+          onSourceCancelToken(src, null);
+          activeInWave.remove(src);
         }
 
         if (isDisposed()) return;
-        if (_mutex.mutationEpoch == epochAtStart && srcChanges.isNotEmpty) {
-          await _db.addChangeEvents(srcChanges);
-          allNewChanges.addAll(srcChanges);
-        }
-        await ref.read(coursesNotifierProvider.notifier).reload();
-        if (isDisposed()) return;
-        await ref.read(radarNotifierProvider.notifier).reload();
-        if (isDisposed()) return;
-        final runs = await _db.loadSyncRuns(limit: 50);
-        final moodleExp = await health.isAuthExpired('moodle');
-        final gmailExp = await health.isAuthExpired('gmail');
-        if (!isDisposed()) {
-          emitState(readState().copyWith(
-            recentRuns: runs,
-            syncErrors: List<String>.from(errors),
-            moodleAuthExpired: moodleExp,
-            gmailAuthExpired: gmailExp,
-            queuedSources: queuedForRemaining(remainingInWave, excludeSource: src),
+        await commitLock.runExclusive(() async {
+          if (isDisposed()) return;
+          if (_mutex.mutationEpoch == epochAtStart && srcChanges.isNotEmpty) {
+            await _db.addChangeEvents(srcChanges);
+            allNewChanges.addAll(srcChanges);
+          }
+          if (dataChanged || srcChanges.isNotEmpty) {
+            await (
+              ref.read(coursesNotifierProvider.notifier).reload(),
+              ref.read(radarNotifierProvider.notifier).reload(),
+            ).wait;
+          }
+          if (isDisposed()) return;
+          final (runs, moodleExp, gmailExp) = await (
+            _db.loadSyncRuns(limit: 50),
+            health.isAuthExpired('moodle'),
+            health.isAuthExpired('gmail'),
+          ).wait;
+          if (!isDisposed()) {
+            emitState(readState().copyWith(
+              currentSyncSource: activeInWave.length == 1 ? activeInWave.first : null,
+              clearCurrentSource: activeInWave.length != 1,
+              activeSyncSources: Set<String>.from(activeInWave),
+              recentRuns: runs,
+              syncErrors: List<String>.from(errors),
+              moodleAuthExpired: moodleExp,
+              gmailAuthExpired: gmailExp,
+              queuedSources: queuedForWave(excludeSources: activeInWave),
+            ));
+          }
+        });
+      }
+
+      Future<void> launchSource(String src) {
+        final liveAuth = ref.read(authNotifierProvider).valueOrNull ?? auth;
+        final liveSettings = ref.read(settingsNotifierProvider).valueOrNull ?? settings;
+        if (src == 'moodle') {
+          return runGuarded('moodle', (tok, startedUtc, ch) => runners.syncMoodle(
+            activeSemId: activeSemId, auth: liveAuth,
+            isStillConnected: () => !isDisposed() && (ref.read(authNotifierProvider).valueOrNull?.moodleConnected ?? false),
+            nowUtc: startedUtc, epochAtStart: epochAtStart, manual: manual,
+            errors: errors, newChanges: ch, cancelToken: tok,
           ));
         }
+        if (src == 'gmail') {
+          return runGuarded('gmail', (tok, startedUtc, ch) => runners.syncGmail(
+            activeSemId: activeSemId, auth: liveAuth,
+            getAccessToken: () => isDisposed()
+                ? Future.error(StateError('Disposed'))
+                : ref.read(authNotifierProvider.notifier).requireGoogleAccessToken(),
+            isStillConnected: () => !isDisposed() && (ref.read(authNotifierProvider).valueOrNull?.gmailConnected ?? false),
+            nowUtc: startedUtc, epochAtStart: epochAtStart, manual: manual,
+            errors: errors, newChanges: ch, cancelToken: tok,
+          ));
+        }
+        return runGuarded('ics', (tok, startedUtc, ch) async {
+          final res = await runners.syncIcs(
+            activeSemId: activeSemId, subscriptions: liveSettings.icsSubscriptions,
+            nowUtc: startedUtc, epochAtStart: epochAtStart,
+            errors: errors, newChanges: ch, cancelToken: tok,
+          );
+          if (!isDisposed() && !tok.isCancelled && _mutex.mutationEpoch == epochAtStart && res.updatedSubscriptions.isNotEmpty) {
+            await ref.read(settingsNotifierProvider.notifier).saveIcsSubscriptionsMetadata(res.updatedSubscriptions);
+          }
+          return res.changed;
+        });
       }
 
       try {
-        for (var i = 0; i < runnableSources.length; i++) {
-          if (isDisposed()) return;
-          final src = runnableSources[i];
-          final remaining = runnableSources.sublist(i + 1);
-          final liveAuth = ref.read(authNotifierProvider).valueOrNull ?? auth;
-          final liveSettings = ref.read(settingsNotifierProvider).valueOrNull ?? settings;
-          if (src == 'moodle') {
-            await runGuarded('moodle', remaining, (tok, startedUtc, ch) => runners.syncMoodle(
-              activeSemId: activeSemId, auth: liveAuth,
-              isStillConnected: () => !isDisposed() && (ref.read(authNotifierProvider).valueOrNull?.moodleConnected ?? false),
-              nowUtc: startedUtc, epochAtStart: epochAtStart, manual: manual,
-              errors: errors, newChanges: ch, cancelToken: tok,
-            ));
-          } else if (src == 'gmail') {
-            await runGuarded('gmail', remaining, (tok, startedUtc, ch) => runners.syncGmail(
-              activeSemId: activeSemId, auth: liveAuth,
-              getAccessToken: () => isDisposed()
-                  ? Future.error(StateError('Disposed'))
-                  : ref.read(authNotifierProvider.notifier).requireGoogleAccessToken(),
-              isStillConnected: () => !isDisposed() && (ref.read(authNotifierProvider).valueOrNull?.gmailConnected ?? false),
-              nowUtc: startedUtc, epochAtStart: epochAtStart, manual: manual,
-              errors: errors, newChanges: ch, cancelToken: tok,
-            ));
-          } else if (src == 'ics') {
-            await runGuarded('ics', remaining, (tok, startedUtc, ch) async {
-              final updatedSubs = await runners.syncIcs(
-                activeSemId: activeSemId, subscriptions: liveSettings.icsSubscriptions,
-                nowUtc: startedUtc, epochAtStart: epochAtStart,
-                errors: errors, newChanges: ch, cancelToken: tok,
-              );
-              if (!isDisposed() && !tok.isCancelled && _mutex.mutationEpoch == epochAtStart && updatedSubs.isNotEmpty) {
-                await ref.read(settingsNotifierProvider.notifier).saveIcsSubscriptionsMetadata(updatedSubs);
-              }
-            });
-          }
-        }
-
+        await Future.wait([for (final src in runnableSources) launchSource(src)]);
         if (isDisposed()) return;
-        final nextAssessments = await _db.loadAssessments(semesterId: activeSemId);
-        final courses = await _db.loadCourses(semesterId: activeSemId);
-        final runs = await _db.loadSyncRuns(limit: 50);
-        final moodleExp = await health.isAuthExpired('moodle');
-        final gmailExp = await health.isAuthExpired('gmail');
+
+        final cachedRadar = ref.read(radarNotifierProvider).valueOrNull;
+        final cachedCourses = ref.read(coursesNotifierProvider).valueOrNull;
+        final (nextAssessments, courses) = await (
+          cachedRadar != null && cachedRadar.semesterId == activeSemId
+              ? Future.value(cachedRadar.assessments)
+              : _db.loadAssessments(semesterId: activeSemId),
+          cachedCourses != null && cachedCourses.semesterId == activeSemId
+              ? Future.value(cachedCourses.courses)
+              : _db.loadCourses(semesterId: activeSemId),
+        ).wait;
         final morePending = hasMorePending();
         if (!isDisposed()) {
+          final cur = readState();
           final warnWord = errors.length == 1 ? 'warning' : 'warnings';
           final updWord = allNewChanges.length == 1 ? 'new update' : 'new updates';
-          emitState(readState().copyWith(
+          emitState(cur.copyWith(
             isSyncing: morePending,
             clearActiveSource: !morePending,
             clearCurrentSource: !morePending,
-            queuedSources: morePending ? queuedForRemaining(const []) : const {},
-            syncErrors: errors, recentRuns: runs,
-            moodleAuthExpired: moodleExp, gmailAuthExpired: gmailExp,
+            activeSyncSources: const {},
+            queuedSources: morePending ? queuedForWave() : const {},
+            syncErrors: List<String>.from(errors),
             lastSyncSummary: errors.isEmpty
                 ? 'Synced ${nextAssessments.length} items${allNewChanges.isNotEmpty ? ' · ${allNewChanges.length} $updWord' : ''}'
                 : 'Synced with ${errors.length} $warnWord',
@@ -247,7 +272,7 @@ class SyncWaveExecutor {
         if (!isDisposed()) {
           emitState(readState().copyWith(
             isSyncing: false, clearActiveSource: true, clearCurrentSource: true,
-            syncErrors: [...errors, 'Sync error: $safe'],
+            activeSyncSources: const {}, syncErrors: [...errors, 'Sync error: $safe'],
           ));
         }
       }

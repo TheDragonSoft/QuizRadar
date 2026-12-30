@@ -12,7 +12,7 @@
 - **Main Success Scenario:**
   1. Changing interval immediately reschedules the Windows timer or Android WorkManager `ExistingPeriodicWorkPolicy.update` with `NetworkType.CONNECTED`.
   2. Every sync invocation acquires a **single-flight mutex lock** with a **coalescing pending queue** — duplicate background timer triggers coalesce cleanly without double runs, while newly connected sources or manual retries queued during an active run execute immediately in a coalesced follow-up pass instead of being silently dropped.
-  3. Each enabled source (Moodle, Gmail, ICS feeds) runs inside an isolated timeout guard (default 45s) backed by a cooperative HTTP `CancelToken` and pre-write cancellation check so a timed-out runner aborts in-flight HTTP calls and never writes stale data outside the mutex. Courses and Radar reload progressively as each source finishes.
+  3. Enabled sources (Moodle, Gmail, ICS feeds) execute their remote network fetches **concurrently**, each with an independent timeout guard (default 60s) backed by its own per-source cooperative HTTP `CancelToken`, while local SQLite reconciliation and commits are serialized through an internal commit lock so concurrent sources never race on DB writes. Disconnecting a single source cancels only that source's token while sibling sources finish cleanly. Courses and Radar reload progressively only when data changes, and exam reminders skip OS cancel/reschedule churn when the deterministic reminder schedule fingerprint is unchanged.
   4. On completion, refreshes `GlanceSnapshot` (Win32 Tray + Android Widget) and dispatches Quiet-Hours-aware alerts (`UC-09.4`, `UC-09.5`).
 - **Verification:** `test/platform/background_sync_and_diagnostics_test.dart`.
 

@@ -34,17 +34,16 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
   }
 
   Future<RadarState> _loadForSemester(String semesterId) async {
-    final courses = await _db.loadCourses(semesterId: semesterId);
+    final (
+      (courses, assessments, grades, posts, allEvidence),
+      (allOverrides, allChecklist, allChanges, completedTopics, customEvents),
+    ) = await (
+      (_db.loadCourses(semesterId: semesterId), _db.loadAssessments(semesterId: semesterId), _db.loadGradeItems(semesterId: semesterId), _db.loadForumPosts(semesterId: semesterId), _db.loadEvidence()).wait,
+      (_db.loadOverrides(), _db.loadChecklistItems(), _db.loadChangeEvents(), _db.loadCompletedTopics(), _db.loadCustomEvents()).wait,
+    ).wait;
     final cIds = {for (final c in courses) c.id};
-    final assessments = await _db.loadAssessments(semesterId: semesterId);
     final aIds = {for (final a in assessments) a.id};
-    final grades = await _db.loadGradeItems(semesterId: semesterId);
-    final posts = await _db.loadForumPosts(semesterId: semesterId);
     final entityIds = {...aIds, for (final g in grades) g.id, for (final p in posts) p.id};
-    final allEvidence = await _db.loadEvidence();
-    final allOverrides = await _db.loadOverrides();
-    final allChecklist = await _db.loadChecklistItems();
-    final allChanges = await _db.loadChangeEvents();
     final scopedChanges = allChanges.where((ch) {
       if (ch.courseId != null) return cIds.contains(ch.courseId);
       if (ch.entityId != null && !ch.entityId!.startsWith('auth:')) {
@@ -61,8 +60,8 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
       grades: grades,
       forumPosts: posts,
       changes: scopedChanges,
-      completedTopics: await _db.loadCompletedTopics(),
-      customEvents: await _db.loadCustomEvents(),
+      completedTopics: completedTopics,
+      customEvents: customEvents,
     );
   }
 
@@ -288,9 +287,12 @@ class RadarNotifier extends AsyncNotifier<RadarState> {
     final activeSem = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
     if (activeSem == null) return;
     final enabled = examRemindersEnabled && !activeSem.isArchived;
-    final list = enabled ? await _db.loadAssessments(semesterId: activeSem.id) : const <Assessment>[];
-    final courses = enabled ? await _db.loadCourses(semesterId: activeSem.id) : const <Course>[];
-    final quiet = QuietHoursConfig.decodeOrDefault(await _db.getConfig('quiet_hours_json'));
+    final (list, courses, quietRaw) = await (
+      enabled ? _db.loadAssessments(semesterId: activeSem.id) : Future.value(const <Assessment>[]),
+      enabled ? _db.loadCourses(semesterId: activeSem.id) : Future.value(const <Course>[]),
+      _db.getConfig('quiet_hours_json'),
+    ).wait;
+    final quiet = QuietHoursConfig.decodeOrDefault(quietRaw);
     if (_disposed) return;
     await _notifications.syncExamReminders(list, enabled: enabled, config: quiet, courses: courses);
   }

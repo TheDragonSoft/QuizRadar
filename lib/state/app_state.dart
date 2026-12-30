@@ -51,6 +51,7 @@ class AppState {
     this.isSyncing = false,
     this.activeSyncSource,
     this.currentSyncSource,
+    this.activeSyncSources = const {},
     this.queuedSources = const {},
     this.lastSyncSummary,
     this.syncErrors = const [],
@@ -101,6 +102,7 @@ class AppState {
   final bool isSyncing;
   final String? activeSyncSource;
   final String? currentSyncSource;
+  final Set<String> activeSyncSources;
   final Set<String> queuedSources;
   final String? lastSyncSummary;
   final List<String> syncErrors;
@@ -131,7 +133,7 @@ class AppState {
   int get unseenChangeCount => changes.where((c) => !c.seen).length;
 
   bool isSourceSyncing(String source) =>
-      isSyncing && currentSyncSource == source;
+      isSyncing && (activeSyncSources.contains(source) || currentSyncSource == source);
 
   bool isSourceQueued(String source) => queuedSources.contains(source);
 
@@ -195,6 +197,7 @@ class AppState {
     bool clearActiveSource = false,
     String? currentSyncSource,
     bool clearCurrentSource = false,
+    Set<String>? activeSyncSources,
     Set<String>? queuedSources,
     String? lastSyncSummary,
     List<String>? syncErrors,
@@ -246,6 +249,7 @@ class AppState {
     isSyncing: isSyncing ?? this.isSyncing,
     activeSyncSource: clearActiveSource ? null : (activeSyncSource ?? this.activeSyncSource),
     currentSyncSource: clearCurrentSource ? null : (currentSyncSource ?? this.currentSyncSource),
+    activeSyncSources: activeSyncSources ?? this.activeSyncSources,
     queuedSources: queuedSources ?? this.queuedSources,
     lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
     syncErrors: syncErrors ?? this.syncErrors,

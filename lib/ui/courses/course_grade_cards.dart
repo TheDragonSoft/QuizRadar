@@ -3,14 +3,14 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
 
+final RegExp _bundledCourseworkRe = RegExp(
+  r'\b(lab|labs|experiment|experiments|participation|quiz|quizzes|portfolio|profolio|assign|assignment|homework|hw|sheet|tutorial|project|task)\b',
+);
+
 /// Returns true when a coursework grade belongs to continuous assessment
 /// (Labs, Quizzes, Portfolio, Assignments, Sheets, Tutorials, Projects).
-bool isBundledCourseworkItem(GradeItem item) {
-  final n = item.name.toLowerCase();
-  return RegExp(
-    r'\b(lab|labs|experiment|experiments|participation|quiz|quizzes|portfolio|profolio|assign|assignment|homework|hw|sheet|tutorial|project|task)\b',
-  ).hasMatch(n);
-}
+bool isBundledCourseworkItem(GradeItem item) =>
+    _bundledCourseworkRe.hasMatch(item.name.toLowerCase());
 
 /// Expandable card merging Labs, Quizzes & Portfolio under one item that unfolds on tap.
 class BundledCourseworkCard extends StatefulWidget {

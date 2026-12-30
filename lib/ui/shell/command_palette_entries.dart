@@ -7,7 +7,7 @@ import '../../theme/tokens.dart';
 import 'app_shell.dart';
 
 class PaletteEntry {
-  const PaletteEntry({
+  PaletteEntry({
     required this.group,
     required this.title,
     required this.icon,
@@ -17,7 +17,7 @@ class PaletteEntry {
     this.accentDot,
     this.searchBlob = '',
     this.disabled = false,
-  });
+  }) : searchTextLower = '$title ${subtitle ?? ''} $group $searchBlob'.toLowerCase();
 
   final String group;
   final String title;
@@ -26,6 +26,7 @@ class PaletteEntry {
   final IconData icon;
   final Color? accentDot;
   final String searchBlob;
+  final String searchTextLower;
   final VoidCallback onRun;
   final bool disabled;
 }
@@ -34,6 +35,7 @@ class PaletteEntry {
 /// archived-semester read-only guards and Subject Names First.
 class CommandPaletteEntries {
   static const _dayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  static final RegExp _wsRe = RegExp(r'\s+');
 
   static List<PaletteEntry> build({
     required AppState appState,
@@ -161,8 +163,14 @@ class CommandPaletteEntries {
           ),
     ];
 
+    final coursesById = <String, Course>{
+      for (final crs in s.courses) crs.id: crs,
+    };
+    Course? lookupCourse(String? id) =>
+        id == null ? null : (coursesById[id] ?? s.schedule.findCourse(id));
+
     for (final a in s.radarAssessments(now).take(24)) {
-      final course = s.schedule.findCourse(a.courseId);
+      final course = lookupCourse(a.courseId);
       final safeCode = (a.courseId != null && !a.courseId!.startsWith('course_')) ? a.courseId : null;
       final subject = course?.displayName ??
           (a.courseName?.trim().isNotEmpty == true ? a.courseName!.trim() : safeCode);
@@ -204,7 +212,7 @@ class CommandPaletteEntries {
     }
 
     for (final slot in s.slots.take(20)) {
-      final course = s.schedule.findCourse(slot.courseId);
+      final course = lookupCourse(slot.courseId);
       final day = _dayShort[slot.dayIndex.clamp(0, 6)];
       final slotLabel = course?.displayName ?? (slot.courseId.startsWith('course_') ? 'Class' : slot.courseId);
       entries.add(
@@ -227,12 +235,9 @@ class CommandPaletteEntries {
   static List<PaletteEntry> filter(List<PaletteEntry> all, String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return all.take(12).toList();
-    final tokens = q.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final tokens = q.split(_wsRe).where((t) => t.isNotEmpty).toList();
     return all
-        .where((e) {
-          final hay = '${e.title} ${e.subtitle ?? ''} ${e.group} ${e.searchBlob}'.toLowerCase();
-          return tokens.every(hay.contains);
-        })
+        .where((e) => tokens.every(e.searchTextLower.contains))
         .take(14)
         .toList();
   }

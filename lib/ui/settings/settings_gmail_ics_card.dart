@@ -143,9 +143,21 @@ class _SettingsGoogleAndBackupCardState
 
   @override
   Widget build(BuildContext context) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final (stored, gmailEmail, gmailConnected) = ref.watch(
+      authNotifierProvider.select((a) => (
+        a.valueOrNull?.googleClientId,
+        a.valueOrNull?.gmailEmail,
+        a.valueOrNull?.gmailConnected ?? false,
+      )),
+    );
+    final (expired, gmailSyncing, gmailQueued) = ref.watch(
+      syncNotifierProvider.select((s) => (
+        s.valueOrNull?.gmailAuthExpired ?? false,
+        s.valueOrNull?.isSourceSyncing('gmail') ?? false,
+        s.valueOrNull?.isSourceQueued('gmail') ?? false,
+      )),
+    );
     final c = context.obs;
-    final stored = appState.googleClientId;
     if (!_seeded && stored != null && stored.isNotEmpty &&
         stored != GoogleOAuthClient.defaultClientId &&
         stored != GoogleOAuthClient.defaultAndroidClientId) {
@@ -153,13 +165,10 @@ class _SettingsGoogleAndBackupCardState
       _seeded = true;
     }
 
-    final expired = appState.gmailAuthExpired;
-    final gmailSyncing = appState.isSourceSyncing('gmail');
-    final gmailQueued = appState.isSourceQueued('gmail');
-    final statusColor = expired ? c.critical : (appState.gmailConnected ? c.calm : c.inkMuted);
+    final statusColor = expired ? c.critical : (gmailConnected ? c.calm : c.inkMuted);
     final statusLabel = expired
         ? 'Session expired'
-        : (appState.gmailConnected ? (appState.gmailEmail ?? 'Connected') : 'Not signed in');
+        : (gmailConnected ? (gmailEmail ?? 'Connected') : 'Not signed in');
 
     return Card(
       child: Padding(
@@ -186,7 +195,7 @@ class _SettingsGoogleAndBackupCardState
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 14),
-            if (appState.gmailConnected && !expired) ...[
+            if (gmailConnected && !expired) ...[
               Wrap(
                 spacing: 8,
                 runSpacing: 8,

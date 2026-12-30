@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../platform/quiet_hours_config.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../shared/busy_label.dart';
@@ -92,7 +93,13 @@ class _SettingsNotificationsCardState
 
   @override
   Widget build(BuildContext context) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final (examRemindersEnabled, changeAlertsEnabled, quietHours) = ref.watch(
+      settingsNotifierProvider.select((s) => (
+        s.valueOrNull?.examRemindersEnabled ?? true,
+        s.valueOrNull?.changeAlertsEnabled ?? true,
+        s.valueOrNull?.quietHours ?? const QuietHoursConfig(),
+      )),
+    );
     final c = context.obs;
     final denied = widget.permissionDeniedOverride ?? _permissionDenied;
 
@@ -165,7 +172,7 @@ class _SettingsNotificationsCardState
             const SizedBox(height: 10),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              value: appState.examRemindersEnabled,
+              value: examRemindersEnabled,
               onChanged: (v) async {
                 await ref.read(appControllerProvider.notifier).setExamRemindersEnabled(v);
                 await _checkPermissionSilently();
@@ -182,7 +189,7 @@ class _SettingsNotificationsCardState
             Divider(color: c.hairline, height: 12),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              value: appState.changeAlertsEnabled,
+              value: changeAlertsEnabled,
               onChanged: (v) async {
                 await ref.read(appControllerProvider.notifier).setChangeAlertsEnabled(v);
                 await _checkPermissionSilently();
@@ -197,8 +204,8 @@ class _SettingsNotificationsCardState
               ),
             ),
             SettingsQuietHoursSection(
-              config: appState.quietHours,
-              remindersEnabled: appState.examRemindersEnabled,
+              config: quietHours,
+              remindersEnabled: examRemindersEnabled,
               onChanged: (cfg) => ref.read(settingsNotifierProvider.notifier).setQuietHours(cfg),
             ),
           ],

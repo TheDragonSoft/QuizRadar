@@ -4,17 +4,37 @@ import '../../theme/tokens.dart';
 import 'busy_label.dart';
 
 class _ObservatoryShimmerScope extends InheritedWidget {
-  const _ObservatoryShimmerScope({required this.progress, required super.child});
-  final double? progress;
-
-  static double? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_ObservatoryShimmerScope>()?.progress;
+  const _ObservatoryShimmerScope({required super.child});
 
   static bool hasScope(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_ObservatoryShimmerScope>() != null;
 
   @override
-  bool updateShouldNotify(_ObservatoryShimmerScope old) => old.progress != progress;
+  bool updateShouldNotify(_ObservatoryShimmerScope old) => false;
+}
+
+class _ShimmerSweepPainter extends CustomPainter {
+  _ShimmerSweepPainter({required this.animation, required this.highlight}) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final Color highlight;
+  final Paint _paint = Paint();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final p = animation.value;
+    final rect = Offset.zero & size;
+    _paint.shader = LinearGradient(
+      begin: Alignment(-1.6 + p * 3.2, 0),
+      end: Alignment(-0.4 + p * 3.2, 0),
+      colors: [highlight.withValues(alpha: 0.0), highlight.withValues(alpha: 0.36), highlight.withValues(alpha: 0.0)],
+    ).createShader(rect);
+    canvas.drawRect(rect, _paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShimmerSweepPainter old) => old.highlight != highlight || old.animation != animation;
 }
 
 /// Single-controller shimmer host for Observatory geometry skeletons.
@@ -27,12 +47,8 @@ class ObservatoryShimmer extends StatefulWidget {
   State<ObservatoryShimmer> createState() => _ObservatoryShimmerState();
 }
 
-class _ObservatoryShimmerState extends State<ObservatoryShimmer>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: ObservatoryMotion.shimmer,
-  );
+class _ObservatoryShimmerState extends State<ObservatoryShimmer> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this, duration: ObservatoryMotion.shimmer);
   bool _reduced = false;
 
   @override
@@ -47,20 +63,14 @@ class _ObservatoryShimmerState extends State<ObservatoryShimmer>
   }
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  void dispose() { _controller.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
+    final scoped = _ObservatoryShimmerScope(child: widget.child);
     final content = _reduced
-        ? _ObservatoryShimmerScope(progress: null, child: widget.child)
-        : AnimatedBuilder(
-            animation: _controller,
-            builder: (_, child) => _ObservatoryShimmerScope(progress: _controller.value, child: child!),
-            child: widget.child,
-          );
+        ? scoped
+        : ClipRect(child: CustomPaint(foregroundPainter: _ShimmerSweepPainter(animation: _controller, highlight: context.obs.shimmerHighlight), child: scoped));
     return RepaintBoundary(child: ExcludeSemantics(child: content));
   }
 }
@@ -92,21 +102,13 @@ class ObservatorySkeletonBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final progress = _ObservatoryShimmerScope.maybeOf(context);
     final shape = isCircle ? BoxShape.circle : BoxShape.rectangle;
     final radius = isCircle ? null : BorderRadius.circular(borderRadius);
-    final decoration = progress == null
-        ? BoxDecoration(color: c.shimmerBase, shape: shape, borderRadius: radius)
-        : BoxDecoration(
-            shape: shape,
-            borderRadius: radius,
-            gradient: LinearGradient(
-              begin: Alignment(-1.6 + progress * 3.2, 0),
-              end: Alignment(-0.4 + progress * 3.2, 0),
-              colors: [c.shimmerBase, c.shimmerHighlight, c.shimmerBase],
-            ),
-          );
-    return Container(width: isCircle ? height : width, height: height, decoration: decoration);
+    return Container(
+      width: isCircle ? height : width,
+      height: height,
+      decoration: BoxDecoration(color: c.shimmerBase, shape: shape, borderRadius: radius),
+    );
   }
 }
 

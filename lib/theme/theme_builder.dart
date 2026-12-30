@@ -8,7 +8,12 @@ import 'theme_component_themes.dart';
 import 'theme_control_themes.dart';
 import 'typography_tokens.dart';
 
-ThemeData buildObservatoryTheme(AppThemeMode mode) {
+final Map<AppThemeMode, ThemeData> _observatoryThemeCache = {};
+
+ThemeData buildObservatoryTheme(AppThemeMode mode) =>
+    _observatoryThemeCache.putIfAbsent(mode, () => _buildObservatoryTheme(mode));
+
+ThemeData _buildObservatoryTheme(AppThemeMode mode) {
   final c = ObservatoryColors.forMode(mode);
   final isDark = mode.isDark;
   final brightness = isDark ? Brightness.dark : Brightness.light;

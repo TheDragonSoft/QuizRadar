@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
@@ -117,12 +118,13 @@ class OnboardingStepDot extends StatelessWidget {
 class OnboardingTabletChrome extends StatelessWidget {
   const OnboardingTabletChrome({
     super.key, required this.step, required this.themeMode,
-    required this.termPreview, required this.stepTitles, required this.child,
+    required this.termPreview, this.termListenable, required this.stepTitles, required this.child,
   });
 
   final int step;
   final AppThemeMode themeMode;
   final String termPreview;
+  final ValueListenable<TextEditingValue>? termListenable;
   final List<String> stepTitles;
   final Widget child;
 
@@ -131,7 +133,6 @@ class OnboardingTabletChrome extends StatelessWidget {
     final c = context.obs;
     final dark = ObservatoryColors.obsidianNight;
     final isDark = themeMode != AppThemeMode.solarDawn;
-    final term = termPreview.trim().isEmpty ? 'Spring 2027' : termPreview.trim();
 
     return SafeArea(
       child: Center(
@@ -142,23 +143,21 @@ class OnboardingTabletChrome extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    ObservatoryEmblem(mode: themeMode, size: 34, onDarkSky: true),
-                    const SizedBox(width: 11),
-                    Text('QuizRadar', style: ObservatoryType.display(context, size: 24, color: Colors.white)),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.22),
-                        borderRadius: ObservatoryRadius.pill,
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-                      ),
-                      child: Text('Step ${step + 1} of 3', style: ObservatoryType.mono(context, size: 11, color: Colors.white, weight: FontWeight.w700)),
+                Row(children: [
+                  ObservatoryEmblem(mode: themeMode, size: 34, onDarkSky: true),
+                  const SizedBox(width: 11),
+                  Text('QuizRadar', style: ObservatoryType.display(context, size: 24, color: Colors.white)),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.22),
+                      borderRadius: ObservatoryRadius.pill,
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
                     ),
-                  ],
-                ),
+                    child: Text('Step ${step + 1} of 3', style: ObservatoryType.mono(context, size: 11, color: Colors.white, weight: FontWeight.w700)),
+                  ),
+                ]),
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -177,7 +176,19 @@ class OnboardingTabletChrome extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                OnboardingLiveRadarPreview(term: term, themeMode: themeMode),
+                if (termListenable != null)
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: termListenable!,
+                    builder: (_, val, __) => OnboardingLiveRadarPreview(
+                      term: val.text.trim().isEmpty ? 'Spring 2027' : val.text.trim(),
+                      themeMode: themeMode,
+                    ),
+                  )
+                else
+                  OnboardingLiveRadarPreview(
+                    term: termPreview.trim().isEmpty ? 'Spring 2027' : termPreview.trim(),
+                    themeMode: themeMode,
+                  ),
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.all(26),
@@ -221,27 +232,20 @@ class OnboardingMobileChrome extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              ObservatoryEmblem(mode: themeMode, size: 34, onDarkSky: true),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('QuizRadar', style: ObservatoryType.display(context, size: 23, color: Colors.white)),
+          Row(children: [
+            ObservatoryEmblem(mode: themeMode, size: 34, onDarkSky: true),
+            const SizedBox(width: 10),
+            Expanded(child: Text('QuizRadar', style: ObservatoryType.display(context, size: 23, color: Colors.white))),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.22),
+                borderRadius: ObservatoryRadius.pill,
+                border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.22),
-                  borderRadius: ObservatoryRadius.pill,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
-                ),
-                child: Text(
-                  'Step ${step + 1} / 3',
-                  style: ObservatoryType.mono(context, size: 11, color: Colors.white, weight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
+              child: Text('Step ${step + 1} / 3', style: ObservatoryType.mono(context, size: 11, color: Colors.white, weight: FontWeight.w700)),
+            ),
+          ]),
           const SizedBox(height: 16),
           Text(
             'Every exam & class — locked on your radar.',

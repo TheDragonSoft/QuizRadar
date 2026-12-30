@@ -78,17 +78,25 @@ class _SettingsSyncDiagnosticsCardState
 
   @override
   Widget build(BuildContext context) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final syncState = ref.watch(syncNotifierProvider).valueOrNull ?? const SyncState();
+    final (moodleConnected, gmailConnected) = ref.watch(authNotifierProvider.select(
+      (a) => (a.valueOrNull?.moodleConnected ?? false, a.valueOrNull?.gmailConnected ?? false),
+    ));
+    final icsConnected = ref.watch(settingsNotifierProvider.select(
+      (s) => s.valueOrNull?.icsSubscriptions.any((sub) => sub.enabled) ?? false,
+    ));
+    final isReadOnly = ref.watch(semesterNotifierProvider.select((s) => s.valueOrNull?.isViewingArchived ?? false));
     final c = context.obs;
     final isCompact = MediaQuery.sizeOf(context).width < 600;
-    final runs = appState.recentSyncRuns;
+    final runs = syncState.recentRuns;
     final recent15 = runs.take(15).toList();
-    final isReadOnly = appState.isViewingArchived;
+    bool isBusy(String id) =>
+        syncState.activeSyncSource == id || syncState.isSourceSyncing(id) || syncState.isSourceQueued(id);
 
     final sources = [
-      (id: 'moodle', label: 'Moodle', connected: appState.moodleConnected, authExpired: appState.moodleAuthExpired, latest: _latestFor(runs, 'moodle')),
-      (id: 'gmail', label: 'Gmail', connected: appState.gmailConnected, authExpired: appState.gmailAuthExpired, latest: _latestFor(runs, 'gmail')),
-      (id: 'ics', label: 'Calendar feeds (.ics)', connected: appState.icsSubscriptions.any((s) => s.enabled), authExpired: false, latest: _latestFor(runs, 'ics')),
+      (id: 'moodle', label: 'Moodle', connected: moodleConnected, authExpired: syncState.moodleAuthExpired, latest: _latestFor(runs, 'moodle')),
+      (id: 'gmail', label: 'Gmail', connected: gmailConnected, authExpired: syncState.gmailAuthExpired, latest: _latestFor(runs, 'gmail')),
+      (id: 'ics', label: 'Calendar feeds (.ics)', connected: icsConnected, authExpired: false, latest: _latestFor(runs, 'ics')),
     ];
 
     return Card(
@@ -97,31 +105,20 @@ class _SettingsSyncDiagnosticsCardState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Sync diagnostics', style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 2),
-                      Text('Connection status, sync speed, and recent run history.', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                  onPressed: (appState.isSyncing || isReadOnly)
-                      ? null
-                      : () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
-                  icon: appState.activeSyncSource == 'all'
-                      ? const ObservatorySpinner(size: 14)
-                      : const Icon(Icons.sync_rounded, size: 16),
-                  label: const Text('Sync all now'),
-                ),
-              ],
-            ),
+            Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Sync diagnostics', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 2),
+                Text('Connection status, sync speed, and recent run history.', style: Theme.of(context).textTheme.bodySmall),
+              ])),
+              const SizedBox(width: 8),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: (syncState.isSyncing || isReadOnly) ? null : () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
+                icon: syncState.activeSyncSource == 'all' ? const ObservatorySpinner(size: 14) : const Icon(Icons.sync_rounded, size: 16),
+                label: const Text('Sync all now'),
+              ),
+            ]),
             const SizedBox(height: 14),
             for (final src in sources)
               _SourceHealthRow(
@@ -130,8 +127,8 @@ class _SettingsSyncDiagnosticsCardState
                 lastSyncText: _timeLabel(src.latest?.startedAtIso),
                 statusText: _statusLabel(src.latest?.status),
                 itemsText: src.latest == null ? '' : _itemsLabel(src.latest!.itemsFetched),
-                isRetrying: appState.activeSyncSource == src.id || appState.isSourceSyncing(src.id) || appState.isSourceQueued(src.id),
-                disableRetry: (appState.activeSyncSource == src.id || appState.isSourceSyncing(src.id) || appState.isSourceQueued(src.id)) || !src.connected || isReadOnly,
+                isRetrying: isBusy(src.id),
+                disableRetry: isBusy(src.id) || !src.connected || isReadOnly,
                 onRetry: () => _retrySource(src.id, src.label),
               ),
             const SizedBox(height: 4),

@@ -123,7 +123,6 @@ class MobileRadarFilterPills extends StatelessWidget {
     final activeBg = c.ink;
     final activeInk = isDark ? c.rail : Colors.white;
     final conflictActive = typeFilter == RadarTypeFilter.conflicts;
-    final duration = ObservatoryMotion.resolve(context, ObservatoryMotion.micro);
 
     Widget pill({
       required String label,
@@ -132,9 +131,7 @@ class MobileRadarFilterPills extends StatelessWidget {
       int? countBadge,
     }) => MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: AnimatedContainer(
-        duration: duration,
-        curve: ObservatoryMotion.enterCurve,
+      child: DecoratedBox(
         decoration: BoxDecoration(
           color: active ? activeBg : c.surface,
           borderRadius: ObservatoryRadius.pill,

@@ -17,19 +17,26 @@ class SettingsBackgroundCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final (autoSyncMinutes, minimizeToTray, hasIcs) = ref.watch(
+      settingsNotifierProvider.select((s) => (
+        s.valueOrNull?.autoSyncMinutes ?? BackgroundSyncController.defaultIntervalMinutes,
+        s.valueOrNull?.minimizeToTray ?? true,
+        s.valueOrNull?.icsSubscriptions.isNotEmpty ?? false,
+      )),
+    );
+    final hasAuth = ref.watch(
+      authNotifierProvider.select((a) =>
+        (a.valueOrNull?.moodleConnected ?? false) || (a.valueOrNull?.gmailConnected ?? false),
+      ),
+    );
     final c = context.obs;
     final isWindows = isWindowsOverride ?? Platform.isWindows;
-    final interval = BackgroundSyncController.normalizeInterval(
-      appState.autoSyncMinutes,
-    );
-    final hasSources = appState.moodleConnected ||
-        appState.gmailConnected ||
-        appState.icsFeedUrls.isNotEmpty;
+    final interval = BackgroundSyncController.normalizeInterval(autoSyncMinutes);
+    final hasSources = hasAuth || hasIcs;
 
     final syncSubtitle = interval == 0
         ? 'Automatic sync is off. Use Sync sources whenever you want to refresh.'
-        : isWindows && appState.minimizeToTray
+        : isWindows && minimizeToTray
             ? 'Checks connected sources while QuizRadar is open or in the system tray.'
             : isWindows
                 ? 'Checks connected sources while QuizRadar is open.'
@@ -94,7 +101,7 @@ class SettingsBackgroundCard extends ConsumerWidget {
               Divider(color: c.hairline, height: 16),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                value: appState.minimizeToTray,
+                value: minimizeToTray,
                 onChanged: (v) => ref
                     .read(appControllerProvider.notifier)
                     .setMinimizeToTray(v),

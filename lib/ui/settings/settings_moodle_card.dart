@@ -111,23 +111,33 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
 
   @override
   Widget build(BuildContext context) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final (moodleUrl, moodleSiteName, moodleConnected) = ref.watch(
+      authNotifierProvider.select((a) => (
+        a.valueOrNull?.moodleUrl,
+        a.valueOrNull?.moodleSiteName,
+        a.valueOrNull?.moodleConnected ?? false,
+      )),
+    );
+    final (needsReconnect, moodleSyncing, moodleQueued) = ref.watch(
+      syncNotifierProvider.select((s) => (
+        s.valueOrNull?.moodleAuthExpired ?? false,
+        s.valueOrNull?.isSourceSyncing('moodle') ?? false,
+        s.valueOrNull?.isSourceQueued('moodle') ?? false,
+      )),
+    );
     final c = context.obs;
-    if (!_seededUrl && appState.moodleUrl != null && appState.moodleUrl!.isNotEmpty) {
-      _moodle.urlCtrl.text = appState.moodleUrl!;
+    if (!_seededUrl && moodleUrl != null && moodleUrl.isNotEmpty) {
+      _moodle.urlCtrl.text = moodleUrl;
       _seededUrl = true;
     }
 
-    final needsReconnect = appState.moodleAuthExpired;
-    final moodleBusy = appState.isSourceSyncing('moodle') || appState.isSourceQueued('moodle');
+    final moodleBusy = moodleSyncing || moodleQueued;
     final statusColor = needsReconnect
         ? c.critical
-        : (appState.moodleConnected ? c.calm : c.inkMuted);
+        : (moodleConnected ? c.calm : c.inkMuted);
     final statusLabel = needsReconnect
         ? 'Session expired'
-        : (appState.moodleConnected
-              ? (appState.moodleSiteName ?? 'Connected')
-              : 'Not connected');
+        : (moodleConnected ? (moodleSiteName ?? 'Connected') : 'Not connected');
 
     return Card(
       child: Padding(
@@ -152,7 +162,7 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
               ],
             ),
             const SizedBox(height: 10),
-            if (appState.moodleConnected && !needsReconnect) ...[
+            if (moodleConnected && !needsReconnect) ...[
               Wrap(
                 spacing: 10,
                 runSpacing: 8,
@@ -176,7 +186,7 @@ class _SettingsMoodleCardState extends ConsumerState<SettingsMoodleCard> {
               if (moodleBusy) ...[
                 const SizedBox(height: 8),
                 Text(
-                  appState.isSourceSyncing('moodle')
+                  moodleSyncing
                       ? 'Fetching courses and deadlines…'
                       : 'Queued to sync next…',
                   style: TextStyle(fontSize: 12, color: c.inkMuted),

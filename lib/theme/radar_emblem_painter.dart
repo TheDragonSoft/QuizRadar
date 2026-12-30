@@ -69,11 +69,8 @@ class _ObservatoryEmblemState extends State<ObservatoryEmblem>
         child: SizedBox(
           width: widget.size,
           height: widget.size,
-          child: AnimatedBuilder(
-            animation: _sweepCtrl,
-            builder: (_, __) => CustomPaint(
-              painter: RadarEmblemPainter(sweepTurns: _sweepCtrl.value),
-            ),
+          child: CustomPaint(
+            painter: RadarEmblemPainter(sweepAnimation: _sweepCtrl),
           ),
         ),
       ),
@@ -82,158 +79,153 @@ class _ObservatoryEmblemState extends State<ObservatoryEmblem>
 }
 
 /// CustomPainter implementing the Royal Cobalt Calendar-Radar squircle.
+/// Drives sweep animation directly via `super(repaint: sweepAnimation)` and
+/// reuses `Paint` objects across paint calls.
 class RadarEmblemPainter extends CustomPainter {
-  const RadarEmblemPainter({this.sweepTurns = 0.0});
+  const RadarEmblemPainter({this.sweepTurns = 0.0, this.sweepAnimation})
+      : super(repaint: sweepAnimation);
 
   final double sweepTurns;
+  final Animation<double>? sweepAnimation;
+
+  static final Shader _bgShader = const LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF2563EB)],
+  ).createShader(const Rect.fromLTWH(12, 12, 232, 232));
+
+  static final Shader _sweepShader = const LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.centerRight,
+    colors: [Color(0x8C60A5FA), Color(0x0038BDF8)],
+  ).createShader(const Rect.fromLTWH(128, 60, 76, 76));
+
+  static final Path _sweepPath = Path()
+    ..moveTo(128, 136)
+    ..lineTo(128, 60)
+    ..arcToPoint(
+      const Offset(198, 106),
+      radius: const Radius.circular(76),
+      clockwise: true,
+    )
+    ..close();
+
+  static final RRect _bgRRect = RRect.fromRectAndRadius(
+    const Rect.fromLTWH(12, 12, 232, 232),
+    const Radius.circular(56),
+  );
+
+  static final RRect _rimRRect = RRect.fromRectAndRadius(
+    const Rect.fromLTWH(14, 14, 228, 228),
+    const Radius.circular(54),
+  );
+
+  static final Paint _fillPaint = Paint();
+  static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
 
   @override
   void paint(Canvas canvas, Size size) {
     final s = math.min(size.width, size.height);
     final scale = s / 256.0;
     final isSmall = s <= 24.0;
+    final turns = sweepAnimation?.value ?? sweepTurns;
     canvas.save();
     canvas.scale(scale, scale);
 
     // 1. Royal Cobalt gradient squircle + specular inner rim
-    final bgRect = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(12, 12, 232, 232),
-      const Radius.circular(56),
-    );
-    canvas.drawRRect(
-      bgRect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF2563EB)],
-        ).createShader(const Rect.fromLTWH(12, 12, 232, 232)),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(14, 14, 228, 228),
-        const Radius.circular(54),
-      ),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = isSmall ? 6 : 3.5
-        ..color = Colors.white.withValues(alpha: 0.22),
-    );
+    _fillPaint.shader = _bgShader;
+    canvas.drawRRect(_bgRRect, _fillPaint);
+    _fillPaint.shader = null;
+
+    _strokePaint
+      ..strokeCap = StrokeCap.butt
+      ..strokeWidth = isSmall ? 6 : 3.5
+      ..color = Colors.white.withValues(alpha: 0.22);
+    canvas.drawRRect(_rimRRect, _strokePaint);
 
     // 2. Top calendar binder tabs
-    final tabPaint = Paint()..color = Colors.white.withValues(alpha: 0.92);
+    _fillPaint.color = Colors.white.withValues(alpha: 0.92);
     for (final x in const [78.0, 162.0]) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(x, 28, isSmall ? 20 : 16, isSmall ? 30 : 26),
           const Radius.circular(9),
         ),
-        tabPaint,
+        _fillPaint,
       );
     }
 
     const center = Offset(128, 136);
 
     // 3. Concentric radar scope rings (simplify dashes at <= 24px)
-    canvas.drawCircle(
-      center,
-      76,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = isSmall ? 8 : 5
-        ..color = Colors.white.withValues(alpha: isSmall ? 0.34 : 0.24),
-    );
+    _strokePaint
+      ..strokeWidth = isSmall ? 8 : 5
+      ..color = Colors.white.withValues(alpha: isSmall ? 0.34 : 0.24);
+    canvas.drawCircle(center, 76, _strokePaint);
     if (isSmall) {
-      canvas.drawCircle(
-        center,
-        46,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 6
-          ..color = Colors.white.withValues(alpha: 0.32),
-      );
+      _strokePaint
+        ..strokeWidth = 6
+        ..color = Colors.white.withValues(alpha: 0.32);
+      canvas.drawCircle(center, 46, _strokePaint);
     } else {
       _drawDashedCircle(canvas, center, 50, 4.2, Colors.white.withValues(alpha: 0.34));
-      canvas.drawCircle(
-        center,
-        24,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..color = Colors.white.withValues(alpha: 0.46),
-      );
+      _strokePaint
+        ..strokeCap = StrokeCap.butt
+        ..strokeWidth = 4
+        ..color = Colors.white.withValues(alpha: 0.46);
+      canvas.drawCircle(center, 24, _strokePaint);
     }
 
     // 4. Sweeping cyan wedge + Solar Gold needle
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.rotate(sweepTurns * math.pi * 2);
+    canvas.rotate(turns * math.pi * 2);
     canvas.translate(-center.dx, -center.dy);
 
-    final sweepPath = Path()
-      ..moveTo(center.dx, center.dy)
-      ..lineTo(center.dx, center.dy - 76)
-      ..arcToPoint(
-        const Offset(198, 106),
-        radius: const Radius.circular(76),
-        clockwise: true,
-      )
-      ..close();
-    canvas.drawPath(
-      sweepPath,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.centerRight,
-          colors: [Color(0x8C60A5FA), Color(0x0038BDF8)],
-        ).createShader(const Rect.fromLTWH(128, 60, 76, 76)),
-    );
-    canvas.drawLine(
-      center,
-      const Offset(184, 84),
-      Paint()
-        ..color = const Color(0xFFFACC15)
-        ..strokeWidth = isSmall ? 12 : 6.5
-        ..strokeCap = StrokeCap.round,
-    );
+    _fillPaint.shader = _sweepShader;
+    canvas.drawPath(_sweepPath, _fillPaint);
+    _fillPaint.shader = null;
+
+    _strokePaint
+      ..color = const Color(0xFFFACC15)
+      ..strokeWidth = isSmall ? 12 : 6.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(center, const Offset(184, 84), _strokePaint);
     canvas.restore();
 
     // 5. Hub & detected exam blips
-    canvas.drawCircle(center, isSmall ? 14 : 10, Paint()..color = Colors.white);
+    _fillPaint.color = Colors.white;
+    canvas.drawCircle(center, isSmall ? 14 : 10, _fillPaint);
     if (!isSmall) {
-      canvas.drawCircle(center, 5, Paint()..color = const Color(0xFF1D4ED8));
+      _fillPaint.color = const Color(0xFF1D4ED8);
+      canvas.drawCircle(center, 5, _fillPaint);
     }
 
-    canvas.drawCircle(
-      const Offset(174, 93),
-      isSmall ? 13 : 9.5,
-      Paint()..color = const Color(0xFFFACC15),
-    );
+    _fillPaint.color = const Color(0xFFFACC15);
+    canvas.drawCircle(const Offset(174, 93), isSmall ? 13 : 9.5, _fillPaint);
     if (!isSmall) {
-      canvas.drawCircle(
-        const Offset(174, 93),
-        15.5,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..color = const Color(0x73FACC15),
-      );
-      canvas.drawCircle(const Offset(92, 112), 6.5, Paint()..color = const Color(0xFF34D399));
-      canvas.drawCircle(const Offset(156, 166), 6.5, Paint()..color = const Color(0xFFF87171));
+      _strokePaint
+        ..strokeCap = StrokeCap.butt
+        ..strokeWidth = 3
+        ..color = const Color(0x73FACC15);
+      canvas.drawCircle(const Offset(174, 93), 15.5, _strokePaint);
+      _fillPaint.color = const Color(0xFF34D399);
+      canvas.drawCircle(const Offset(92, 112), 6.5, _fillPaint);
+      _fillPaint.color = const Color(0xFFF87171);
+      canvas.drawCircle(const Offset(156, 166), 6.5, _fillPaint);
     }
 
     canvas.restore();
   }
 
-  static void _drawDashedCircle(
+  void _drawDashedCircle(
     Canvas canvas,
     Offset center,
     double radius,
     double strokeWidth,
     Color color,
   ) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
+    _strokePaint
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round
       ..color = color;
@@ -241,10 +233,11 @@ class RadarEmblemPainter extends CustomPainter {
     const step = (math.pi * 2) / segments;
     final rect = Rect.fromCircle(center: center, radius: radius);
     for (var i = 0; i < segments; i++) {
-      canvas.drawArc(rect, i * step, step * 0.52, false, paint);
+      canvas.drawArc(rect, i * step, step * 0.52, false, _strokePaint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant RadarEmblemPainter old) => old.sweepTurns != sweepTurns;
+  bool shouldRepaint(covariant RadarEmblemPainter old) =>
+      old.sweepTurns != sweepTurns || old.sweepAnimation != sweepAnimation;
 }

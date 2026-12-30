@@ -70,6 +70,7 @@ class _AmbientStarfieldPainter extends CustomPainter {
     // 60 static gold & cool-white micro-stars on pure black Night shell
     const minAlpha = 0.08;
     const maxAlpha = 0.20;
+    final starPaint = Paint();
     for (final s in kAmbientStars) {
       final a = (minAlpha + (s.baseAlpha - 0.55) / 0.45 * (maxAlpha - minAlpha))
           .clamp(minAlpha, maxAlpha);
@@ -77,8 +78,10 @@ class _AmbientStarfieldPainter extends CustomPainter {
       final color = s.warmGold
           ? Color.fromRGBO(254, 240, 138, a)
           : Color.fromRGBO(226, 232, 240, a);
-      canvas.drawCircle(pos, s.radius * 2.1, Paint()..color = color.withValues(alpha: a * 0.35));
-      canvas.drawCircle(pos, s.radius, Paint()..color = color);
+      starPaint.color = color.withValues(alpha: a * 0.35);
+      canvas.drawCircle(pos, s.radius * 2.1, starPaint);
+      starPaint.color = color;
+      canvas.drawCircle(pos, s.radius, starPaint);
     }
   }
 

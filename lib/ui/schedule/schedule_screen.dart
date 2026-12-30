@@ -156,11 +156,33 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       );
     }
 
-    final activeAssessments = appState.assessments
-        .where((a) => a.effectiveLifecycleState != AssessmentLifecycleState.dismissed)
-        .toList();
-    final undatedCount = activeAssessments.where((a) => classifyAssessmentTime(a) == EventTimeKind.undated).length;
     final validCourseFilter = appState.courses.any((x) => x.id == _courseFilterId) ? _courseFilterId : null;
+    final coursesById = <String, Course>{
+      for (final crs in appState.courses) crs.id: crs,
+    };
+    var activeCount = 0;
+    var undatedCount = 0;
+    final allAssessByDate = <String, List<Assessment>>{};
+    for (final a in appState.assessments) {
+      if (a.effectiveLifecycleState == AssessmentLifecycleState.dismissed) continue;
+      activeCount++;
+      if (classifyAssessmentTime(a) == EventTimeKind.undated) {
+        undatedCount++;
+        continue;
+      }
+      if (validCourseFilter != null && a.courseId != validCourseFilter) continue;
+      final iso = a.dateIso?.trim();
+      if (iso != null && iso.isNotEmpty) {
+        (allAssessByDate[iso] ??= <Assessment>[]).add(a);
+      }
+    }
+    final allEventsByDate = <String, List<CustomCalendarEvent>>{};
+    for (final e in appState.customEvents) {
+      final iso = e.dateIso.trim();
+      if (iso.isNotEmpty) {
+        (allEventsByDate[iso] ??= <CustomCalendarEvent>[]).add(e);
+      }
+    }
 
     final sessionsByDate = <String, List<ResolvedClassSession>>{};
     final assessByDate = <String, List<Assessment>>{};
@@ -175,14 +197,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       sessionsByDate[iso] = validCourseFilter == null
           ? rawSessions
           : rawSessions.where((s) => s.courseId == validCourseFilter).toList();
-      assessByDate[iso] = activeAssessments
-          .where((a) => a.dateIso?.trim() == iso && (validCourseFilter == null || a.courseId == validCourseFilter))
-          .toList();
-      eventsByDate[iso] = appState.customEvents.where((e) => e.dateIso.trim() == iso).toList();
+      assessByDate[iso] = allAssessByDate[iso] ?? const [];
+      eventsByDate[iso] = allEventsByDate[iso] ?? const [];
     }
 
     final isCompletelyEmpty = appState.slots.isEmpty &&
-        appState.customEvents.isEmpty && appState.scheduleExceptions.isEmpty && activeAssessments.isEmpty;
+        appState.customEvents.isEmpty && appState.scheduleExceptions.isEmpty && activeCount == 0;
     final showLoadingSkeleton = isCompletelyEmpty && appState.isSyncing;
 
     return LayoutBuilder(
@@ -248,8 +268,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                 Expanded(
                   child: ScheduleWeekGrid(
                     days: days, sessionsByDate: sessionsByDate, assessmentsByDate: assessByDate, eventsByDate: eventsByDate,
-                    courseNameLookup: (a) => appState.schedule.findCourse(a.courseId)?.displayName ?? a.courseName ?? a.type.label,
-                    courseColorLookup: (a) => parseHexColor(appState.schedule.findCourse(a.courseId)?.colorHex ?? kDefaultCourseColorHex),
+                    courseNameLookup: (a) => (a.courseId == null ? null : coursesById[a.courseId!] ?? appState.schedule.findCourse(a.courseId))?.displayName ?? a.courseName ?? a.type.label,
+                    courseColorLookup: (a) => parseHexColor((a.courseId == null ? null : coursesById[a.courseId!] ?? appState.schedule.findCourse(a.courseId))?.colorHex ?? kDefaultCourseColorHex),
                     onTapDayHeader: (d) => _openDaySheet(d, appState),
                     onTapSession: (session) {
                       if (isReadOnly) return;

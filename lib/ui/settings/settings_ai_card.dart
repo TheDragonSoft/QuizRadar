@@ -34,13 +34,20 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
 
   @override
   Widget build(BuildContext context) {
-    final asyncApp = ref.watch(appControllerProvider);
-    final appState = asyncApp.value ?? const AppState();
+    final (hasSettings, aiBackendMode, hasGeminiKey, localAiUrl, localAiModel) = ref.watch(
+      settingsNotifierProvider.select((s) => (
+        s.hasValue,
+        s.valueOrNull?.aiBackendMode ?? AiBackendMode.off,
+        s.valueOrNull?.hasGeminiKey ?? false,
+        s.valueOrNull?.localAiUrl ?? 'http://localhost:11434/v1',
+        s.valueOrNull?.localAiModel ?? 'qwen2.5vl:3b',
+      )),
+    );
     final c = context.obs;
 
-    if (!_localSeeded && asyncApp.hasValue) {
-      _localUrlCtrl.text = appState.localAiUrl;
-      _localModelCtrl.text = appState.localAiModel;
+    if (!_localSeeded && hasSettings) {
+      _localUrlCtrl.text = localAiUrl;
+      _localModelCtrl.text = localAiModel;
       _localSeeded = true;
     }
 
@@ -58,7 +65,7 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                if (appState.aiBackendMode != AiBackendMode.off)
+                if (aiBackendMode != AiBackendMode.off)
                   OutlinedButton.icon(
                     onPressed: () => showTimetableImport(context),
                     icon: const Icon(Icons.upload_file_outlined, size: 16),
@@ -68,7 +75,7 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
             ),
             const SizedBox(height: 6),
             Text(
-              appState.aiBackendMode == AiBackendMode.geminiByok
+              aiBackendMode == AiBackendMode.geminiByok
                   ? VisionExtractor.verbatimDisclosure
                   : 'Import your weekly schedule from a timetable screenshot using offline text reading, an optional on-device vision model, a Gemini API key, or a local server.',
               style: Theme.of(context).textTheme.bodySmall,
@@ -89,33 +96,33 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
                     checkmarkColor: c.accent,
                     selectedColor: c.accentSoft,
                     side: BorderSide(
-                      color: appState.aiBackendMode == entry.$1
+                      color: aiBackendMode == entry.$1
                           ? c.accent
                           : c.hairlineStrong,
-                      width: appState.aiBackendMode == entry.$1 ? 1.5 : 1,
+                      width: aiBackendMode == entry.$1 ? 1.5 : 1,
                     ),
-                    avatar: appState.aiBackendMode == entry.$1
+                    avatar: aiBackendMode == entry.$1
                         ? null
                         : Icon(entry.$3, size: 15, color: c.inkMuted),
                     label: Text(
                       entry.$2,
                       style: TextStyle(
-                        fontWeight: appState.aiBackendMode == entry.$1
+                        fontWeight: aiBackendMode == entry.$1
                             ? FontWeight.w600
                             : FontWeight.w500,
-                        color: appState.aiBackendMode == entry.$1 ? c.accent : c.ink,
+                        color: aiBackendMode == entry.$1 ? c.accent : c.ink,
                       ),
                     ),
-                    selected: appState.aiBackendMode == entry.$1,
+                    selected: aiBackendMode == entry.$1,
                     onSelected: (_) => ref
                         .read(appControllerProvider.notifier)
                         .setAiMode(entry.$1),
                   ),
               ],
             ),
-            if (appState.aiBackendMode == AiBackendMode.onDeviceEdge)
+            if (aiBackendMode == AiBackendMode.onDeviceEdge)
               SettingsEdgeAiPanel(onStatus: widget.onStatus),
-            if (appState.aiBackendMode == AiBackendMode.geminiByok) ...[
+            if (aiBackendMode == AiBackendMode.geminiByok) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -124,7 +131,7 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
                       controller: _geminiKeyCtrl,
                       obscureText: true,
                       decoration: InputDecoration(
-                        labelText: appState.hasGeminiKey
+                        labelText: hasGeminiKey
                             ? 'API key saved (paste to replace)'
                             : 'Gemini API key',
                       ),
@@ -143,7 +150,7 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
                     },
                     child: const Text('Save'),
                   ),
-                  if (appState.hasGeminiKey) ...[
+                  if (hasGeminiKey) ...[
                     const SizedBox(width: 6),
                     OutlinedButton(
                       onPressed: () async {
@@ -158,7 +165,7 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
                 ],
               ),
             ],
-            if (appState.aiBackendMode == AiBackendMode.localOpenAi) ...[
+            if (aiBackendMode == AiBackendMode.localOpenAi) ...[
               const SizedBox(height: 12),
               Wrap(
                 spacing: 10,

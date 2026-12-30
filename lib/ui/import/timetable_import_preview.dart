@@ -40,6 +40,7 @@ class SharedImageBanner extends StatelessWidget {
               bytes,
               width: 44,
               height: 44,
+              cacheWidth: (44 * MediaQuery.devicePixelRatioOf(context)).round(),
               fit: BoxFit.cover,
               excludeFromSemantics: true,
               errorBuilder: (_, __, ___) => Container(

@@ -19,6 +19,8 @@ class CourseOverviewTab extends ConsumerWidget {
     required this.course,
     required this.appState,
     required this.isReadOnly,
+    this.courseAssessments,
+    this.courseGrades,
   });
 
   static const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -26,6 +28,8 @@ class CourseOverviewTab extends ConsumerWidget {
   final Course course;
   final AppState appState;
   final bool isReadOnly;
+  final List<Assessment>? courseAssessments;
+  final List<GradeItem>? courseGrades;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,8 +38,9 @@ class CourseOverviewTab extends ConsumerWidget {
     final isCompact = MediaQuery.sizeOf(context).width < 600;
     final btnMinH = isCompact ? ObservatoryTouch.mobileMin : 38.0;
     final slots = appState.schedule.slotsForCourse(course.id);
-    final upcoming = appState.assessments.where((a) {
-      if (a.courseId != course.id) return false;
+    final assessmentSource = courseAssessments ?? appState.assessments;
+    final upcoming = assessmentSource.where((a) {
+      if (courseAssessments == null && a.courseId != course.id) return false;
       final st = a.effectiveLifecycleState;
       final closed = st == AssessmentLifecycleState.dismissed ||
           st == AssessmentLifecycleState.submitted ||
@@ -44,10 +49,20 @@ class CourseOverviewTab extends ConsumerWidget {
     }).toList()
       ..sort((a, b) => a.dateIso!.trim().compareTo(b.dateIso!.trim()));
     final nextDue = upcoming.isEmpty ? null : upcoming.first;
-    final attItems = appState.grades.where((g) => g.courseId == course.id && g.isAttendance && g.computedPercent != null).toList();
-    final attPct = attItems.isEmpty ? null : attItems.first.computedPercent;
-    final gradedCw = appState.grades.where((g) => g.courseId == course.id && !g.isAttendance && g.computedPercent != null).toList();
-    final cwAvg = gradedCw.isEmpty ? null : gradedCw.fold<double>(0, (s, g) => s + g.computedPercent!) / gradedCw.length;
+    final gradeSource = courseGrades ?? appState.grades;
+    double? attPct;
+    var cwSum = 0.0;
+    var cwCount = 0;
+    for (final g in gradeSource) {
+      if ((courseGrades == null && g.courseId != course.id) || g.computedPercent == null) continue;
+      if (g.isAttendance) {
+        attPct ??= g.computedPercent;
+      } else {
+        cwSum += g.computedPercent!;
+        cwCount++;
+      }
+    }
+    final cwAvg = cwCount == 0 ? null : cwSum / cwCount;
 
     BoxDecoration cardDeco() => BoxDecoration(
       color: c.surface, borderRadius: ObservatoryRadius.card, border: Border.all(color: c.hairline),
@@ -68,7 +83,7 @@ class CourseOverviewTab extends ConsumerWidget {
                   formatAssessmentTimeBadge(nextDue),
                 ]),
         ),
-        _MetaRow('Coursework', cwAvg != null ? '${cwAvg.toStringAsFixed(1)}% (${gradedCw.length} graded)' : kUnknownDisplay),
+        _MetaRow('Coursework', cwAvg != null ? '${cwAvg.toStringAsFixed(1)}% ($cwCount graded)' : kUnknownDisplay),
         _MetaRow('Attendance', attPct != null ? '${attPct.toStringAsFixed(1)}% (target ${course.attendanceTargetPercent.toStringAsFixed(0)}%)' : kUnknownDisplay),
       ]),
     );
@@ -106,72 +121,51 @@ class CourseOverviewTab extends ConsumerWidget {
     );
 
     final classesCard = Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: ObservatoryRadius.card,
-        border: Border.all(color: c.hairline),
-      ),
+      padding: const EdgeInsets.all(14), decoration: cardDeco(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text('Weekly classes (${slots.length})', style: Theme.of(context).textTheme.titleMedium)),
-              if (!isReadOnly)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(minimumSize: Size(0, btnMinH)),
-                  onPressed: () => showSlotEditor(
-                    context, appState: appState,
-                    onSave: (s, {newCourseName}) =>
-                        ref.read(coursesNotifierProvider.notifier).saveSlot(s, newCourseName: newCourseName),
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Add slot'),
+          Row(children: [
+            Expanded(child: Text('Weekly classes (${slots.length})', style: Theme.of(context).textTheme.titleMedium)),
+            if (!isReadOnly)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: Size(0, btnMinH)),
+                onPressed: () => showSlotEditor(
+                  context, appState: appState,
+                  onSave: (s, {newCourseName}) =>
+                      ref.read(coursesNotifierProvider.notifier).saveSlot(s, newCourseName: newCourseName),
                 ),
-            ],
-          ),
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text('Add slot'),
+              ),
+          ]),
           const SizedBox(height: 10),
           if (slots.isEmpty)
             Text('No weekly classes set for this course.', style: TextStyle(fontSize: 13, color: c.inkMuted))
           else
             for (var i = 0; i < slots.length; i++) ...[
               if (i > 0) Divider(height: 14, color: c.hairline),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${_dayNames[slots[i].dayIndex.clamp(0, 6)]} ${slots[i].startTime}–${slots[i].endTime}',
-                          style: ObservatoryType.mono(context, size: 13, weight: FontWeight.w600, color: c.ink),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          formatInlineCardMeta([
-                            slots[i].slotType ?? 'Class',
-                            formatRoomLabel(slots[i].room),
-                            if (slots[i].weekParity != WeekParity.every) slots[i].weekParity.label,
-                          ]),
-                          style: TextStyle(fontSize: 12, color: c.inkMuted),
-                        ),
-                      ],
+              Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${_dayNames[slots[i].dayIndex.clamp(0, 6)]} ${slots[i].startTime}–${slots[i].endTime}',
+                    style: ObservatoryType.mono(context, size: 13, weight: FontWeight.w600, color: c.ink)),
+                  const SizedBox(height: 2),
+                  Text(formatInlineCardMeta([slots[i].slotType ?? 'Class', formatRoomLabel(slots[i].room),
+                    if (slots[i].weekParity != WeekParity.every) slots[i].weekParity.label]),
+                    style: TextStyle(fontSize: 12, color: c.inkMuted)),
+                ])),
+                if (!isReadOnly)
+                  IconButton(
+                    tooltip: 'Edit class slot',
+                    onPressed: () => showSlotEditor(
+                      context, appState: appState, existing: slots[i],
+                      onSave: (u, {newCourseName}) =>
+                          ref.read(coursesNotifierProvider.notifier).saveSlot(u, newCourseName: newCourseName),
+                      onDelete: (d) => ref.read(coursesNotifierProvider.notifier).deleteSlot(d.id),
                     ),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
                   ),
-                  if (!isReadOnly)
-                    IconButton(
-                      tooltip: 'Edit class slot',
-                      onPressed: () => showSlotEditor(
-                        context, appState: appState, existing: slots[i],
-                        onSave: (u, {newCourseName}) =>
-                            ref.read(coursesNotifierProvider.notifier).saveSlot(u, newCourseName: newCourseName),
-                        onDelete: (d) => ref.read(coursesNotifierProvider.notifier).deleteSlot(d.id),
-                      ),
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                    ),
-                ],
-              ),
+              ]),
             ],
         ],
       ),
@@ -226,38 +220,57 @@ class _CourseAnnouncementsTabState extends State<CourseAnnouncementsTab> {
         ? widget.posts
         : widget.posts.where((p) => p.subject.toLowerCase().contains(q) || p.message.toLowerCase().contains(q)).toList();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
-      children: [
-        if (widget.posts.isNotEmpty) ...[
-          TextField(
-            controller: _qCtrl, onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(isDense: true, hintText: 'Search announcements…', prefixIcon: Icon(Icons.search_rounded, size: 18)),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (filtered.isEmpty)
-          Text(widget.posts.isEmpty ? 'No announcements synced for this course.' : 'No announcements match your search.',
-              style: TextStyle(fontSize: 13, color: c.inkMuted))
-        else
-          for (final p in filtered)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Expanded(child: Text(p.subject, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink))),
-                    if (p.url != null)
-                      IconButton(tooltip: 'Open announcement', onPressed: () => launchSafeExternalUrl(context, p.url),
-                          icon: Icon(Icons.open_in_new_rounded, size: 16, color: c.accent)),
-                  ]),
-                  if (p.author != null) Text(p.author!, style: TextStyle(fontSize: 11.5, color: c.inkMuted)),
-                  const SizedBox(height: 6),
-                  Text(p.message, style: TextStyle(fontSize: 13, height: 1.4, color: c.ink)),
-                ]),
-              ),
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.posts.isNotEmpty) ...[
+                  TextField(
+                    controller: _qCtrl, onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(isDense: true, hintText: 'Search announcements…', prefixIcon: Icon(Icons.search_rounded, size: 18)),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (filtered.isEmpty)
+                  Text(widget.posts.isEmpty ? 'No announcements synced for this course.' : 'No announcements match your search.',
+                      style: TextStyle(fontSize: 13, color: c.inkMuted)),
+              ],
             ),
+          ),
+        ),
+        if (filtered.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+            sliver: SliverList.builder(
+              itemCount: filtered.length,
+              itemBuilder: (ctx, i) {
+                final p = filtered[i];
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Expanded(child: Text(p.subject, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink))),
+                        if (p.url != null)
+                          IconButton(tooltip: 'Open announcement', onPressed: () => launchSafeExternalUrl(ctx, p.url),
+                              icon: Icon(Icons.open_in_new_rounded, size: 16, color: c.accent)),
+                      ]),
+                      if (p.author != null) Text(p.author!, style: TextStyle(fontSize: 11.5, color: c.inkMuted)),
+                      const SizedBox(height: 6),
+                      Text(p.message, style: TextStyle(fontSize: 13, height: 1.4, color: c.ink)),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          )
+        else
+          const SliverToBoxAdapter(child: SizedBox(height: 28)),
       ],
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
@@ -37,7 +38,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final (themeMode, includePreReleases, hasIcs) = ref.watch(
+      settingsNotifierProvider.select((s) => (
+        s.valueOrNull?.themeMode ?? AppThemeMode.obsidianNight,
+        s.valueOrNull?.includePreReleases ?? false,
+        s.valueOrNull?.icsSubscriptions.isNotEmpty ?? false,
+      )),
+    );
+    final (moodleConnected, gmailConnected) = ref.watch(
+      authNotifierProvider.select((a) => (
+        a.valueOrNull?.moodleConnected ?? false,
+        a.valueOrNull?.gmailConnected ?? false,
+      )),
+    );
     final c = context.obs;
 
     return LayoutBuilder(
@@ -53,16 +66,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               );
 
         final appearanceCard = SettingsAppearanceCard(
-          currentMode: appState.themeMode,
+          currentMode: themeMode,
           onSelect: (m) => ref.read(appControllerProvider.notifier).setTheme(m),
         );
 
         if (isCompact) {
-          return MobileSettingsHub(
-            appState: appState,
-            statusBanner: statusBanner,
-            appearanceCard: appearanceCard,
-            onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
+          return Consumer(
+            builder: (_, cRef, __) => MobileSettingsHub(
+              appState: cRef.watch(appControllerProvider).value ?? const AppState(),
+              statusBanner: statusBanner,
+              appearanceCard: appearanceCard,
+              onSync: () => cRef.read(syncNotifierProvider.notifier).syncAllSources(),
+            ),
           );
         }
 
@@ -77,13 +92,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         final icsCard = SettingsIcsFeedsCard(onStatus: _setStatus);
         final updatesCard = SettingsUpdatesCard(
           onStatus: _setStatus,
-          includePreReleases: appState.includePreReleases,
+          includePreReleases: includePreReleases,
           onTogglePreReleases: (v) =>
               ref.read(settingsNotifierProvider.notifier).setIncludePreReleases(v),
         );
-        final liveSources = (appState.moodleConnected ? 1 : 0) +
-            (appState.gmailConnected ? 1 : 0) +
-            (appState.icsFeedUrls.isNotEmpty ? 1 : 0);
+        final liveSources = (moodleConnected ? 1 : 0) +
+            (gmailConnected ? 1 : 0) +
+            (hasIcs ? 1 : 0);
 
         if (isDesktopSettings) {
           Widget wrapSection(List<Widget> children) => Align(

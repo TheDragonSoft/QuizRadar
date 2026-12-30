@@ -108,14 +108,40 @@ class _CommandPaletteDialog extends StatefulWidget {
 class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
   final _ctrl = TextEditingController();
   final _scrollCtrl = ScrollController();
+  late List<PaletteEntry> _allEntries;
+  late List<PaletteEntry> _filteredItems;
   int _activeIndex = 0;
 
   @override
-  void dispose() {
-    _ctrl.dispose();
-    _scrollCtrl.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _rebuildEntries();
   }
+
+  @override
+  void didUpdateWidget(covariant _CommandPaletteDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.appState, widget.appState)) {
+      _rebuildEntries();
+    }
+  }
+
+  void _rebuildEntries() {
+    _allEntries = CommandPaletteEntries.build(
+      appState: widget.appState, onJumpTab: widget.onJumpTab,
+      onSelectAssessment: widget.onSelectAssessment, onSelectCourse: widget.onSelectCourse,
+      onSync: widget.onSync, onImportTimetable: widget.onImportTimetable, onSetTheme: widget.onSetTheme,
+      onAddAssessment: widget.onAddAssessment, onAddCourse: widget.onAddCourse,
+      onJumpToday: widget.onJumpToday, onSwitchSemester: widget.onSwitchSemester,
+    );
+    _filteredItems = CommandPaletteEntries.filter(_allEntries, _ctrl.text);
+    if (_activeIndex >= _filteredItems.length) {
+      _activeIndex = _filteredItems.isEmpty ? 0 : _filteredItems.length - 1;
+    }
+  }
+
+  @override
+  void dispose() { _ctrl.dispose(); _scrollCtrl.dispose(); super.dispose(); }
 
   void _scrollActiveIntoView(int itemCount) {
     if (!_scrollCtrl.hasClients || itemCount <= 0) return;
@@ -142,20 +168,7 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
   Widget build(BuildContext context) {
     final c = context.obs;
     final shadow = Theme.of(context).colorScheme.shadow;
-    final all = CommandPaletteEntries.build(
-      appState: widget.appState,
-      onJumpTab: widget.onJumpTab,
-      onSelectAssessment: widget.onSelectAssessment,
-      onSelectCourse: widget.onSelectCourse,
-      onSync: widget.onSync,
-      onImportTimetable: widget.onImportTimetable,
-      onSetTheme: widget.onSetTheme,
-      onAddAssessment: widget.onAddAssessment,
-      onAddCourse: widget.onAddCourse,
-      onJumpToday: widget.onJumpToday,
-      onSwitchSemester: widget.onSwitchSemester,
-    );
-    final items = CommandPaletteEntries.filter(all, _ctrl.text);
+    final items = _filteredItems;
     if (_activeIndex >= items.length) {
       _activeIndex = items.isEmpty ? 0 : items.length - 1;
     }
@@ -209,7 +222,10 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
                       child: TextField(
                         controller: _ctrl,
                         autofocus: true,
-                        onChanged: (_) => setState(() => _activeIndex = 0),
+                        onChanged: (value) => setState(() {
+                          _filteredItems = CommandPaletteEntries.filter(_allEntries, value);
+                          _activeIndex = 0;
+                        }),
                         onSubmitted: (_) {
                           if (items.isNotEmpty) _runEntry(items[_activeIndex]);
                         },

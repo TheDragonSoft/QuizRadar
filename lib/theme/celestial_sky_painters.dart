@@ -11,38 +11,50 @@ import 'celestial_sky_stars.dart';
 /// dual-frequency twinkle, plotted upper-right constellations, concentric radar
 /// azimuth arcs, a 3-layer Solar Dawn incandescent Sun, and a whisper-subtle
 /// diagonal sheen disabled cleanly under reduced motion.
+///
+/// Drives animations directly via `super(repaint: phaseAnimation)` and reuses
+/// `Paint` instances with zero per-star shader allocations per frame.
 class CelestialSkyPainter extends CustomPainter {
   const CelestialSkyPainter({
     required this.mode,
-    required this.phase,
+    this.phase = 0.24,
+    this.phaseAnimation,
     this.reducedMotion = false,
-  });
+  }) : super(repaint: phaseAnimation);
 
   final AppThemeMode mode;
   final double phase;
+  final Animation<double>? phaseAnimation;
   final bool reducedMotion;
+
+  static final Paint _fillPaint = Paint();
+  static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
+  static final Paint _glintPaint = Paint()
+    ..strokeWidth = 0.95
+    ..strokeCap = StrokeCap.round;
+
+  double get _effectivePhase => phaseAnimation?.value ?? phase;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final p = _effectivePhase;
     // Dual-frequency organic oscillators derived from a single 0..1 cycle
-    final waveA = 0.5 + 0.5 * math.sin(phase * 4 * math.pi);
-    final waveB = 0.5 + 0.5 * math.sin(phase * 6 * math.pi + 1.1);
+    final waveA = 0.5 + 0.5 * math.sin(p * 4 * math.pi);
+    final waveB = 0.5 + 0.5 * math.sin(p * 6 * math.pi + 1.1);
 
     final gradientColors = switch (mode) {
       AppThemeMode.solarDawn => const [Color(0xFF132864), Color(0xFF19378A), Color(0xFF1D4ED8)],
       AppThemeMode.obsidianNight => const [Color(0xFF03050B), Color(0xFF080E1E), Color(0xFF050812)],
     };
 
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: gradientColors,
-        ).createShader(rect),
-    );
+    _fillPaint.shader = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: gradientColors,
+    ).createShader(rect);
+    canvas.drawRect(rect, _fillPaint);
+    _fillPaint.shader = null;
 
     if (mode == AppThemeMode.solarDawn) {
       _paintSolarDaySky(canvas, size, waveA, waveB);
@@ -50,7 +62,7 @@ class CelestialSkyPainter extends CustomPainter {
       _paintStarryNightSky(canvas, size, waveA, waveB);
     }
 
-    if (!reducedMotion) _paintDiagonalSheen(canvas, size);
+    if (!reducedMotion) _paintDiagonalSheen(canvas, size, p);
   }
 
   void _paintSolarDaySky(Canvas canvas, Size size, double waveA, double waveB) {
@@ -65,68 +77,56 @@ class CelestialSkyPainter extends CustomPainter {
     // cleanly clear of top-right hero action buttons (`+ Add` / `Sync`)
     final sunCenter = Offset(size.width * 0.72, size.height * 0.14);
     final outerR = math.min(size.width * 0.28, 210.0) * (0.97 + 0.03 * waveA);
-    canvas.drawCircle(
-      sunCenter,
-      outerR,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Color.fromRGBO(254, 240, 138, 0.42 + 0.04 * waveA),
-            Color.fromRGBO(251, 191, 36, 0.22 + 0.03 * waveA),
-            const Color(0x14F59E0B),
-            const Color(0x00F59E0B),
-          ],
-          stops: const [0.0, 0.34, 0.66, 1.0],
-        ).createShader(Rect.fromCircle(center: sunCenter, radius: outerR)),
-    );
+    _fillPaint.shader = RadialGradient(
+      colors: [
+        Color.fromRGBO(254, 240, 138, 0.42 + 0.04 * waveA),
+        Color.fromRGBO(251, 191, 36, 0.22 + 0.03 * waveA),
+        const Color(0x14F59E0B),
+        const Color(0x00F59E0B),
+      ],
+      stops: const [0.0, 0.34, 0.66, 1.0],
+    ).createShader(Rect.fromCircle(center: sunCenter, radius: outerR));
+    canvas.drawCircle(sunCenter, outerR, _fillPaint);
+
     final coreR = 28.0 + 1.5 * waveA;
-    canvas.drawCircle(
-      sunCenter,
-      coreR,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0xF5FFFFFF), Color(0xE8FEF9C3), Color(0xB8FACC15), Color(0x00F59E0B)],
-          stops: [0.0, 0.36, 0.70, 1.0],
-        ).createShader(Rect.fromCircle(center: sunCenter, radius: coreR)),
-    );
-    canvas.drawCircle(
-      sunCenter,
-      64 + 2 * waveA,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.85
-        ..color = Color.fromRGBO(254, 243, 199, 0.24 + 0.05 * waveA),
-    );
+    _fillPaint.shader = const RadialGradient(
+      colors: [Color(0xF5FFFFFF), Color(0xE8FEF9C3), Color(0xB8FACC15), Color(0x00F59E0B)],
+      stops: [0.0, 0.36, 0.70, 1.0],
+    ).createShader(Rect.fromCircle(center: sunCenter, radius: coreR));
+    canvas.drawCircle(sunCenter, coreR, _fillPaint);
+
+    _strokePaint
+      ..strokeWidth = 0.85
+      ..color = Color.fromRGBO(254, 243, 199, 0.24 + 0.05 * waveA);
+    canvas.drawCircle(sunCenter, 64 + 2 * waveA, _strokePaint);
+
     // Gentle left text readability wash (never crushes stars)
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Color(0x420F1F4A), Color(0x1C172D68), Color(0x001E3A8A)],
-          stops: [0.0, 0.48, 0.82],
-        ).createShader(Offset.zero & size),
-    );
+    _fillPaint.shader = const LinearGradient(
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+      colors: [Color(0x420F1F4A), Color(0x1C172D68), Color(0x001E3A8A)],
+      stops: [0.0, 0.48, 0.82],
+    ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, _fillPaint);
+    _fillPaint.shader = null;
   }
 
   void _paintStarryNightSky(Canvas canvas, Size size, double waveA, double waveB) {
     // Subtle deep-space cosmic zenith depth on pure OLED black sky
     final rightNebula = Offset(size.width * 0.79, size.height * 0.24);
     final rightR = size.width * 0.46;
-    canvas.drawCircle(
-      rightNebula,
-      rightR,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0x2A1E1B4B), Color(0x12172554), Color(0x00000000)],
-          stops: [0.0, 0.50, 1.0],
-        ).createShader(Rect.fromCircle(center: rightNebula, radius: rightR)),
-    );
+    _fillPaint.shader = const RadialGradient(
+      colors: [Color(0x2A1E1B4B), Color(0x12172554), Color(0x00000000)],
+      stops: [0.0, 0.50, 1.0],
+    ).createShader(Rect.fromCircle(center: rightNebula, radius: rightR));
+    canvas.drawCircle(rightNebula, rightR, _fillPaint);
+    _fillPaint.shader = null;
 
     // Concentric subtle radar azimuth arcs anchored lower-right
     final arcCenter = Offset(size.width * 0.86, size.height * 1.45);
-    const arcColor = Color(0x1C93C5FD);
+    _strokePaint
+      ..strokeWidth = 0.75
+      ..color = const Color(0x1C93C5FD);
     for (final factor in const [0.42, 0.66]) {
       final r = size.width * factor;
       canvas.drawArc(
@@ -134,15 +134,12 @@ class CelestialSkyPainter extends CustomPainter {
         math.pi * 1.08,
         math.pi * 0.62,
         false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.75
-          ..color = arcColor,
+        _strokePaint,
       );
     }
 
     // Plotted upper-right constellation edges
-    final linePaint = Paint()
+    _strokePaint
       ..strokeWidth = 0.8
       ..color = const Color(0x32C7D2FE);
     for (final (a, b) in kConstellationEdges) {
@@ -151,7 +148,7 @@ class CelestialSkyPainter extends CustomPainter {
       canvas.drawLine(
         Offset(sa.x * size.width, sa.y * size.height),
         Offset(sb.x * size.width, sb.y * size.height),
-        linePaint,
+        _strokePaint,
       );
     }
 
@@ -183,62 +180,57 @@ class CelestialSkyPainter extends CustomPainter {
     required bool warmGold,
     required bool sparkle,
   }) {
-    final bloomR = radius * 4.2;
-    final haloInner = warmGold
-        ? Color.fromRGBO(254, 240, 138, alpha * 0.44)
-        : Color.fromRGBO(224, 231, 255, alpha * 0.44);
-    final haloMid = warmGold
+    // Layered soft bloom circles with reused Paint (zero RadialGradient shader allocations)
+    _fillPaint.color = warmGold
         ? Color.fromRGBO(245, 158, 11, alpha * 0.14)
-        : Color.fromRGBO(129, 140, 248, alpha * 0.16);
-    canvas.drawCircle(
-      pos,
-      bloomR,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [haloInner, haloMid, const Color(0x00000000)],
-          stops: const [0.0, 0.45, 1.0],
-        ).createShader(Rect.fromCircle(center: pos, radius: bloomR)),
-    );
+        : Color.fromRGBO(129, 140, 248, alpha * 0.15);
+    canvas.drawCircle(pos, radius * 3.6, _fillPaint);
+
+    _fillPaint.color = warmGold
+        ? Color.fromRGBO(254, 240, 138, alpha * 0.36)
+        : Color.fromRGBO(224, 231, 255, alpha * 0.36);
+    canvas.drawCircle(pos, radius * 2.0, _fillPaint);
+
     final coreColor = warmGold
         ? Color.fromRGBO(254, 249, 195, alpha)
         : Color.fromRGBO(255, 255, 255, alpha);
-    canvas.drawCircle(pos, radius * 1.15, Paint()..color = coreColor);
+    _fillPaint.color = coreColor;
+    canvas.drawCircle(pos, radius * 1.15, _fillPaint);
+
     if (sparkle) {
       final arm = radius * 4.2;
-      final glint = Paint()
-        ..color = coreColor.withValues(alpha: alpha * 0.72)
-        ..strokeWidth = 0.95
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(Offset(pos.dx - arm, pos.dy), Offset(pos.dx + arm, pos.dy), glint);
-      canvas.drawLine(Offset(pos.dx, pos.dy - arm), Offset(pos.dx, pos.dy + arm), glint);
+      _glintPaint.color = coreColor.withValues(alpha: alpha * 0.72);
+      canvas.drawLine(Offset(pos.dx - arm, pos.dy), Offset(pos.dx + arm, pos.dy), _glintPaint);
+      canvas.drawLine(Offset(pos.dx, pos.dy - arm), Offset(pos.dx, pos.dy + arm), _glintPaint);
     }
   }
 
-  void _paintDiagonalSheen(Canvas canvas, Size size) {
+  void _paintDiagonalSheen(Canvas canvas, Size size, double p) {
     // Whisper-subtle glass sweep across first 42% of cycle, calm rest for 58%
-    if (phase > 0.42) return;
-    final t = phase / 0.42;
+    if (p > 0.42) return;
+    final t = p / 0.42;
     final peak = mode == AppThemeMode.obsidianNight ? 0.025 : 0.048;
     final cx = size.width * (-0.25 + 1.50 * t);
     final bandW = size.width * 0.34;
     final rect = Offset.zero & size;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment(((cx - bandW) / size.width) * 2 - 1, -1),
-          end: Alignment(((cx + bandW) / size.width) * 2 - 1, 1),
-          colors: [
-            const Color(0x00FFFFFF),
-            Color.fromRGBO(255, 255, 255, peak),
-            const Color(0x00FFFFFF),
-          ],
-          stops: const [0.0, 0.5, 1.0],
-        ).createShader(rect),
-    );
+    _fillPaint.shader = LinearGradient(
+      begin: Alignment(((cx - bandW) / size.width) * 2 - 1, -1),
+      end: Alignment(((cx + bandW) / size.width) * 2 - 1, 1),
+      colors: [
+        const Color(0x00FFFFFF),
+        Color.fromRGBO(255, 255, 255, peak),
+        const Color(0x00FFFFFF),
+      ],
+      stops: const [0.0, 0.5, 1.0],
+    ).createShader(rect);
+    canvas.drawRect(rect, _fillPaint);
+    _fillPaint.shader = null;
   }
 
   @override
   bool shouldRepaint(covariant CelestialSkyPainter old) =>
-      old.mode != mode || old.phase != phase || old.reducedMotion != reducedMotion;
+      old.mode != mode ||
+      old.phase != phase ||
+      old.phaseAnimation != phaseAnimation ||
+      old.reducedMotion != reducedMotion;
 }

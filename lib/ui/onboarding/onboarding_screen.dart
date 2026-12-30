@@ -25,9 +25,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _step = 0;
   late final TextEditingController _termCtrl = TextEditingController(
     text: _defaultTermName(DateTime.now()),
-  )..addListener(() {
-      if (mounted) setState(() {});
-    });
+  );
   final _moodle = MoodleSignInController();
   final _gmailErrorKey = GlobalKey();
 
@@ -185,7 +183,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return OnboardingScaffold(
       step: _step,
       themeMode: appState.themeMode,
-      termPreview: _termCtrl.text,
+      termListenable: _termCtrl,
       child: AnimatedSwitcher(
         duration: ObservatoryMotion.resolve(context, ObservatoryMotion.standard),
         switchInCurve: ObservatoryMotion.enterCurve,

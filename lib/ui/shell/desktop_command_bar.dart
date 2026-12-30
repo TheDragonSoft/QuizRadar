@@ -164,9 +164,7 @@ class _CommandSearchPillState extends State<_CommandSearchPill> {
           focusColor: Colors.transparent,
           onFocusChange: (v) => _focused == v ? null : setState(() => _focused = v),
           borderRadius: ObservatoryRadius.pill,
-          child: AnimatedContainer(
-            duration: ObservatoryMotion.resolve(context, ObservatoryMotion.micro),
-            curve: ObservatoryMotion.enterCurve,
+          child: Container(
             width: widget.width,
             height: 36,
             padding: const EdgeInsets.symmetric(horizontal: 13),

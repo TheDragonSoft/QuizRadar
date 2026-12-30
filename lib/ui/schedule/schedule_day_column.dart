@@ -60,6 +60,36 @@ class ScheduleDayColumn extends StatelessWidget {
   final ValueChanged<Assessment> onTapAssessment;
   final ValueChanged<CustomCalendarEvent> onTapCustomEvent;
 
+  Positioned _buildPlacedTile(PlacedGridEntry<_ColumnItem> p) {
+    final tileHeight = math.max(
+      p.entry.payload is _AssessmentItem ? 36.0 : 28.0,
+      ((p.entry.endMinutes - p.entry.startMinutes) / 60.0) * hourHeight - 2,
+    );
+    return Positioned(
+      top: ((p.entry.startMinutes - startHour * 60) / 60.0) * hourHeight,
+      height: tileHeight,
+      left: 3 + (width - 6) * (p.lane / p.laneCount),
+      width: math.max(24.0, (width - 6) / p.laneCount - 2),
+      child: switch (p.entry.payload) {
+        _SessionItem(:final session) => ScheduleSessionTile(
+            session: session,
+            tileHeight: tileHeight,
+            onTap: () => onTapSession(session),
+          ),
+        _AssessmentItem(:final assessment) => ScheduleAssessmentTile(
+            assessment: assessment,
+            courseName: courseNameLookup(assessment),
+            tileHeight: tileHeight,
+            onTap: () => onTapAssessment(assessment),
+          ),
+        _EventItem(:final event) => ScheduleCustomEventTile(
+            event: event,
+            onTap: () => onTapCustomEvent(event),
+          ),
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
@@ -92,38 +122,18 @@ class ScheduleDayColumn extends StatelessWidget {
       decoration: BoxDecoration(border: Border(left: BorderSide(color: c.hairline))),
       child: Stack(
         children: [
-          for (var h = startHour; h < endHour; h++)
-            Positioned(
-              top: (h - startHour) * hourHeight,
-              left: 0,
-              right: 0,
-              child: Divider(height: 1, color: c.hairline),
-            ),
-          for (final p in placed)
-            Positioned(
-              top: ((p.entry.startMinutes - startHour * 60) / 60.0) * hourHeight,
-              height: math.max(
-                p.entry.payload is _AssessmentItem ? 36.0 : 28.0,
-                ((p.entry.endMinutes - p.entry.startMinutes) / 60.0) * hourHeight - 2,
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _HourGridLinesPainter(
+                  hourCount: endHour - startHour,
+                  hourHeight: hourHeight,
+                  color: c.hairline,
+                ),
               ),
-              left: 3 + (width - 6) * (p.lane / p.laneCount),
-              width: math.max(24.0, (width - 6) / p.laneCount - 2),
-              child: switch (p.entry.payload) {
-                _SessionItem(:final session) => ScheduleSessionTile(
-                    session: session,
-                    onTap: () => onTapSession(session),
-                  ),
-                _AssessmentItem(:final assessment) => ScheduleAssessmentTile(
-                    assessment: assessment,
-                    courseName: courseNameLookup(assessment),
-                    onTap: () => onTapAssessment(assessment),
-                  ),
-                _EventItem(:final event) => ScheduleCustomEventTile(
-                    event: event,
-                    onTap: () => onTapCustomEvent(event),
-                  ),
-              },
             ),
+          ),
+          for (final p in placed) _buildPlacedTile(p),
           if (isToday)
             Positioned.fill(
               child: IgnorePointer(
@@ -164,4 +174,31 @@ class ScheduleDayColumn extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HourGridLinesPainter extends CustomPainter {
+  const _HourGridLinesPainter({
+    required this.hourCount,
+    required this.hourHeight,
+    required this.color,
+  });
+
+  final int hourCount;
+  final double hourHeight;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.0;
+    for (var i = 0; i < hourCount; i++) {
+      final y = i * hourHeight + 0.5;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HourGridLinesPainter old) =>
+      old.hourCount != hourCount || old.hourHeight != hourHeight || old.color != color;
 }

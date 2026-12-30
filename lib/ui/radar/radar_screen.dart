@@ -3,8 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/models.dart';
-import '../../core/plan/conflict_detector.dart';
-import '../../core/plan/schedule_resolver.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
@@ -51,15 +49,10 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
   bool _unscheduledExpanded = false;
   final _searchCtrl = TextEditingController();
   final _listFocusNode = FocusNode(debugLabel: 'radar_list');
+  final _derived = RadarDerivedCache();
 
   @override
   void dispose() { _searchCtrl.dispose(); _listFocusNode.dispose(); super.dispose(); }
-
-  List<Assessment> _applyFilters(AppState appState, DateTime now, RadarTypeFilter typeFilter) =>
-      filterRadarAssessments(
-        appState: appState, now: now, bucket: _bucket, typeFilter: typeFilter,
-        courseFilter: _courseFilter, query: _searchCtrl.text,
-      );
 
   Future<void> _toggleDoneWithUndo(Assessment a) async {
     final isDone = a.effectiveLifecycleState == AssessmentLifecycleState.submitted ||
@@ -111,47 +104,42 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     );
   }
 
-  List<Widget> _buildDesktopGroups(
-    AppState appState, List<RadarAssessmentGroup> groups, List<Assessment> undated, bool isReadOnly,
-  ) {
-    final out = <Widget>[];
-    for (final group in groups) {
-      out.add(MobileDateSplitter(
-        label: group.label, count: group.items.length, dotColor: group.dotColor,
-        padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
-      ));
-      for (final a in group.items) {
-        final (doneTopics, totalTopics) = topicProgressFor(a, appState);
-        out.add(Padding(
-          key: ValueKey('card_${a.id}'), padding: const EdgeInsets.only(bottom: 10),
-          child: RadarAssessmentCard(
-            assessment: a, course: appState.schedule.findCourse(a.courseId),
-            isSelected: widget.selectedId == a.id, isCompact: false, isReadOnly: isReadOnly,
-            hasOverride: (appState.overrides[a.id]?.overriddenFields.isNotEmpty ?? false),
-            completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
-            onTap: () { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
-            onToggleDone: () => _toggleDoneWithUndo(a),
-            onDismissOrRestore: () => _dismissOrRestoreWithUndo(a),
-            onTogglePin: () => ref.read(radarNotifierProvider.notifier).togglePin(a.id),
-            onEdit: () => showAssessmentFormSheet(context, existing: a),
-          ),
-        ));
-      }
-    }
-    if (undated.isNotEmpty) {
-      out.add(Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: ScheduleUnscheduledShelf(
-          assessments: undated, schedule: appState.schedule, isReadOnly: isReadOnly,
-          expanded: _unscheduledExpanded,
-          onExpandedChanged: (v) => setState(() => _unscheduledExpanded = v),
-          onSelectAssessment: (a) { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
-          onSetDate: (a) => showAssessmentFormSheet(context, existing: a),
+  Widget _buildDesktopRow(RadarListRow row, AppState appState, bool isReadOnly) => switch (row) {
+    RadarGroupHeaderRow(:final group) => MobileDateSplitter(
+      label: group.label, count: group.items.length, dotColor: group.dotColor,
+      padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
+    ),
+    RadarAssessmentRow(assessment: final a) => () {
+      final (doneTopics, totalTopics) = topicProgressFor(
+        a, appState, checklistByAssessment: _derived.checklistByAssessment,
+      );
+      return Padding(
+        key: ValueKey('card_${a.id}'), padding: const EdgeInsets.only(bottom: 10),
+        child: RadarAssessmentCard(
+          assessment: a,
+          course: resolveCourseFast(a.courseId, appState.schedule, _derived.coursesById),
+          isSelected: widget.selectedId == a.id, isCompact: false, isReadOnly: isReadOnly,
+          hasOverride: (appState.overrides[a.id]?.overriddenFields.isNotEmpty ?? false),
+          completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
+          onTap: () { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
+          onToggleDone: () => _toggleDoneWithUndo(a),
+          onDismissOrRestore: () => _dismissOrRestoreWithUndo(a),
+          onTogglePin: () => ref.read(radarNotifierProvider.notifier).togglePin(a.id),
+          onEdit: () => showAssessmentFormSheet(context, existing: a),
         ),
-      ));
-    }
-    return out;
-  }
+      );
+    }(),
+    RadarUnscheduledRow(:final undated) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: ScheduleUnscheduledShelf(
+        assessments: undated, schedule: appState.schedule, isReadOnly: isReadOnly,
+        expanded: _unscheduledExpanded,
+        onExpandedChanged: (v) => setState(() => _unscheduledExpanded = v),
+        onSelectAssessment: (a) { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
+        onSetDate: (a) => showAssessmentFormSheet(context, existing: a),
+      ),
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -160,26 +148,21 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     final now = DateTime.now();
     final isCompact = MediaQuery.sizeOf(context).width < 600;
     final isReadOnly = appState.isViewingArchived;
-    final todayBriefing = ScheduleResolver.todayBriefing(
-      nowLocal: now, courses: appState.courses, slots: appState.slots,
-      exceptions: appState.scheduleExceptions, semester: appState.viewingSemester,
-    );
-    final urgent48h = countUrgent48h(appState, now);
-    final nextUp = findNextUpAssessment(appState, now);
+    _derived.update(appState, now, isCompact: isCompact);
+
     final hasConnected = appState.moodleConnected || appState.gmailConnected || appState.icsFeedUrls.isNotEmpty;
-    final conflictCount = ConflictDetector.countActiveConflicts(appState.assessments, now);
+    final conflictCount = _derived.conflictCount;
     final effectiveType = (_typeFilter == RadarTypeFilter.conflicts && conflictCount == 0) ? RadarTypeFilter.all : _typeFilter;
-    const detector = ConflictDetector();
-    final crunches = detector.detectCrunchClusters(appState.assessments, refDate: now, courses: appState.courses);
-    final collisions = detector.detectClassCollisions(
-      assessments: appState.assessments, schedule: appState.schedule,
-      exceptions: appState.scheduleExceptions, refDate: now, weekAAnchorIso: appState.viewingSemester?.weekAAnchorIso,
+    final visible = filterRadarAssessments(
+      appState: appState, now: now, bucket: _bucket, typeFilter: effectiveType,
+      courseFilter: _courseFilter, query: _searchCtrl.text,
+      sortedAssessments: _derived.sortedAssessments, coursesById: _derived.coursesById,
     );
-    final unseenChanges = appState.changes.where((e) => !e.seen).toList();
-    final visible = _applyFilters(appState, now, effectiveType);
     final partitioned = partitionAndGroupRadar(
-      visible: visible, groupBy: _groupBy, bucket: _bucket, schedule: appState.schedule, now: now,
+      visible: visible, groupBy: _groupBy, bucket: _bucket, schedule: appState.schedule,
+      now: now, coursesById: _derived.coursesById,
     );
+    final rows = buildRadarListRows(partitioned.groups, partitioned.undated);
     final flatOrdered = [
       ...flattenGroupedRadar(partitioned.groups),
       if (_unscheduledExpanded) ...partitioned.undated,
@@ -189,11 +172,12 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
 
     final Widget bodyView = isCompact
         ? MobileRadarBody(
-            appState: appState, now: now, nextUp: nextUp, visible: visible,
+            appState: appState, now: now, nextUp: _derived.nextUp, visible: visible,
             groups: partitioned.groups, undated: partitioned.undated,
-            unseenChanges: unseenChanges, conflictCount: conflictCount, hasConnected: hasConnected,
+            unseenChanges: _derived.unseenChanges, conflictCount: conflictCount, hasConnected: hasConnected,
             isReadOnly: isReadOnly, bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
             groupBy: _groupBy, searchOpen: _mobileSearchOpen, searchCtrl: _searchCtrl,
+            coursesById: _derived.coursesById, checklistByAssessment: _derived.checklistByAssessment,
             onToggleSearch: () => setState(() { _mobileSearchOpen = !_mobileSearchOpen; if (!_mobileSearchOpen) _searchCtrl.clear(); }),
             onSearchChanged: (_) => setState(() {}), onSelectBucket: (b) => setState(() => _bucket = b),
             onToggleConflicts: () => effectiveType == RadarTypeFilter.conflicts ? setState(() => _typeFilter = RadarTypeFilter.all) : _inspectConflicts(),
@@ -219,52 +203,66 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 960),
-                  child: ListView(
+                  child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-                    children: [
-                      RadarBriefingBar(
-                        todayBriefing: todayBriefing, urgent48hCount: urgent48h,
-                        conflictCount: conflictCount, crunches: crunches, collisions: collisions,
-                        unseenChanges: unseenChanges, isReadOnly: isReadOnly,
-                        onInspectConflicts: _inspectConflicts,
-                        onOpenChanges: () => _openChangesDialog(appState, unseenChanges, isReadOnly),
-                        onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
-                        onOpenSchedule: widget.onOpenSchedule,
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              RadarBriefingBar(
+                                todayBriefing: _derived.todayBriefing, urgent48hCount: _derived.urgent48h,
+                                conflictCount: conflictCount, crunches: _derived.crunches, collisions: _derived.collisions,
+                                unseenChanges: _derived.unseenChanges, isReadOnly: isReadOnly,
+                                onInspectConflicts: _inspectConflicts,
+                                onOpenChanges: () => _openChangesDialog(appState, _derived.unseenChanges, isReadOnly),
+                                onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
+                                onOpenSchedule: widget.onOpenSchedule,
+                              ),
+                              const SizedBox(height: 12),
+                              RadarFilterBar(
+                                bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
+                                groupBy: _groupBy, courses: appState.courses,
+                                searchCtrl: _searchCtrl, conflictCount: conflictCount,
+                                onBucketChanged: (b) => setState(() => _bucket = b),
+                                onTypeChanged: onTypeSelect,
+                                onCourseChanged: (cid) => setState(() => _courseFilter = cid),
+                                onGroupByChanged: (g) => setState(() => _groupBy = g),
+                                onSearchChanged: (_) => setState(() {}), onReset: _resetFilters,
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      RadarFilterBar(
-                        bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
-                        groupBy: _groupBy, courses: appState.courses,
-                        searchCtrl: _searchCtrl, conflictCount: conflictCount,
-                        onBucketChanged: (b) => setState(() => _bucket = b),
-                        onTypeChanged: onTypeSelect,
-                        onCourseChanged: (cid) => setState(() => _courseFilter = cid),
-                        onGroupByChanged: (g) => setState(() => _groupBy = g),
-                        onSearchChanged: (_) => setState(() {}), onReset: _resetFilters,
-                      ),
-                      const SizedBox(height: 10),
                       if (visible.isEmpty)
-                        appState.assessments.isEmpty && appState.isSyncing
-                            ? RadarListSkeleton(
-                                count: 4,
-                                statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
-                                statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
-                              )
-                            : RadarEmptyState(
-                                hasAnyAssessments: appState.assessments.isNotEmpty, hasConnectedSources: hasConnected,
-                                isReadOnly: isReadOnly, isSyncing: appState.isSyncing,
-                                currentSyncSource: appState.currentSyncSource,
-                                onResetFilters: _resetFilters, onOpenSettings: widget.onOpenSettings,
-                                onImportTimetable: () => showTimetableImport(context),
-                                onAddAssessment: () => showAssessmentFormSheet(context),
-                              )
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          sliver: SliverToBoxAdapter(
+                            child: appState.assessments.isEmpty && appState.isSyncing
+                                ? RadarListSkeleton(count: 4, statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
+                                    statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.')
+                                : RadarEmptyState(
+                                    hasAnyAssessments: appState.assessments.isNotEmpty, hasConnectedSources: hasConnected,
+                                    isReadOnly: isReadOnly, isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
+                                    onResetFilters: _resetFilters, onOpenSettings: widget.onOpenSettings,
+                                    onImportTimetable: () => showTimetableImport(context), onAddAssessment: () => showAssessmentFormSheet(context),
+                                  ),
+                          ),
+                        )
                       else
-                        ..._buildDesktopGroups(appState, partitioned.groups, partitioned.undated, isReadOnly),
-                      if (appState.syncErrors.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(appState.syncErrors.first, style: TextStyle(fontSize: 12, color: c.critical)),
-                      ],
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          sliver: SliverList.builder(itemCount: rows.length, itemBuilder: (_, i) => _buildDesktopRow(rows[i], appState, isReadOnly)),
+                        ),
+                      if (appState.syncErrors.isNotEmpty)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                          sliver: SliverToBoxAdapter(child: Text(appState.syncErrors.first, style: TextStyle(fontSize: 12, color: c.critical))),
+                        ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 32)),
                     ],
                   ),
                 ),

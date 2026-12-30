@@ -13,23 +13,37 @@ class QuizRadarApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final asyncState = ref.watch(appControllerProvider);
-    final mode = asyncState.value?.themeMode ?? AppThemeMode.obsidianNight;
+    final (isLoading, hasError, error, hasValue) = ref.watch(
+      appControllerProvider.select(
+        (a) => (a.isLoading, a.hasError, a.error, a.hasValue),
+      ),
+    );
+    final (mode, onboardingDone) = ref.watch(
+      settingsNotifierProvider.select(
+        (s) => (
+          s.valueOrNull?.themeMode ?? AppThemeMode.obsidianNight,
+          s.valueOrNull?.onboardingDone ?? false,
+        ),
+      ),
+    );
+
+    final Widget home;
+    if (hasError) {
+      home = _DatabaseErrorScreen(error: error!);
+    } else if (isLoading || !hasValue) {
+      home = ObservatoryBootSkeleton(mode: mode);
+    } else {
+      home = onboardingDone ? const AppShell() : const OnboardingScreen();
+    }
 
     return MaterialApp(
       title: 'QuizRadar',
       debugShowCheckedModeBanner: false,
       theme: buildObservatoryTheme(mode),
-      themeAnimationDuration: !asyncState.hasValue
+      themeAnimationDuration: !hasValue
           ? Duration.zero
           : ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
-      home: asyncState.when(
-        loading: () => ObservatoryBootSkeleton(mode: mode),
-        error: (err, _) => _DatabaseErrorScreen(error: err),
-        data: (state) => state.onboardingDone
-            ? const AppShell()
-            : const OnboardingScreen(),
-      ),
+      home: home,
     );
   }
 }

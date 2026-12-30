@@ -8,6 +8,23 @@ import '../../theme/tokens.dart';
 import '../radar/assessment_form_sheet.dart';
 import '../shared/observatory_ui.dart';
 
+sealed class _AssessmentTabRow {
+  const _AssessmentTabRow();
+}
+
+final class _SectionHeaderRow extends _AssessmentTabRow {
+  const _SectionHeaderRow(this.title, this.count, {this.topPadding = 0});
+  final String title;
+  final int count;
+  final double topPadding;
+}
+
+final class _ItemRow extends _AssessmentTabRow {
+  const _ItemRow(this.assessment, {this.showSetDate = false});
+  final Assessment assessment;
+  final bool showSetDate;
+}
+
 /// Grouped Course Assessments tab (`Upcoming`, `Date TBA`, `Completed`)
 /// with human-readable dates, honest temporal badges, and inline `Set date`.
 class CourseAssessmentsTab extends StatelessWidget {
@@ -53,57 +70,76 @@ class CourseAssessmentsTab extends StatelessWidget {
     undated.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     completed.sort((a, b) => (b.dateIso ?? '').compareTo(a.dateIso ?? ''));
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
-      children: [
-        if (!isReadOnly) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: Size(0, MediaQuery.sizeOf(context).width < 600 ? ObservatoryTouch.mobileMin : 42),
-              ),
-              onPressed: () => showAssessmentFormSheet(context, preselectedCourseId: course.id),
-              icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text('Add assessment'),
+    final rows = <_AssessmentTabRow>[
+      if (upcoming.isNotEmpty) ...[
+        _SectionHeaderRow('Upcoming', upcoming.length),
+        for (final a in upcoming) _ItemRow(a),
+      ],
+      if (undated.isNotEmpty) ...[
+        _SectionHeaderRow('Date TBA', undated.length, topPadding: upcoming.isNotEmpty ? 14 : 0),
+        for (final a in undated) _ItemRow(a, showSetDate: true),
+      ],
+      if (completed.isNotEmpty) ...[
+        _SectionHeaderRow(
+          'Completed',
+          completed.length,
+          topPadding: (upcoming.isNotEmpty || undated.isNotEmpty) ? 14 : 0,
+        ),
+        for (final a in completed) _ItemRow(a),
+      ],
+    ];
+
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!isReadOnly) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: Size(0, MediaQuery.sizeOf(context).width < 600 ? ObservatoryTouch.mobileMin : 42),
+                      ),
+                      onPressed: () => showAssessmentFormSheet(context, preselectedCourseId: course.id),
+                      icon: const Icon(Icons.add_rounded, size: 17),
+                      label: const Text('Add assessment'),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                if (assessments.isEmpty)
+                  Text('No assessments for this course yet.', style: TextStyle(fontSize: 13, color: c.inkMuted)),
+              ],
             ),
           ),
-          const SizedBox(height: 14),
-        ],
-        if (assessments.isEmpty)
-          Text('No assessments for this course yet.', style: TextStyle(fontSize: 13, color: c.inkMuted))
-        else ...[
-          if (upcoming.isNotEmpty) ...[
-            _GroupHeader('Upcoming', upcoming.length),
-            const SizedBox(height: 8),
-            for (final a in upcoming)
-              _CourseAssessmentRow(
-                assessment: a, now: now, isReadOnly: isReadOnly,
-                onTap: () => onSelectAssessment(a),
-              ),
-          ],
-          if (undated.isNotEmpty) ...[
-            if (upcoming.isNotEmpty) const SizedBox(height: 14),
-            _GroupHeader('Date TBA', undated.length),
-            const SizedBox(height: 8),
-            for (final a in undated)
-              _CourseAssessmentRow(
-                assessment: a, now: now, isReadOnly: isReadOnly, showSetDate: true,
-                onTap: () => onSelectAssessment(a),
-                onSetDate: () => showAssessmentFormSheet(context, existing: a),
-              ),
-          ],
-          if (completed.isNotEmpty) ...[
-            if (upcoming.isNotEmpty || undated.isNotEmpty) const SizedBox(height: 14),
-            _GroupHeader('Completed', completed.length),
-            const SizedBox(height: 8),
-            for (final a in completed)
-              _CourseAssessmentRow(
-                assessment: a, now: now, isReadOnly: isReadOnly,
-                onTap: () => onSelectAssessment(a),
-              ),
-          ],
-        ],
+        ),
+        if (rows.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+            sliver: SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: (ctx, i) => switch (rows[i]) {
+                _SectionHeaderRow(:final title, :final count, :final topPadding) => Padding(
+                  padding: EdgeInsets.only(top: topPadding, bottom: 8),
+                  child: _GroupHeader(title, count),
+                ),
+                _ItemRow(:final assessment, :final showSetDate) => _CourseAssessmentRow(
+                  assessment: assessment,
+                  now: now,
+                  isReadOnly: isReadOnly,
+                  showSetDate: showSetDate,
+                  onTap: () => onSelectAssessment(assessment),
+                  onSetDate: showSetDate ? () => showAssessmentFormSheet(ctx, existing: assessment) : null,
+                ),
+              },
+            ),
+          )
+        else
+          const SliverToBoxAdapter(child: SizedBox(height: 28)),
       ],
     );
   }

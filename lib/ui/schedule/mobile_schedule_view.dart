@@ -54,14 +54,33 @@ class MobileScheduleView extends StatelessWidget {
       date: selectedDate, courses: appState.courses, slots: appState.slots,
       exceptions: appState.scheduleExceptions, semester: sem,
     );
-    final activeAssessments = appState.assessments
-        .where((a) => a.effectiveLifecycleState != AssessmentLifecycleState.dismissed)
-        .toList();
-    final dayAssessments = activeAssessments.where((a) => a.dateIso?.trim() == selectedIso).toList();
-    final undated = activeAssessments
-        .where((a) => classifyAssessmentTime(a) == EventTimeKind.undated)
-        .toList();
-    final events = appState.customEvents.where((e) => e.dateIso.trim() == selectedIso).toList();
+    final coursesById = <String, Course>{
+      for (final crs in appState.courses) crs.id: crs,
+    };
+    var activeCount = 0;
+    final assessByDate = <String, List<Assessment>>{};
+    final undated = <Assessment>[];
+    for (final a in appState.assessments) {
+      if (a.effectiveLifecycleState == AssessmentLifecycleState.dismissed) continue;
+      activeCount++;
+      if (classifyAssessmentTime(a) == EventTimeKind.undated) {
+        undated.add(a);
+      } else {
+        final iso = a.dateIso?.trim();
+        if (iso != null && iso.isNotEmpty) {
+          (assessByDate[iso] ??= <Assessment>[]).add(a);
+        }
+      }
+    }
+    final eventsByDate = <String, List<CustomCalendarEvent>>{};
+    for (final e in appState.customEvents) {
+      final iso = e.dateIso.trim();
+      if (iso.isNotEmpty) {
+        (eventsByDate[iso] ??= <CustomCalendarEvent>[]).add(e);
+      }
+    }
+    final dayAssessments = assessByDate[selectedIso] ?? const <Assessment>[];
+    final events = eventsByDate[selectedIso] ?? const <CustomCalendarEvent>[];
     final agenda = buildDayAgenda(sessions: sessions, assessments: dayAssessments, customEvents: events);
     final totalItems = agenda.totalCount;
     final dayHeading = '${_dayFull[selectedDate.weekday - 1]}, ${_months[selectedDate.month - 1]} ${selectedDate.day}';
@@ -69,19 +88,22 @@ class MobileScheduleView extends StatelessWidget {
     final isCompletelyEmpty = appState.slots.isEmpty &&
         appState.customEvents.isEmpty &&
         appState.scheduleExceptions.isEmpty &&
-        activeAssessments.isEmpty;
+        activeCount == 0;
+
+    Course? lookupCourse(String? id) =>
+        id == null ? null : (coursesById[id] ?? appState.schedule.findCourse(id));
 
     Widget buildAgendaCard(DayAgendaItem item) => switch (item) {
       DayAgendaSession(:final session) => MobileSessionCard(session: session, onTap: () => onTapSession(session)),
-      DayAgendaAssessment(:final assessment) => MobileScheduleExamCard(
+      DayAgendaAssessment(:final assessment) => () {
+        final course = lookupCourse(assessment.courseId);
+        return MobileScheduleExamCard(
           assessment: assessment,
-          courseName: appState.schedule.findCourse(assessment.courseId)?.displayName ??
-              assessment.courseName ?? assessment.type.label,
-          courseColor: parseHexColor(
-            appState.schedule.findCourse(assessment.courseId)?.colorHex ?? kDefaultCourseColorHex,
-          ),
+          courseName: course?.displayName ?? assessment.courseName ?? assessment.type.label,
+          courseColor: parseHexColor(course?.colorHex ?? kDefaultCourseColorHex),
           onTap: () => onTapAssessment(assessment),
-        ),
+        );
+      }(),
       DayAgendaCustomEvent(:final event) => MobileCustomEventCard(event: event, onTap: () => onTapCustomEvent(event)),
     };
 
@@ -150,16 +172,21 @@ class MobileScheduleView extends StatelessWidget {
               Row(children: [
                 for (var i = 0; i < weekDays.length; i++) ...[
                   Expanded(
-                    child: MobileScheduleDayPill(
-                      date: weekDays[i], label: _dayShort[weekDays[i].weekday - 1],
-                      active: ScheduleResolver.formatDateIso(weekDays[i]) == selectedIso,
-                      hasClass: ScheduleResolver.resolveForDate(
-                        date: weekDays[i], courses: appState.courses, slots: appState.slots,
-                        exceptions: appState.scheduleExceptions, semester: sem,
-                      ).isNotEmpty,
-                      hasExam: activeAssessments.any((a) => a.dateIso == ScheduleResolver.formatDateIso(weekDays[i])),
-                      hasEvent: appState.customEvents.any((e) => e.dateIso == ScheduleResolver.formatDateIso(weekDays[i])),
-                      onTap: () { observatoryHaptic(); onSelectDate(weekDays[i]); },
+                    child: Builder(
+                      builder: (_) {
+                        final dayIso = ScheduleResolver.formatDateIso(weekDays[i]);
+                        return MobileScheduleDayPill(
+                          date: weekDays[i], label: _dayShort[weekDays[i].weekday - 1],
+                          active: dayIso == selectedIso,
+                          hasClass: ScheduleResolver.resolveForDate(
+                            date: weekDays[i], courses: appState.courses, slots: appState.slots,
+                            exceptions: appState.scheduleExceptions, semester: sem,
+                          ).isNotEmpty,
+                          hasExam: assessByDate[dayIso]?.isNotEmpty ?? false,
+                          hasEvent: eventsByDate[dayIso]?.isNotEmpty ?? false,
+                          onTap: () { observatoryHaptic(); onSelectDate(weekDays[i]); },
+                        );
+                      },
                     ),
                   ),
                   if (i < weekDays.length - 1) const SizedBox(width: 5),

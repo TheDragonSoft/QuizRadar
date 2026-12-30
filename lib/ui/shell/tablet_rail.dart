@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
-import '../../state/app_controller.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
 import '../shared/busy_label.dart';
@@ -12,7 +11,11 @@ class TabletCompactRail extends StatelessWidget {
   const TabletCompactRail({
     super.key,
     required this.activeTab,
-    required this.appState,
+    required this.themeMode,
+    required this.isSyncing,
+    required this.isViewingArchived,
+    required this.hasSources,
+    required this.unseenChangeCount,
     required this.onSelect,
     required this.onOpenPalette,
     required this.onSync,
@@ -20,7 +23,9 @@ class TabletCompactRail extends StatelessWidget {
   });
 
   final AppTab activeTab;
-  final AppState appState;
+  final AppThemeMode themeMode;
+  final bool isSyncing, isViewingArchived, hasSources;
+  final int unseenChangeCount;
   final ValueChanged<AppTab> onSelect;
   final VoidCallback onOpenPalette;
   final VoidCallback onSync;
@@ -29,11 +34,8 @@ class TabletCompactRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final hasSources = appState.moodleConnected ||
-        appState.gmailConnected ||
-        appState.icsFeedUrls.isNotEmpty;
-    final canSync = !appState.isSyncing && !appState.isViewingArchived;
-    final isDark = appState.themeMode != AppThemeMode.solarDawn;
+    final canSync = !isSyncing && !isViewingArchived;
+    final isDark = themeMode != AppThemeMode.solarDawn;
     final badgeFg = ObservatoryColors.solarDawn.surface;
 
     return NavigationRail(
@@ -55,7 +57,7 @@ class TabletCompactRail extends StatelessWidget {
         padding: const EdgeInsets.only(top: 10, bottom: 12),
         child: Column(
           children: [
-            ObservatoryEmblem(mode: appState.themeMode, size: 28, isSyncing: appState.isSyncing),
+            ObservatoryEmblem(mode: themeMode, size: 28, isSyncing: isSyncing),
             const SizedBox(height: 12),
             IconButton(
               tooltip: 'Quick jump (Ctrl+K)',
@@ -82,7 +84,7 @@ class TabletCompactRail extends StatelessWidget {
               children: [
                 if (hasSources) ...[
                   IconButton(
-                    tooltip: appState.isSyncing ? 'Syncing…' : 'Sync sources',
+                    tooltip: isSyncing ? 'Syncing…' : 'Sync sources',
                     onPressed: canSync ? onSync : null,
                     style: IconButton.styleFrom(
                       minimumSize: const Size(44, 44),
@@ -91,7 +93,7 @@ class TabletCompactRail extends StatelessWidget {
                       side: BorderSide(color: c.hairline),
                       shape: const RoundedRectangleBorder(borderRadius: ObservatoryRadius.card),
                     ),
-                    icon: appState.isSyncing
+                    icon: isSyncing
                         ? ObservatorySpinner(size: 16, color: c.accent)
                         : Icon(Icons.sync_rounded, size: 18, color: c.accent),
                   ),
@@ -120,17 +122,17 @@ class TabletCompactRail extends StatelessWidget {
       destinations: [
         NavigationRailDestination(
           icon: Badge(
-            isLabelVisible: appState.unseenChangeCount > 0,
+            isLabelVisible: unseenChangeCount > 0,
             backgroundColor: c.badgeCritical,
             textColor: badgeFg,
-            label: Text('${appState.unseenChangeCount}'),
+            label: Text('$unseenChangeCount'),
             child: const Icon(Icons.radar_outlined),
           ),
           selectedIcon: Badge(
-            isLabelVisible: appState.unseenChangeCount > 0,
+            isLabelVisible: unseenChangeCount > 0,
             backgroundColor: c.badgeCritical,
             textColor: badgeFg,
-            label: Text('${appState.unseenChangeCount}'),
+            label: Text('$unseenChangeCount'),
             child: const Icon(Icons.radar_rounded),
           ),
           label: const Text('Radar'),

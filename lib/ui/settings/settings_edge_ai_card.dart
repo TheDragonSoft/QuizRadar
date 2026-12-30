@@ -133,7 +133,9 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final edgeAiModelId = ref.watch(
+      settingsNotifierProvider.select((s) => s.valueOrNull?.edgeAiModelId ?? EdgeAiService.defaultModelId),
+    );
     final c = context.obs;
 
     return Column(
@@ -175,7 +177,7 @@ class _SettingsEdgeAiPanelState extends ConsumerState<SettingsEdgeAiPanel> {
               isActive: entry.installed &&
                   (_states.any((s) => s.installed && s.active)
                       ? entry.active
-                      : appState.edgeAiModelId == entry.model.id),
+                      : edgeAiModelId == entry.model.id),
               isDownloading: _downloadingId == entry.model.id,
               anyDownloading: _downloadingId != null,
               progressPercent: _downloadPercent,

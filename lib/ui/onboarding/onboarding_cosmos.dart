@@ -52,7 +52,9 @@ class ObservatoryCosmosBackdrop extends StatelessWidget {
         ),
         Positioned.fill(
           child: IgnorePointer(
-            child: CustomPaint(painter: _CosmosPainter(isDark: isDark)),
+            child: RepaintBoundary(
+              child: CustomPaint(painter: _CosmosPainter(isDark: isDark)),
+            ),
           ),
         ),
         child,
@@ -120,6 +122,7 @@ class _CosmosPainter extends CustomPainter {
       if (isDark)
         [Offset(w * 0.72, h * 0.78), Offset(w * 0.81, h * 0.85), Offset(w * 0.91, h * 0.79)],
     ];
+    final starPaint = Paint();
     for (final chain in constellations) {
       final path = Path()..moveTo(chain.first.dx, chain.first.dy);
       for (var i = 1; i < chain.length; i++) {
@@ -129,11 +132,8 @@ class _CosmosPainter extends CustomPainter {
       for (var i = 0; i < chain.length; i++) {
         final isGold = i == 1 || i == 2;
         final starColor = isGold ? const Color(0xFFFEF08A) : Colors.white;
-        canvas.drawCircle(
-          chain[i],
-          isGold ? 2.4 : 1.7,
-          Paint()..color = starColor.withValues(alpha: isDark ? 0.85 : 0.75),
-        );
+        starPaint.color = starColor.withValues(alpha: isDark ? 0.85 : 0.75);
+        canvas.drawCircle(chain[i], isGold ? 2.4 : 1.7, starPaint);
       }
     }
 
@@ -150,7 +150,8 @@ class _CosmosPainter extends CustomPainter {
           : (i % 7 == 0 ? const Color(0xFF93C5FD) : Colors.white);
       final alpha = (0.20 + rng.nextDouble() * 0.58) * (isDark ? 1.0 : (1.0 - y / (h * 0.62)).clamp(0.0, 1.0));
       if (alpha <= 0.04) continue;
-      canvas.drawCircle(Offset(x, y), r, Paint()..color = tint.withValues(alpha: alpha));
+      starPaint.color = tint.withValues(alpha: alpha);
+      canvas.drawCircle(Offset(x, y), r, starPaint);
     }
 
     // 5. Four subtle 4-point sparkle stars
@@ -160,19 +161,17 @@ class _CosmosPainter extends CustomPainter {
       if (isDark) Offset(w * 0.47, h * 0.09),
       if (isDark) Offset(w * 0.89, h * 0.66),
     ];
-    for (final s in sparkles) {
-      _drawSparkle(canvas, s, 5.5, (isDark ? const Color(0xFFFEF08A) : Colors.white).withValues(alpha: 0.75));
-    }
-  }
-
-  void _drawSparkle(Canvas canvas, Offset c, double r, Color color) {
-    final p = Paint()
-      ..color = color
+    final sparkleColor = (isDark ? const Color(0xFFFEF08A) : Colors.white).withValues(alpha: 0.75);
+    final sparkleLinePaint = Paint()
+      ..color = sparkleColor
       ..strokeWidth = 1.1
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(c.dx - r, c.dy), Offset(c.dx + r, c.dy), p);
-    canvas.drawLine(Offset(c.dx, c.dy - r), Offset(c.dx, c.dy + r), p);
-    canvas.drawCircle(c, 1.6, Paint()..color = color);
+    starPaint.color = sparkleColor;
+    for (final s in sparkles) {
+      canvas.drawLine(Offset(s.dx - 5.5, s.dy), Offset(s.dx + 5.5, s.dy), sparkleLinePaint);
+      canvas.drawLine(Offset(s.dx, s.dy - 5.5), Offset(s.dx, s.dy + 5.5), sparkleLinePaint);
+      canvas.drawCircle(s, 1.6, starPaint);
+    }
   }
 
   @override

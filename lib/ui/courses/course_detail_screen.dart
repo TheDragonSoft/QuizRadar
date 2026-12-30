@@ -73,6 +73,8 @@ class CourseDetailBody extends ConsumerWidget {
     required this.appState,
     required this.onEdit,
     required this.onSelectAssessment,
+    this.courseAssessments,
+    this.courseGrades,
     this.onDeleted,
   });
 
@@ -80,16 +82,19 @@ class CourseDetailBody extends ConsumerWidget {
   final AppState appState;
   final VoidCallback onEdit;
   final ValueChanged<Assessment> onSelectAssessment;
+  final List<Assessment>? courseAssessments;
+  final List<GradeItem>? courseGrades;
   final VoidCallback? onDeleted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = parseHexColor(course.colorHex);
     final isReadOnly = appState.isViewingArchived;
-    final courseAssessments = appState.assessments
-        .where((a) => a.courseId == course.id && a.effectiveLifecycleState != AssessmentLifecycleState.dismissed)
-        .toList();
-    final courseGrades = appState.grades.where((g) => g.courseId == course.id).toList();
+    final assessments = courseAssessments ??
+        appState.assessments
+            .where((a) => a.courseId == course.id && a.effectiveLifecycleState != AssessmentLifecycleState.dismissed)
+            .toList();
+    final grades = courseGrades ?? appState.grades.where((g) => g.courseId == course.id).toList();
     final coursePosts = appState.forumPosts.where((p) => p.courseId == course.id).toList();
 
     return DefaultTabController(
@@ -153,22 +158,28 @@ class CourseDetailBody extends ConsumerWidget {
             tabAlignment: TabAlignment.start,
             tabs: [
               const Tab(text: 'Overview'),
-              Tab(text: 'Assessments (${courseAssessments.length})'),
-              Tab(text: 'Grades (${courseGrades.length})'),
+              Tab(text: 'Assessments (${assessments.length})'),
+              Tab(text: 'Grades (${grades.length})'),
               Tab(text: 'Announcements (${coursePosts.length})'),
             ],
           ),
           Expanded(
             child: TabBarView(
               children: [
-                CourseOverviewTab(course: course, appState: appState, isReadOnly: isReadOnly),
+                CourseOverviewTab(
+                  course: course,
+                  appState: appState,
+                  isReadOnly: isReadOnly,
+                  courseAssessments: assessments,
+                  courseGrades: grades,
+                ),
                 CourseAssessmentsTab(
                   course: course,
-                  assessments: courseAssessments,
+                  assessments: assessments,
                   isReadOnly: isReadOnly,
                   onSelectAssessment: onSelectAssessment,
                 ),
-                CourseGradesTab(course: course, grades: courseGrades, isReadOnly: isReadOnly),
+                CourseGradesTab(course: course, grades: grades, isReadOnly: isReadOnly),
                 CourseAnnouncementsTab(posts: coursePosts),
               ],
             ),

@@ -72,13 +72,14 @@ void main() {
         if (identical(a, b) || a == b) equalCount++;
       }
       // Report non-equal theme rebuild count (0 is optimal; 3 means every rebuild thrashes AnimatedTheme)
+      final nonEqualModes = AppThemeMode.values.length - equalCount;
       PerfBenchReporter.reportValue(
         'ui.theme_non_equal_modes',
         domain: 'ui',
-        value: AppThemeMode.values.length - equalCount,
+        value: nonEqualModes,
         unit: 'modes',
       );
-      expect(equalCount, lessThanOrEqualTo(AppThemeMode.values.length));
+      expect(nonEqualModes, 0);
     });
 
     testWidgets('QuizRadarApp root Theme rebuilds & Radar/Schedule/Courses mount latency', (
@@ -204,6 +205,7 @@ void main() {
         value: materialAppThemeChanges,
         unit: 'thrashes',
       );
+      expect(materialAppThemeChanges, 0);
     });
   });
 }

@@ -38,104 +38,122 @@ class MobileCoursesView extends StatelessWidget {
     final hasSources =
         appState.moodleConnected || appState.gmailConnected || appState.icsFeedUrls.isNotEmpty;
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 104),
-      children: [
-        MobileStarryTopBar(
-          themeMode: appState.themeMode,
-          semesterName: appState.viewingSemester?.name ?? kDefaultSemesterName,
-          isSyncing: appState.isSyncing,
-          showSync: !isReadOnly && hasSources,
-          onSync: onSync,
-          bottomPadding: 34,
-          child: Row(
+    final attendanceByCourse = <String, double>{};
+    final latestGradeByCourse = <String, GradeItem>{};
+    for (final g in appState.grades) {
+      if (g.isAttendance) {
+        if (g.computedPercent != null && !attendanceByCourse.containsKey(g.courseId)) {
+          attendanceByCourse[g.courseId] = g.computedPercent!;
+        }
+      } else if (g.rawScore != null && g.maxScore != null && !latestGradeByCourse.containsKey(g.courseId)) {
+        latestGradeByCourse[g.courseId] = g;
+      }
+    }
+    final nextUpcomingByCourse = <String, String>{};
+    for (final a in appState.assessments) {
+      final cid = a.courseId;
+      if (cid != null &&
+          !nextUpcomingByCourse.containsKey(cid) &&
+          a.effectiveLifecycleState != AssessmentLifecycleState.dismissed &&
+          a.isUpcomingAt(now)) {
+        nextUpcomingByCourse[cid] = a.title;
+      }
+    }
+
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Courses',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.6,
-                  color: Colors.white,
-                ),
-              ),
-              const Spacer(),
-              if (canMerge)
-                InkWell(
-                  onTap: () => onMergeCourse(appState.courses.first),
-                  borderRadius: ObservatoryRadius.pill,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: ObservatorySkyTokens.glassPillDark,
+              MobileStarryTopBar(
+                themeMode: appState.themeMode,
+                semesterName: appState.viewingSemester?.name ?? kDefaultSemesterName,
+                isSyncing: appState.isSyncing, showSync: !isReadOnly && hasSources,
+                onSync: onSync, bottomPadding: 34,
+                child: Row(children: [
+                  const Text('Courses', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: Colors.white)),
+                  const Spacer(),
+                  if (canMerge)
+                    InkWell(
+                      onTap: () => onMergeCourse(appState.courses.first),
                       borderRadius: ObservatoryRadius.pill,
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: ObservatorySkyTokens.glassPillDark,
+                          borderRadius: ObservatoryRadius.pill,
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+                        ),
+                        child: const Text('Merge ⇄', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                      ),
                     ),
-                    child: const Text(
-                      'Merge ⇄',
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white),
-                    ),
-                  ),
-                ),
+                ]),
+              ),
+              const SizedBox(height: 6),
             ],
           ),
         ),
-        const SizedBox(height: 6),
         if (appState.courses.isEmpty && appState.isSyncing)
-          const Padding(
+          const SliverPadding(
             padding: EdgeInsets.all(ObservatorySpace.lg),
-            child: CoursesListSkeleton(),
+            sliver: SliverToBoxAdapter(child: CoursesListSkeleton()),
           )
         else if (appState.courses.isEmpty)
-          Padding(
+          SliverPadding(
             padding: const EdgeInsets.all(16),
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: ObservatoryRadius.sheet,
-                border: Border.all(color: c.hairline),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('No courses yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink)),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Add a course manually, import a timetable screenshot, or connect Moodle in Settings.',
-                    style: TextStyle(fontSize: 13, color: c.inkMuted),
-                  ),
-                  if (!isReadOnly) ...[
-                    const SizedBox(height: 14),
-                    FilledButton(onPressed: onAddCourse, child: const Text('Add first course')),
+            sliver: SliverToBoxAdapter(
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: ObservatoryRadius.sheet,
+                  border: Border.all(color: c.hairline),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('No courses yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Add a course manually, import a timetable screenshot, or connect Moodle in Settings.',
+                      style: TextStyle(fontSize: 13, color: c.inkMuted),
+                    ),
+                    if (!isReadOnly) ...[
+                      const SizedBox(height: 14),
+                      FilledButton(onPressed: onAddCourse, child: const Text('Add first course')),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           )
         else
-          Padding(
+          SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                for (final course in appState.courses)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _MobileCourseCard(
-                      course: course,
-                      appState: appState,
-                      now: now,
-                      isReadOnly: isReadOnly,
-                      canMerge: canMerge,
-                      onTap: () => onOpenCourse(course),
-                      onEdit: () => onEditCourse(course),
-                      onMerge: () => onMergeCourse(course),
-                      onDelete: () => onDeleteCourse(course),
-                    ),
+            sliver: SliverList.builder(
+              itemCount: appState.courses.length,
+              itemBuilder: (_, idx) {
+                final course = appState.courses[idx];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _MobileCourseCard(
+                    course: course,
+                    attPct: attendanceByCourse[course.id],
+                    latestGrade: latestGradeByCourse[course.id],
+                    nextUpcomingTitle: nextUpcomingByCourse[course.id],
+                    isReadOnly: isReadOnly,
+                    canMerge: canMerge,
+                    onTap: () => onOpenCourse(course),
+                    onEdit: () => onEditCourse(course),
+                    onMerge: () => onMergeCourse(course),
+                    onDelete: () => onDeleteCourse(course),
                   ),
-              ],
+                );
+              },
             ),
           ),
+        const SliverToBoxAdapter(child: SizedBox(height: 104)),
       ],
     );
   }
@@ -144,8 +162,9 @@ class MobileCoursesView extends StatelessWidget {
 class _MobileCourseCard extends StatelessWidget {
   const _MobileCourseCard({
     required this.course,
-    required this.appState,
-    required this.now,
+    required this.attPct,
+    required this.latestGrade,
+    required this.nextUpcomingTitle,
     required this.isReadOnly,
     required this.canMerge,
     required this.onTap,
@@ -155,31 +174,21 @@ class _MobileCourseCard extends StatelessWidget {
   });
 
   final Course course;
-  final AppState appState;
-  final DateTime now;
+  final double? attPct;
+  final GradeItem? latestGrade;
+  final String? nextUpcomingTitle;
   final bool isReadOnly, canMerge;
   final VoidCallback onTap, onEdit, onMerge, onDelete;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final attItems = appState.grades.where((g) => g.courseId == course.id && g.isAttendance && g.computedPercent != null).toList();
-    final attPct = attItems.isEmpty ? null : attItems.first.computedPercent;
-    final belowAtt = attPct != null && attPct < course.attendanceTargetPercent;
-
-    final graded = appState.grades.where((g) => g.courseId == course.id && !g.isAttendance && g.rawScore != null && g.maxScore != null).toList();
-    final latestGrade = graded.isEmpty
+    final belowAtt = attPct != null && attPct! < course.attendanceTargetPercent;
+    final latestGradeText = latestGrade == null
         ? kUnknownDisplay
-        : '${graded.first.rawScore!.toStringAsFixed(0)} / ${graded.first.maxScore!.toStringAsFixed(0)}';
-    final latestGradeLabel = graded.isEmpty ? 'Graded' : graded.first.name;
-
-    final upcoming = appState.assessments
-        .where((a) =>
-            a.courseId == course.id &&
-            a.effectiveLifecycleState != AssessmentLifecycleState.dismissed &&
-            a.isUpcomingAt(now))
-        .toList();
-    final nextTitle = upcoming.isEmpty ? kUnknownDisplay : upcoming.first.title;
+        : '${latestGrade!.rawScore!.toStringAsFixed(0)} / ${latestGrade!.maxScore!.toStringAsFixed(0)}';
+    final latestGradeLabel = latestGrade?.name ?? 'Graded';
+    final nextTitle = nextUpcomingTitle ?? kUnknownDisplay;
     final metaLine = [
       if (course.instructorName != null && course.instructorName!.isNotEmpty) course.instructorName!,
       if (course.studentSection != null && course.studentSection!.isNotEmpty) course.studentSection!,
@@ -224,7 +233,7 @@ class _MobileCourseCard extends StatelessWidget {
                     border: Border.all(color: (belowAtt ? c.critical : c.calm).withValues(alpha: 0.35)),
                   ),
                   child: Text(
-                    '${attPct.toStringAsFixed(1)}% Att.',
+                    '${attPct!.toStringAsFixed(1)}% Att.',
                     style: ObservatoryType.mono(context, size: 11, weight: FontWeight.w800, color: belowAtt ? c.critical : c.calm),
                   ),
                 ),
@@ -249,7 +258,7 @@ class _MobileCourseCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _MetricTile(label: latestGradeLabel, value: latestGrade, mono: true)),
+              Expanded(child: _MetricTile(label: latestGradeLabel, value: latestGradeText, mono: true)),
               const SizedBox(width: 8),
               Expanded(child: _MetricTile(label: 'Upcoming', value: nextTitle, mono: false)),
             ],

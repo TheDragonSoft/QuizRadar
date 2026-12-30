@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
-import '../../state/app_controller.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
@@ -16,7 +15,11 @@ class DesktopSidebar extends StatelessWidget {
   const DesktopSidebar({
     super.key,
     required this.activeTab,
-    required this.appState,
+    required this.themeMode,
+    required this.isSyncing,
+    required this.isViewingArchived,
+    required this.hasSources,
+    required this.unseenChangeCount,
     required this.onSelect,
     required this.onOpenPalette,
     required this.onSelectAssessment,
@@ -26,7 +29,9 @@ class DesktopSidebar extends StatelessWidget {
   });
 
   final AppTab activeTab;
-  final AppState appState;
+  final AppThemeMode themeMode;
+  final bool isSyncing, isViewingArchived, hasSources;
+  final int unseenChangeCount;
   final ValueChanged<AppTab> onSelect;
   final VoidCallback onOpenPalette;
   final ValueChanged<Assessment> onSelectAssessment;
@@ -37,9 +42,8 @@ class DesktopSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final hasSources = appState.moodleConnected || appState.gmailConnected || appState.icsFeedUrls.isNotEmpty;
-    final canSync = !appState.isSyncing && !appState.isViewingArchived;
-    final isDark = appState.themeMode != AppThemeMode.solarDawn;
+    final canSync = !isSyncing && !isViewingArchived;
+    final isDark = themeMode != AppThemeMode.solarDawn;
 
     return Material(
       color: c.rail,
@@ -51,12 +55,12 @@ class DesktopSidebar extends StatelessWidget {
             children: [
               Tooltip(
                 message: 'QuizRadar',
-                child: ObservatoryEmblem(mode: appState.themeMode, size: 32, isSyncing: appState.isSyncing),
+                child: ObservatoryEmblem(mode: themeMode, size: 32, isSyncing: isSyncing),
               ),
               const SizedBox(height: 18),
               _LunarNavItem(
                 icon: Icons.radar_rounded, label: 'Radar', shortcutHint: 'Ctrl+1',
-                badgeCount: appState.unseenChangeCount, selected: activeTab == AppTab.radar,
+                badgeCount: unseenChangeCount, selected: activeTab == AppTab.radar,
                 onTap: () => onSelect(AppTab.radar),
               ),
               const SizedBox(height: 6),
@@ -72,10 +76,10 @@ class DesktopSidebar extends StatelessWidget {
               const Spacer(),
               if (hasSources) ...[
                 _LunarActionIcon(
-                  tooltip: appState.isSyncing ? 'Syncing…' : 'Sync sources (Ctrl+R)',
+                  tooltip: isSyncing ? 'Syncing…' : 'Sync sources (Ctrl+R)',
                   onTap: canSync ? onSync : null,
                   highlighted: true,
-                  child: appState.isSyncing
+                  child: isSyncing
                       ? ObservatorySpinner(size: 16, color: c.accent)
                       : Icon(Icons.sync_rounded, size: 18, color: c.accent),
                 ),

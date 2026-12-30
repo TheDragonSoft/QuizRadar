@@ -99,48 +99,40 @@ class _ScheduleUnscheduledShelfState extends State<ScheduleUnscheduledShelf> {
             ),
           ),
           if (ObservatoryMotion.isReduced(context))
-            if (_expanded)
-              Column(
-                children: [
-                  Divider(height: 1, color: c.hairline),
-                  for (var i = 0; i < widget.assessments.length; i++) ...[
-                    if (i > 0) Divider(height: 1, indent: 13, endIndent: 13, color: c.hairline),
-                    _UnscheduledRow(
-                      assessment: widget.assessments[i],
-                      course: widget.schedule.findCourse(widget.assessments[i].courseId),
-                      isReadOnly: widget.isReadOnly,
-                      onTap: () => widget.onSelectAssessment(widget.assessments[i]),
-                      onSetDate: () => widget.onSetDate(widget.assessments[i]),
-                    ),
-                  ],
-                ],
-              )
-            else
-              const SizedBox.shrink()
+            if (_expanded) _buildExpandedRows(c) else const SizedBox.shrink()
           else
-            AnimatedCrossFade(
+            AnimatedSize(
               duration: ObservatoryMotion.fast,
-              sizeCurve: ObservatoryMotion.enterCurve,
-              crossFadeState: _expanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-              firstChild: Column(
-                children: [
-                  Divider(height: 1, color: c.hairline),
-                  for (var i = 0; i < widget.assessments.length; i++) ...[
-                    if (i > 0) Divider(height: 1, indent: 13, endIndent: 13, color: c.hairline),
-                    _UnscheduledRow(
-                      assessment: widget.assessments[i],
-                      course: widget.schedule.findCourse(widget.assessments[i].courseId),
-                      isReadOnly: widget.isReadOnly,
-                      onTap: () => widget.onSelectAssessment(widget.assessments[i]),
-                      onSetDate: () => widget.onSetDate(widget.assessments[i]),
-                    ),
-                  ],
-                ],
-              ),
-              secondChild: const SizedBox.shrink(),
+              curve: ObservatoryMotion.enterCurve,
+              alignment: Alignment.topCenter,
+              child: _expanded ? _buildExpandedRows(c) : const SizedBox.shrink(),
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildExpandedRows(ObservatoryColors c) {
+    final coursesById = <String, Course>{
+      for (final course in widget.schedule.courses) course.id: course,
+    };
+    return Column(
+      children: [
+        Divider(height: 1, color: c.hairline),
+        for (var i = 0; i < widget.assessments.length; i++) ...[
+          if (i > 0) Divider(height: 1, indent: 13, endIndent: 13, color: c.hairline),
+          _UnscheduledRow(
+            assessment: widget.assessments[i],
+            course: widget.assessments[i].courseId == null
+                ? null
+                : (coursesById[widget.assessments[i].courseId!] ??
+                    widget.schedule.findCourse(widget.assessments[i].courseId)),
+            isReadOnly: widget.isReadOnly,
+            onTap: () => widget.onSelectAssessment(widget.assessments[i]),
+            onSetDate: () => widget.onSetDate(widget.assessments[i]),
+          ),
+        ],
+      ],
     );
   }
 }

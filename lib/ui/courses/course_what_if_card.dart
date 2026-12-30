@@ -22,6 +22,8 @@ class CourseWhatIfCard extends StatefulWidget {
 
 class _CourseWhatIfCardState extends State<CourseWhatIfCard> {
   double _targetPercent = 85.0;
+  List<({double scorePercent, double weightPercent})> _gradedParts = const [];
+  double _completedWeight = 0.0;
 
   static const _presets = [
     ('A (90%)', 90.0),
@@ -29,6 +31,52 @@ class _CourseWhatIfCardState extends State<CourseWhatIfCard> {
     ('B (80%)', 80.0),
     ('Pass (60%)', 60.0),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _recomputeGradedParts();
+  }
+
+  @override
+  void didUpdateWidget(covariant CourseWhatIfCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.course.syllabusWeights, widget.course.syllabusWeights) ||
+        !identical(oldWidget.courseworkGrades, widget.courseworkGrades)) {
+      _recomputeGradedParts();
+    }
+  }
+
+  void _recomputeGradedParts() {
+    final weights = widget.course.syllabusWeights;
+    if (weights.isEmpty) {
+      _gradedParts = const [];
+      _completedWeight = 0.0;
+      return;
+    }
+    final gradedParts = <({double scorePercent, double weightPercent})>[];
+    var completedWeight = 0.0;
+    for (final sw in weights) {
+      final needle = sw.label.toLowerCase();
+      GradeItem? match;
+      for (final g in widget.courseworkGrades) {
+        if (g.computedPercent != null &&
+            (g.id == sw.linkedGradeItemId || g.name.toLowerCase().contains(needle))) {
+          match = g;
+          break;
+        }
+      }
+      if (match != null && match.computedPercent != null) {
+        completedWeight += sw.weightPercent;
+        gradedParts.add((
+          scorePercent: match.computedPercent!,
+          weightPercent: sw.weightPercent,
+        ));
+      }
+    }
+    _gradedParts = gradedParts;
+    _completedWeight = completedWeight;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,30 +105,11 @@ class _CourseWhatIfCardState extends State<CourseWhatIfCard> {
       );
     }
 
-    final gradedParts = <({double scorePercent, double weightPercent})>[];
-    var completedWeight = 0.0;
-    for (final sw in weights) {
-      final match = widget.courseworkGrades.cast<GradeItem?>().firstWhere(
-        (g) =>
-            g != null &&
-            g.computedPercent != null &&
-            (g.id == sw.linkedGradeItemId ||
-                g.name.toLowerCase().contains(sw.label.toLowerCase())),
-        orElse: () => null,
-      );
-      if (match != null && match.computedPercent != null) {
-        completedWeight += sw.weightPercent;
-        gradedParts.add((
-          scorePercent: match.computedPercent!,
-          weightPercent: sw.weightPercent,
-        ));
-      }
-    }
-
     final res = calculateWhatIf(
-      gradedParts: gradedParts,
+      gradedParts: _gradedParts,
       targetPercent: _targetPercent,
     );
+    final completedWeight = _completedWeight;
 
     final String verdict;
     final Color verdictColor;

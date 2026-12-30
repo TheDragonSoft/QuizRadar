@@ -80,10 +80,13 @@ class SettingsSemestersCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final semState = ref.watch(semesterNotifierProvider).valueOrNull;
+    final semesters = semState?.semesters ?? const <Semester>[];
+    final activeSemesterId = semState?.activeSemester.id ?? kDefaultSemesterId;
+    final viewingSemesterId = semState?.viewingSemesterId ?? kDefaultSemesterId;
     final c = context.obs;
-    final activeSemesters = appState.semesters.where((s) => !s.isArchived).toList();
-    final archivedSemesters = appState.semesters.where((s) => s.isArchived).toList();
+    final activeSemesters = semesters.where((s) => !s.isArchived).toList();
+    final archivedSemesters = semesters.where((s) => s.isArchived).toList();
 
     return Card(
       child: Padding(
@@ -119,9 +122,9 @@ class SettingsSemestersCard extends ConsumerWidget {
             for (final sem in [...activeSemesters, ...archivedSemesters])
               _SemesterRow(
                 sem: sem,
-                isActive: sem.id == appState.activeSemesterId,
-                isViewing: sem.id == appState.viewingSemesterId,
-                canDelete: appState.semesters.length > 1,
+                isActive: sem.id == activeSemesterId,
+                isViewing: sem.id == viewingSemesterId,
+                canDelete: semesters.length > 1,
                 onSwitchActive: () async {
                   await ref
                       .read(semesterNotifierProvider.notifier)
@@ -149,7 +152,7 @@ class SettingsSemestersCard extends ConsumerWidget {
                 },
                 onDelete: () => _confirmDelete(context, ref, sem),
               ),
-            if (appState.semesters.isEmpty)
+            if (semesters.isEmpty)
               Text('No semesters configured.', style: TextStyle(fontSize: 13, color: c.inkMuted)),
           ],
         ),

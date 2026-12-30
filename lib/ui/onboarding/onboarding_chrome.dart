@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
@@ -13,13 +14,15 @@ class OnboardingScaffold extends StatelessWidget {
     super.key,
     required this.step,
     required this.themeMode,
-    required this.termPreview,
+    this.termPreview = '',
+    this.termListenable,
     required this.child,
   });
 
   final int step;
   final AppThemeMode themeMode;
   final String termPreview;
+  final ValueListenable<TextEditingValue>? termListenable;
   final Widget child;
 
   static const _stepTitles = ['Term & Theme', 'Campus Sources', 'Launch Radar'];
@@ -35,27 +38,10 @@ class OnboardingScaffold extends StatelessWidget {
       body: ObservatoryCosmosBackdrop(
         mode: themeMode,
         child: isDesktop
-            ? _DesktopCosmosStage(
-                step: step,
-                themeMode: themeMode,
-                termPreview: termPreview,
-                stepTitles: _stepTitles,
-                child: child,
-              )
+            ? _DesktopCosmosStage(step: step, themeMode: themeMode, termPreview: termPreview, termListenable: termListenable, stepTitles: _stepTitles, child: child)
             : isTablet
-                ? OnboardingTabletChrome(
-                    step: step,
-                    themeMode: themeMode,
-                    termPreview: termPreview,
-                    stepTitles: _stepTitles,
-                    child: child,
-                  )
-                : OnboardingMobileChrome(
-                    step: step,
-                    themeMode: themeMode,
-                    termPreview: termPreview,
-                    child: child,
-                  ),
+                ? OnboardingTabletChrome(step: step, themeMode: themeMode, termPreview: termPreview, termListenable: termListenable, stepTitles: _stepTitles, child: child)
+                : OnboardingMobileChrome(step: step, themeMode: themeMode, termPreview: termPreview, child: child),
       ),
     );
   }
@@ -66,6 +52,7 @@ class _DesktopCosmosStage extends StatelessWidget {
     required this.step,
     required this.themeMode,
     required this.termPreview,
+    this.termListenable,
     required this.stepTitles,
     required this.child,
   });
@@ -73,6 +60,7 @@ class _DesktopCosmosStage extends StatelessWidget {
   final int step;
   final AppThemeMode themeMode;
   final String termPreview;
+  final ValueListenable<TextEditingValue>? termListenable;
   final List<String> stepTitles;
   final Widget child;
 
@@ -80,7 +68,6 @@ class _DesktopCosmosStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final isDark = themeMode != AppThemeMode.solarDawn;
-    final term = termPreview.trim().isEmpty ? 'Spring 2027' : termPreview.trim();
 
     return SafeArea(
       child: Column(
@@ -143,7 +130,11 @@ class _DesktopCosmosStage extends StatelessWidget {
                     children: [
                       Expanded(
                         flex: 11,
-                        child: _EditorialStoryColumn(term: term, themeMode: themeMode),
+                        child: _EditorialStoryColumn(
+                          termPreview: termPreview,
+                          termListenable: termListenable,
+                          themeMode: themeMode,
+                        ),
                       ),
                       const SizedBox(width: 52),
                       Expanded(
@@ -183,9 +174,14 @@ class _DesktopCosmosStage extends StatelessWidget {
 }
 
 class _EditorialStoryColumn extends StatelessWidget {
-  const _EditorialStoryColumn({required this.term, required this.themeMode});
+  const _EditorialStoryColumn({
+    required this.termPreview,
+    this.termListenable,
+    required this.themeMode,
+  });
 
-  final String term;
+  final String termPreview;
+  final ValueListenable<TextEditingValue>? termListenable;
   final AppThemeMode themeMode;
 
   @override
@@ -230,7 +226,19 @@ class _EditorialStoryColumn extends StatelessWidget {
           style: TextStyle(fontSize: 15, height: 1.55, color: subColor),
         ),
         const SizedBox(height: 26),
-        OnboardingLiveRadarPreview(term: term, themeMode: themeMode),
+        if (termListenable != null)
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: termListenable!,
+            builder: (_, val, __) {
+              final t = val.text.trim().isEmpty ? 'Spring 2027' : val.text.trim();
+              return OnboardingLiveRadarPreview(term: t, themeMode: themeMode);
+            },
+          )
+        else
+          OnboardingLiveRadarPreview(
+            term: termPreview.trim().isEmpty ? 'Spring 2027' : termPreview.trim(),
+            themeMode: themeMode,
+          ),
         const SizedBox(height: 18),
         Wrap(
           spacing: 8,

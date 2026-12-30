@@ -88,6 +88,26 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
               );
         }
 
+        final now = DateTime.now();
+        final upcomingByCourse = <String, int>{};
+        final activeAssessmentsByCourse = <String, List<Assessment>>{};
+        for (final a in appState.assessments) {
+          final cid = a.courseId;
+          if (cid == null || a.effectiveLifecycleState == AssessmentLifecycleState.dismissed) continue;
+          (activeAssessmentsByCourse[cid] ??= <Assessment>[]).add(a);
+          if (a.isUpcomingAt(now)) {
+            upcomingByCourse[cid] = (upcomingByCourse[cid] ?? 0) + 1;
+          }
+        }
+        final attendanceByCourse = <String, double>{};
+        final gradesByCourse = <String, List<GradeItem>>{};
+        for (final g in appState.grades) {
+          (gradesByCourse[g.courseId] ??= <GradeItem>[]).add(g);
+          if (g.isAttendance && g.computedPercent != null && !attendanceByCourse.containsKey(g.courseId)) {
+            attendanceByCourse[g.courseId] = g.computedPercent!;
+          }
+        }
+
         final listPane = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -140,12 +160,8 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                   itemBuilder: (_, idx) {
                     final course = appState.courses[idx];
                     final selected = isSplit && activeCourse?.id == course.id;
-                    final upcomingCount = appState.assessments.where((a) =>
-                        a.courseId == course.id &&
-                        a.effectiveLifecycleState != AssessmentLifecycleState.dismissed &&
-                        a.isUpcomingAt(DateTime.now())).length;
-                    final attItems = appState.grades.where((g) => g.courseId == course.id && g.isAttendance && g.computedPercent != null).toList();
-                    final attPct = attItems.isEmpty ? null : attItems.first.computedPercent;
+                    final upcomingCount = upcomingByCourse[course.id] ?? 0;
+                    final attPct = attendanceByCourse[course.id];
 
                     return CourseHubCard(
                       course: course,
@@ -190,6 +206,8 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                     child: CourseDetailBody(
                       course: activeCourse,
                       appState: appState,
+                      courseAssessments: activeAssessmentsByCourse[activeCourse.id] ?? const [],
+                      courseGrades: gradesByCourse[activeCourse.id] ?? const [],
                       onEdit: () => showCourseEditorSheet(context, existing: activeCourse),
                       onSelectAssessment: widget.onSelectAssessment,
                       onDeleted: () => setState(() => _selectedCourseId = null),

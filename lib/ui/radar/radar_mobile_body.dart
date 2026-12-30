@@ -34,6 +34,7 @@ class MobileRadarBody extends StatelessWidget {
     required this.onMarkAllSeen, required this.onToggleDone, required this.onDismissOrRestore,
     required this.onSync, required this.onOpenSettings,
     required this.onImportTimetable, required this.onAddAssessment,
+    this.coursesById, this.checklistByAssessment,
   });
 
   final AppState appState;
@@ -50,6 +51,8 @@ class MobileRadarBody extends StatelessWidget {
   final String? courseFilter;
   final RadarGroupBy groupBy;
   final TextEditingController searchCtrl;
+  final Map<String, Course>? coursesById;
+  final Map<String, List<ChecklistItem>>? checklistByAssessment;
   final VoidCallback onToggleSearch, onToggleConflicts, onResetFilters, onMarkAllSeen, onSync;
   final VoidCallback onOpenSettings, onImportTimetable, onAddAssessment;
   final ValueChanged<String> onSearchChanged;
@@ -90,139 +93,160 @@ class MobileRadarBody extends StatelessWidget {
     onCourseChanged: onCourseChanged, onGroupByChanged: onGroupByChanged,
   );
 
+  Widget _buildRow(
+    RadarListRow row,
+    Map<String, Course> courseMap,
+    Map<String, List<ChecklistItem>> checklistMap,
+  ) => switch (row) {
+    RadarGroupHeaderRow(:final group) => MobileDateSplitter(
+      label: group.label, count: group.items.length, dotColor: group.dotColor,
+    ),
+    RadarAssessmentRow(assessment: final a) => () {
+      final (doneTopics, totalTopics) = topicProgressFor(
+        a, appState, checklistByAssessment: checklistMap,
+      );
+      return Padding(
+        key: ValueKey('m_card_${a.id}'),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: MobileRadarCard(
+          assessment: a,
+          course: resolveCourseFast(a.courseId, appState.schedule, courseMap),
+          isReadOnly: isReadOnly,
+          completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
+          onTap: () => onSelectAssessment(a),
+          onToggleDone: () => onToggleDone(a),
+          onDismissOrRestore: () => onDismissOrRestore(a),
+        ),
+      );
+    }(),
+    RadarUnscheduledRow(:final undated) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+      child: ScheduleUnscheduledShelf(
+        assessments: undated,
+        schedule: appState.schedule,
+        isReadOnly: isReadOnly,
+        onSelectAssessment: onSelectAssessment,
+        onSetDate: onSetDate,
+      ),
+    ),
+  };
+
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final (nextDone, nextTotal) = nextUp == null ? (0, 0) : topicProgressFor(nextUp!, appState);
+    final courseMap = coursesById ?? indexCoursesById(appState.courses);
+    final checklistMap = checklistByAssessment ?? indexChecklistByAssessment(appState.checklistItems);
+    final (nextDone, nextTotal) = nextUp == null
+        ? (0, 0)
+        : topicProgressFor(nextUp!, appState, checklistByAssessment: checklistMap);
     final extraFilters =
         (typeFilter != RadarTypeFilter.all && typeFilter != RadarTypeFilter.conflicts ? 1 : 0) +
         (courseFilter != null ? 1 : 0) +
         (groupBy != RadarGroupBy.date ? 1 : 0);
+    final rows = buildRadarListRows(groups, undated);
 
-    final groupedChildren = <Widget>[];
-    for (final group in groups) {
-      groupedChildren.add(
-        MobileDateSplitter(label: group.label, count: group.items.length, dotColor: group.dotColor),
-      );
-      for (final a in group.items) {
-        final (doneTopics, totalTopics) = topicProgressFor(a, appState);
-        groupedChildren.add(
-          Padding(
-            key: ValueKey('m_card_${a.id}'),
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: MobileRadarCard(
-              assessment: a, course: appState.schedule.findCourse(a.courseId),
-              isReadOnly: isReadOnly,
-              completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
-              onTap: () => onSelectAssessment(a),
-              onToggleDone: () => onToggleDone(a),
-              onDismissOrRestore: () => onDismissOrRestore(a),
-            ),
-          ),
-        );
-      }
-    }
-
-    if (undated.isNotEmpty) {
-      groupedChildren.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-          child: ScheduleUnscheduledShelf(
-            assessments: undated,
-            schedule: appState.schedule,
-            isReadOnly: isReadOnly,
-            onSelectAssessment: onSelectAssessment,
-            onSetDate: onSetDate,
-          ),
-        ),
-      );
-    }
-
-    return ListView(
+    return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 104),
-      children: [
-        MobileStarryTopBar(
-          themeMode: appState.themeMode,
-          semesterName: appState.viewingSemester?.name ?? kDefaultSemesterName,
-          isSyncing: appState.isSyncing,
-          unseenChangeCount: unseenChanges.length,
-          showSearch: true, searchOpen: searchOpen,
-          showSync: !isReadOnly && hasConnected,
-          onTapActivity: () => _openActivitySheet(context),
-          onToggleSearch: onToggleSearch, onSync: onSync,
-          child: MobileRadarNextUpCard(
-            nextUp: nextUp,
-            course: nextUp == null ? null : appState.schedule.findCourse(nextUp!.courseId),
-            doneTopics: nextDone, totalTopics: nextTotal,
-            isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
-            onInspect: onSelectAssessment,
-            onTapConflict: conflictCount > 0 ? onToggleConflicts : null,
-          ),
-        ),
-        AnimatedCrossFade(
-          duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
-          sizeCurve: ObservatoryMotion.enterCurve,
-          crossFadeState: searchOpen ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-          firstChild: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-            child: TextField(
-              controller: searchCtrl, autofocus: searchOpen, onChanged: onSearchChanged,
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'Search exams, subjects, rooms…',
-                prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                suffixIcon: searchCtrl.text.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear search',
-                        onPressed: () { searchCtrl.clear(); onSearchChanged(''); },
-                        icon: const Icon(Icons.close_rounded, size: 16),
-                      )
-                    : null,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MobileStarryTopBar(
+                themeMode: appState.themeMode,
+                semesterName: appState.viewingSemester?.name ?? kDefaultSemesterName,
+                isSyncing: appState.isSyncing,
+                unseenChangeCount: unseenChanges.length,
+                showSearch: true, searchOpen: searchOpen,
+                showSync: !isReadOnly && hasConnected,
+                onTapActivity: () => _openActivitySheet(context),
+                onToggleSearch: onToggleSearch, onSync: onSync,
+                child: MobileRadarNextUpCard(
+                  nextUp: nextUp,
+                  course: nextUp == null ? null : resolveCourseFast(nextUp!.courseId, appState.schedule, courseMap),
+                  doneTopics: nextDone, totalTopics: nextTotal,
+                  isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
+                  onInspect: onSelectAssessment,
+                  onTapConflict: conflictCount > 0 ? onToggleConflicts : null,
+                ),
               ),
-            ),
+              AnimatedSize(
+                duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
+                curve: ObservatoryMotion.enterCurve,
+                alignment: Alignment.topCenter,
+                child: searchOpen
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                        child: TextField(
+                          controller: searchCtrl, autofocus: true, onChanged: onSearchChanged,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: 'Search exams, subjects, rooms…',
+                            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                            suffixIcon: searchCtrl.text.isNotEmpty
+                                ? IconButton(
+                                    tooltip: 'Clear search',
+                                    onPressed: () { searchCtrl.clear(); onSearchChanged(''); },
+                                    icon: const Icon(Icons.close_rounded, size: 16),
+                                  )
+                                : null,
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              const SizedBox(height: 4),
+              MobileRadarFilterPills(
+                bucket: bucket, typeFilter: typeFilter,
+                conflictCount: conflictCount, extraFilterCount: extraFilters,
+                onSelectBucket: (b) {
+                  if (typeFilter == RadarTypeFilter.conflicts) onTypeChanged(RadarTypeFilter.all);
+                  onSelectBucket(b);
+                },
+                onToggleConflicts: onToggleConflicts,
+                onOpenFiltersSheet: () => _openFiltersSheet(context),
+              ),
+              const SizedBox(height: 6),
+            ],
           ),
-          secondChild: const SizedBox.shrink(),
         ),
-        const SizedBox(height: 4),
-        MobileRadarFilterPills(
-          bucket: bucket, typeFilter: typeFilter,
-          conflictCount: conflictCount, extraFilterCount: extraFilters,
-          onSelectBucket: (b) {
-            if (typeFilter == RadarTypeFilter.conflicts) onTypeChanged(RadarTypeFilter.all);
-            onSelectBucket(b);
-          },
-          onToggleConflicts: onToggleConflicts,
-          onOpenFiltersSheet: () => _openFiltersSheet(context),
-        ),
-        const SizedBox(height: 6),
         if (visible.isEmpty && appState.assessments.isEmpty && appState.isSyncing)
-          Padding(
+          SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: RadarListSkeleton(
-              count: 4,
-              statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
-              statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
+            sliver: SliverToBoxAdapter(
+              child: RadarListSkeleton(
+                count: 4,
+                statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
+                statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
+              ),
             ),
           )
         else if (visible.isEmpty)
-          Padding(
+          SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: RadarEmptyState(
-              hasAnyAssessments: appState.assessments.isNotEmpty,
-              hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
-              isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
-              onResetFilters: onResetFilters, onOpenSettings: onOpenSettings,
-              onImportTimetable: onImportTimetable, onAddAssessment: onAddAssessment,
+            sliver: SliverToBoxAdapter(
+              child: RadarEmptyState(
+                hasAnyAssessments: appState.assessments.isNotEmpty,
+                hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
+                isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
+                onResetFilters: onResetFilters, onOpenSettings: onOpenSettings,
+                onImportTimetable: onImportTimetable, onAddAssessment: onAddAssessment,
+              ),
             ),
           )
         else
-          ...groupedChildren,
-        if (appState.syncErrors.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-            child: Text(appState.syncErrors.first, style: TextStyle(fontSize: 12, color: c.critical)),
+          SliverList.builder(
+            itemCount: rows.length,
+            itemBuilder: (_, i) => _buildRow(rows[i], courseMap, checklistMap),
           ),
+        if (appState.syncErrors.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: Text(appState.syncErrors.first, style: TextStyle(fontSize: 12, color: c.critical)),
+            ),
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 104)),
       ],
     );
   }

@@ -27,6 +27,38 @@ class RadarAssessmentGroup {
   final Color? dotColor;
 }
 
+sealed class RadarListRow {
+  const RadarListRow();
+}
+
+final class RadarGroupHeaderRow extends RadarListRow {
+  const RadarGroupHeaderRow(this.group);
+  final RadarAssessmentGroup group;
+}
+
+final class RadarAssessmentRow extends RadarListRow {
+  const RadarAssessmentRow(this.assessment);
+  final Assessment assessment;
+}
+
+final class RadarUnscheduledRow extends RadarListRow {
+  const RadarUnscheduledRow(this.undated);
+  final List<Assessment> undated;
+}
+
+/// Flattens grouped Radar sections + optional Unscheduled shelf into a single
+/// virtualizable row list for `SliverList.builder`.
+List<RadarListRow> buildRadarListRows(
+  List<RadarAssessmentGroup> groups,
+  List<Assessment> undated,
+) => [
+  for (final group in groups) ...[
+    RadarGroupHeaderRow(group),
+    for (final a in group.items) RadarAssessmentRow(a),
+  ],
+  if (undated.isNotEmpty) RadarUnscheduledRow(undated),
+];
+
 /// Partitions visible Radar assessments into structured display groups and an
 /// optional `Unscheduled (N)` shelf for undated items (`dateIso == null`).
 ({List<RadarAssessmentGroup> groups, List<Assessment> undated}) partitionAndGroupRadar({
@@ -35,6 +67,7 @@ class RadarAssessmentGroup {
   required RadarTimeBucket bucket,
   required ScheduleData schedule,
   required DateTime now,
+  Map<String, Course>? coursesById,
 }) {
   final isolateUndated = bucket != RadarTimeBucket.undated &&
       bucket != RadarTimeBucket.dismissed &&
@@ -74,7 +107,8 @@ class RadarAssessmentGroup {
           label = radarDateGroupLabel(a, now);
         }
       case RadarGroupBy.course:
-        final crs = schedule.findCourse(a.courseId);
+        final crs = (a.courseId != null && coursesById != null ? coursesById[a.courseId!] : null) ??
+            schedule.findCourse(a.courseId);
         label = crs?.displayName ?? a.courseName ?? 'General';
         dot = parseHexColor(crs?.colorHex ?? kDefaultCourseColorHex);
       case RadarGroupBy.type:

@@ -66,7 +66,9 @@ class _SettingsIcsFeedsCardState extends ConsumerState<SettingsIcsFeedsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final appState = ref.watch(appControllerProvider).value ?? const AppState();
+    final icsSubscriptions = ref.watch(
+      settingsNotifierProvider.select((s) => s.valueOrNull?.icsSubscriptions ?? const <IcsFeedSubscription>[]),
+    );
     final c = context.obs;
 
     return Card(
@@ -133,8 +135,8 @@ class _SettingsIcsFeedsCardState extends ConsumerState<SettingsIcsFeedsCard> {
                 style: TextStyle(fontSize: 12.5),
               ),
             ),
-            if (appState.icsSubscriptions.isNotEmpty) const SizedBox(height: 6),
-            for (final sub in appState.icsSubscriptions)
+            if (icsSubscriptions.isNotEmpty) const SizedBox(height: 6),
+            for (final sub in icsSubscriptions)
               _IcsSubscriptionTile(
                 sub: sub,
                 onToggleEnabled: (enabled) => ref
@@ -147,7 +149,7 @@ class _SettingsIcsFeedsCardState extends ConsumerState<SettingsIcsFeedsCard> {
                     .read(settingsNotifierProvider.notifier)
                     .removeIcsFeed(sub.id),
               ),
-            if (appState.icsSubscriptions.isEmpty)
+            if (icsSubscriptions.isEmpty)
               Text(
                 'No calendar feeds subscribed yet.',
                 style: TextStyle(fontSize: 12.5, color: c.inkMuted),

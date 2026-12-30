@@ -183,9 +183,7 @@ class _ObservatoryDropdownState<T> extends State<ObservatoryDropdown<T>> {
       child: Focus(
         canRequestFocus: false,
         onFocusChange: (v) => _focused == v ? null : setState(() => _focused = v),
-        child: AnimatedContainer(
-          duration: ObservatoryMotion.resolve(context, ObservatoryMotion.micro),
-          curve: ObservatoryMotion.enterCurve,
+        child: Container(
           height: height,
           padding: const EdgeInsets.symmetric(horizontal: ObservatorySpace.md),
           decoration: BoxDecoration(color: c.surface, borderRadius: ObservatoryRadius.chip, border: border),

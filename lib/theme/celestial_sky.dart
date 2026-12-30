@@ -79,23 +79,14 @@ class _CelestialSkyState extends State<CelestialSky>
             children: [
               Positioned.fill(
                 child: RepaintBoundary(
-                  child: reducedMotion
-                      ? CustomPaint(
-                          painter: CelestialSkyPainter(
-                            mode: widget.mode,
-                            phase: 0.24,
-                            reducedMotion: true,
-                          ),
-                        )
-                      : AnimatedBuilder(
-                          animation: _controller,
-                          builder: (_, __) => CustomPaint(
-                            painter: CelestialSkyPainter(
-                              mode: widget.mode,
-                              phase: _controller.value,
-                            ),
-                          ),
-                        ),
+                  child: CustomPaint(
+                    painter: CelestialSkyPainter(
+                      mode: widget.mode,
+                      phase: 0.24,
+                      phaseAnimation: reducedMotion ? null : _controller,
+                      reducedMotion: reducedMotion,
+                    ),
+                  ),
                 ),
               ),
               Material(type: MaterialType.transparency, child: widget.child),

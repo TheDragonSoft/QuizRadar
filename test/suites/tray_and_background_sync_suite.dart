@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quizradar/core/db/app_store.dart';
 import 'package:quizradar/core/models/models.dart';
+import 'package:quizradar/core/perf/perf_monitor.dart';
 import 'package:quizradar/platform/background_sync.dart';
 import 'package:quizradar/platform/desktop_tray.dart';
 import 'package:quizradar/platform/secure_store.dart';
@@ -89,6 +90,158 @@ void main() {
 
       service.detach();
       service.dispose();
+    });
+
+    test('configure deduplicates identical calls and sends on state, tooltip, or minimizeToTray change', () async {
+      const channel = MethodChannel('test.quizradar.tray.dedup');
+      final sentCalls = <Map<String, dynamic>>[];
+
+      PerfMonitor.instance.reset();
+      addTearDown(PerfMonitor.instance.reset);
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'configure') {
+              sentCalls.add(Map<String, dynamic>.from(call.arguments as Map));
+            }
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final service = DesktopTrayService(
+        channel: channel,
+        enabledOverride: true,
+      );
+      addTearDown(service.dispose);
+
+      // First call sends over IPC.
+      await service.configure(
+        minimizeToTray: true,
+        isSyncing: false,
+        unseenChangeCount: 0,
+      );
+      expect(sentCalls.length, 1);
+      expect(PerfMonitor.instance.counter('platform.tray_configure_ipcs'), 1);
+      expect(PerfMonitor.instance.counter('platform.tray_configure_skipped'), 0);
+
+      // Identical consecutive calls are deduplicated (0 extra IPCs).
+      await service.configure(
+        minimizeToTray: true,
+        isSyncing: false,
+        unseenChangeCount: 0,
+      );
+      await service.configure(
+        minimizeToTray: true,
+        isSyncing: false,
+        unseenChangeCount: 0,
+      );
+      expect(sentCalls.length, 1);
+      expect(PerfMonitor.instance.counter('platform.tray_configure_ipcs'), 1);
+      expect(PerfMonitor.instance.counter('platform.tray_configure_skipped'), 2);
+
+      // Tooltip change sends immediately.
+      await service.configure(
+        minimizeToTray: true,
+        isSyncing: false,
+        unseenChangeCount: 0,
+        nextUpSummary: 'Physics Quiz · 14:00',
+      );
+      expect(sentCalls.length, 2);
+      expect(sentCalls.last['tooltip'], 'QuizRadar · Physics Quiz · 14:00');
+
+      // Visual state change (idle -> attention via conflictedCount) sends immediately.
+      await service.configure(
+        minimizeToTray: true,
+        isSyncing: false,
+        unseenChangeCount: 0,
+        conflictedCount: 1,
+        nextUpSummary: 'Physics Quiz · 14:00',
+      );
+      expect(sentCalls.length, 3);
+      expect(sentCalls.last['trayState'], 'attention');
+
+      // minimizeToTray change sends immediately.
+      await service.configure(
+        minimizeToTray: false,
+        isSyncing: false,
+        unseenChangeCount: 0,
+        conflictedCount: 1,
+        nextUpSummary: 'Physics Quiz · 14:00',
+      );
+      expect(sentCalls.length, 4);
+      expect(sentCalls.last['minimizeToTray'], isFalse);
+
+      // dispose() clears cached payload so subsequent identical configure sends again.
+      service.dispose();
+      await service.configure(
+        minimizeToTray: false,
+        isSyncing: false,
+        unseenChangeCount: 0,
+        conflictedCount: 1,
+        nextUpSummary: 'Physics Quiz · 14:00',
+      );
+      expect(sentCalls.length, 5);
+      expect(PerfMonitor.instance.counter('platform.tray_configure_ipcs'), 5);
+      expect(PerfMonitor.instance.counter('platform.tray_configure_skipped'), 2);
+    });
+
+    test('configure resets deduplication cache when MethodChannel throws so retries succeed', () async {
+      const channel = MethodChannel('test.quizradar.tray.retry');
+      var attempts = 0;
+
+      PerfMonitor.instance.reset();
+      addTearDown(PerfMonitor.instance.reset);
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'configure') {
+              attempts++;
+              if (attempts == 1) {
+                throw PlatformException(code: 'TRAY_ERR', message: 'transient');
+              }
+            }
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final service = DesktopTrayService(
+        channel: channel,
+        enabledOverride: true,
+      );
+      addTearDown(service.dispose);
+
+      // First call fails and resets cache.
+      await service.configure(
+        minimizeToTray: true,
+        isSyncing: false,
+        unseenChangeCount: 1,
+      );
+      expect(attempts, 1);
+
+      // Retry with identical args is NOT skipped and succeeds.
+      await service.configure(
+        minimizeToTray: true,
+        isSyncing: false,
+        unseenChangeCount: 1,
+      );
+      expect(attempts, 2);
+      expect(PerfMonitor.instance.counter('platform.tray_configure_ipcs'), 2);
+      expect(PerfMonitor.instance.counter('platform.tray_configure_skipped'), 0);
+
+      // Now that it succeeded, next identical call IS deduplicated.
+      await service.configure(
+        minimizeToTray: true,
+        isSyncing: false,
+        unseenChangeCount: 1,
+      );
+      expect(attempts, 2);
+      expect(PerfMonitor.instance.counter('platform.tray_configure_skipped'), 1);
     });
   });
 

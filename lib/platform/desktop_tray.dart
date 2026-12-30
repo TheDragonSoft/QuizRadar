@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:quizradar/core/perf/perf_monitor.dart';
 
 enum TrayVisualState { idle, syncing, attention }
 
@@ -16,6 +17,7 @@ class DesktopTrayService {
   final bool? _enabledOverride;
   VoidCallback? _onSyncRequested;
   bool _initialized = false;
+  (bool, bool, TrayVisualState, String)? _lastSentConfig;
 
   bool get isSupported =>
       _enabledOverride ??
@@ -83,18 +85,28 @@ class DesktopTrayService {
       conflictedCount: conflictedCount,
       authExpired: authExpired,
     );
+    final tooltip = formatTooltip(
+      isSyncing: isSyncing,
+      unseenChangeCount: unseenChangeCount,
+      nextUpSummary: nextUpSummary,
+    );
+    final payload = (minimizeToTray, isSyncing, visualState, tooltip);
+    if (_lastSentConfig == payload) {
+      PerfMonitor.instance.increment('platform.tray_configure_skipped');
+      return;
+    }
+    _lastSentConfig = payload;
+    PerfMonitor.instance.increment('platform.tray_configure_ipcs');
     try {
       await _channel.invokeMethod<void>('configure', {
         'minimizeToTray': minimizeToTray,
         'isSyncing': isSyncing,
         'trayState': visualState.name,
-        'tooltip': formatTooltip(
-          isSyncing: isSyncing,
-          unseenChangeCount: unseenChangeCount,
-          nextUpSummary: nextUpSummary,
-        ),
+        'tooltip': tooltip,
       });
-    } catch (_) {}
+    } catch (_) {
+      _lastSentConfig = null;
+    }
   }
 
   Future<void> showWindow() async {
@@ -113,6 +125,7 @@ class DesktopTrayService {
 
   void dispose() {
     _onSyncRequested = null;
+    _lastSentConfig = null;
     if (_initialized) {
       _channel.setMethodCallHandler(null);
       _initialized = false;

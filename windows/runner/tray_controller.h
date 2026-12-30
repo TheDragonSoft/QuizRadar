@@ -38,7 +38,9 @@ class TrayController {
 
   void AddTrayIcon();
   void UpdateTrayIconAndTooltip();
-  HICON LoadTrayStateIcon() const;
+  HICON LoadTrayStateIcon();
+  HICON LoadOwnedIcon(UINT res_id) const;
+  void DestroyCachedIcons();
   void RemoveTrayIcon();
   void ShowContextMenu();
   void RestoreWindow();
@@ -52,6 +54,10 @@ class TrayController {
   bool icon_added_ = false;
   std::string tray_state_ = "idle";
   std::wstring tooltip_ = L"QuizRadar";
+
+  HICON icon_idle_ = nullptr;
+  HICON icon_syncing_ = nullptr;
+  HICON icon_attention_ = nullptr;
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };

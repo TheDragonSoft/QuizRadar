@@ -48,6 +48,7 @@ TrayController::~TrayController() {
     channel_.reset();
   }
   RemoveTrayIcon();
+  DestroyCachedIcons();
 }
 
 void TrayController::HandleMethodCall(
@@ -56,6 +57,8 @@ void TrayController::HandleMethodCall(
   const std::string& method = call.method_name();
 
   if (method == "configure") {
+    const std::string prev_tray_state = tray_state_;
+    const std::wstring prev_tooltip = tooltip_;
     if (const auto* args =
             std::get_if<flutter::EncodableMap>(call.arguments())) {
       auto min_it = args->find(flutter::EncodableValue("minimizeToTray"));
@@ -85,11 +88,13 @@ void TrayController::HandleMethodCall(
         }
       }
     }
+    const bool visual_changed =
+        (tray_state_ != prev_tray_state) || (tooltip_ != prev_tooltip);
     if (minimize_to_tray_ && !icon_added_) {
       AddTrayIcon();
     } else if (!minimize_to_tray_ && icon_added_) {
       RemoveTrayIcon();
-    } else if (icon_added_) {
+    } else if (icon_added_ && visual_changed) {
       UpdateTrayIconAndTooltip();
     }
     result->Success();
@@ -173,26 +178,52 @@ std::optional<LRESULT> TrayController::HandleMessage(HWND hwnd, UINT message,
   return std::nullopt;
 }
 
-HICON TrayController::LoadTrayStateIcon() const {
-  UINT res_id = IDI_TRAY_IDLE;
-  if (tray_state_ == "syncing") {
-    res_id = IDI_TRAY_SYNCING;
-  } else if (tray_state_ == "attention") {
-    res_id = IDI_TRAY_ATTENTION;
-  }
+HICON TrayController::LoadOwnedIcon(UINT res_id) const {
   const int cx = ::GetSystemMetrics(SM_CXSMICON);
   const int cy = ::GetSystemMetrics(SM_CYSMICON);
   HINSTANCE hinst = ::GetModuleHandleW(nullptr);
-  // LR_SHARED returns an OS-cached handle; do NOT call DestroyIcon on it.
+  // Load without LR_SHARED so each cached handle is owned by TrayController
+  // and cleanly destroyed in DestroyCachedIcons().
   HICON icon = static_cast<HICON>(::LoadImageW(
-      hinst, MAKEINTRESOURCEW(res_id), IMAGE_ICON, cx, cy,
-      LR_DEFAULTCOLOR | LR_SHARED));
+      hinst, MAKEINTRESOURCEW(res_id), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR));
   if (!icon) {
     icon = static_cast<HICON>(::LoadImageW(
         hinst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx, cy,
-        LR_DEFAULTCOLOR | LR_SHARED));
+        LR_DEFAULTCOLOR));
   }
-  return icon ? icon : ::LoadIconW(nullptr, IDI_APPLICATION);
+  return icon;
+}
+
+HICON TrayController::LoadTrayStateIcon() {
+  HICON* slot = &icon_idle_;
+  UINT res_id = IDI_TRAY_IDLE;
+  if (tray_state_ == "syncing") {
+    slot = &icon_syncing_;
+    res_id = IDI_TRAY_SYNCING;
+  } else if (tray_state_ == "attention") {
+    slot = &icon_attention_;
+    res_id = IDI_TRAY_ATTENTION;
+  }
+  if (!*slot) {
+    *slot = LoadOwnedIcon(res_id);
+  }
+  // Fallback to shared system icon without caching it (must not DestroyIcon).
+  return *slot ? *slot : ::LoadIconW(nullptr, IDI_APPLICATION);
+}
+
+void TrayController::DestroyCachedIcons() {
+  if (icon_idle_) {
+    ::DestroyIcon(icon_idle_);
+    icon_idle_ = nullptr;
+  }
+  if (icon_syncing_) {
+    ::DestroyIcon(icon_syncing_);
+    icon_syncing_ = nullptr;
+  }
+  if (icon_attention_) {
+    ::DestroyIcon(icon_attention_);
+    icon_attention_ = nullptr;
+  }
 }
 
 void TrayController::AddTrayIcon() {

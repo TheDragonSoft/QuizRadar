@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import '../util/iso_date_fast.dart';
 
 class IcsProp {
   const IcsProp(this.value, this.params);
@@ -8,37 +9,62 @@ class IcsProp {
 
 /// Low-level RFC 5545 line unfolding, property parsing, escaping, and export.
 class IcsFormatUtils {
-  static String unfold(String rawIcs) => rawIcs
-      .replaceAll('\r\n', '\n')
-      .replaceAll('\r', '\n')
-      .replaceAll(RegExp(r'\n[ \t]'), '');
+  static final RegExp _foldRe = RegExp(r'\n[ \t]');
+
+  static String unfold(String rawIcs) {
+    var out = rawIcs;
+    if (out.contains('\r')) {
+      out = out.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    }
+    if (out.contains('\n ') || out.contains('\n\t')) {
+      out = out.replaceAll(_foldRe, '');
+    }
+    return out;
+  }
 
   static ({Map<String, IcsProp> single, List<IcsProp> exDates}) parseProps(
     String body,
   ) {
     final map = <String, IcsProp>{};
     final exDates = <IcsProp>[];
-    for (final line in body.split('\n')) {
-      final colon = line.indexOf(':');
-      if (colon <= 0) continue;
-      final keyPart = line.substring(0, colon);
-      final value = line.substring(colon + 1).trim();
-      final segments = keyPart.split(';');
-      final key = segments.first.trim().toUpperCase();
-      final params = <String, String>{};
-      for (var j = 1; j < segments.length; j++) {
-        final eq = segments[j].indexOf('=');
-        if (eq > 0) {
-          params[segments[j].substring(0, eq).trim().toUpperCase()] =
-              segments[j].substring(eq + 1).trim();
+    final len = body.length;
+    var lineStart = 0;
+    while (lineStart < len) {
+      var lineEnd = body.indexOf('\n', lineStart);
+      if (lineEnd == -1) lineEnd = len;
+      final colon = body.indexOf(':', lineStart);
+      if (colon > lineStart && colon < lineEnd) {
+        final keyPart = body.substring(lineStart, colon);
+        final value = body.substring(colon + 1, lineEnd).trim();
+        final semi = keyPart.indexOf(';');
+        final String key;
+        final Map<String, String> params;
+        if (semi == -1) {
+          key = keyPart.trim().toUpperCase();
+          params = const {};
+        } else {
+          key = keyPart.substring(0, semi).trim().toUpperCase();
+          params = <String, String>{};
+          var pStart = semi + 1;
+          while (pStart < keyPart.length) {
+            var pEnd = keyPart.indexOf(';', pStart);
+            if (pEnd == -1) pEnd = keyPart.length;
+            final eq = keyPart.indexOf('=', pStart);
+            if (eq > pStart && eq < pEnd) {
+              params[keyPart.substring(pStart, eq).trim().toUpperCase()] =
+                  keyPart.substring(eq + 1, pEnd).trim();
+            }
+            pStart = pEnd + 1;
+          }
+        }
+        final prop = IcsProp(value, params);
+        if (key == 'EXDATE') {
+          exDates.add(prop);
+        } else {
+          map[key] = prop;
         }
       }
-      final prop = IcsProp(value, params);
-      if (key == 'EXDATE') {
-        exDates.add(prop);
-      } else {
-        map[key] = prop;
-      }
+      lineStart = lineEnd + 1;
     }
     return (single: map, exDates: exDates);
   }
@@ -71,17 +97,18 @@ class IcsFormatUtils {
     return buf.toString();
   }
 
-  static String isoDate(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  static String isoDate(DateTime d) => formatIsoDateYmd(d.year, d.month, d.day);
 
-  static String hm(DateTime d) =>
-      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  static String hm(DateTime d) => formatClockHm(d.hour, d.minute);
 
-  static String unescape(String s) => s
-      .replaceAll(r'\n', '\n')
-      .replaceAll(r'\,', ',')
-      .replaceAll(r'\;', ';')
-      .replaceAll(r'\\', r'\');
+  static String unescape(String s) {
+    if (!s.contains(r'\')) return s;
+    return s
+        .replaceAll(r'\n', '\n')
+        .replaceAll(r'\,', ',')
+        .replaceAll(r'\;', ';')
+        .replaceAll(r'\\', r'\');
+  }
 
   static String escape(String s) => s
       .replaceAll(r'\', r'\\')

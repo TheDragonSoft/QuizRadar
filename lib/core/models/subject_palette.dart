@@ -95,14 +95,13 @@ final List<String> kCourseColorPalette = List<String>.unmodifiable(
 
 const String kDefaultCourseColorHex = '#2563EB';
 
+final Map<String, SubjectColorSwatch> _swatchByHex = {
+  for (final s in kSubjectColorSwatches) s.accentHex.toUpperCase(): s,
+};
+
 /// Finds the matching [SubjectColorSwatch] for [hex], or null if custom.
-SubjectColorSwatch? swatchForHex(String hex) {
-  final norm = hex.trim().toUpperCase();
-  for (final s in kSubjectColorSwatches) {
-    if (s.accentHex.toUpperCase() == norm) return s;
-  }
-  return null;
-}
+SubjectColorSwatch? swatchForHex(String hex) =>
+    _swatchByHex[hex.trim().toUpperCase()];
 
 /// Deterministically picks the next unused curated accent hex in a semester.
 String pickNextUnusedColorHex(List<Course> existingCourses) {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
@@ -144,7 +145,9 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
       return parsed;
     }
 
-    final b64 = base64Encode(bytes);
+    final b64 = bytes.length >= 32768
+        ? await Isolate.run(() => base64Encode(bytes))
+        : base64Encode(bytes);
     if (mode == AiBackendMode.localOpenAi) {
       try {
         return parseTimetableJson(
@@ -209,17 +212,16 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     );
   }
 
+  static final _trailingSlashRe = RegExp(r'/+$');
+
   /// Validates a Local AI / OpenAI-compatible base URL.
   static String validateLocalEndpoint(String rawUrl) {
-    final clean = rawUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final clean = rawUrl.trim().replaceAll(_trailingSlashRe, '');
     final uri = Uri.tryParse(clean);
     final isLoopback = uri != null &&
         (uri.host == 'localhost' || uri.host == '127.0.0.1' || uri.host == '::1');
-    final validScheme = uri != null &&
-        uri.host.isNotEmpty &&
-        uri.userInfo.isEmpty &&
-        !uri.hasQuery &&
-        !uri.hasFragment &&
+    final validScheme = uri != null && uri.host.isNotEmpty && uri.userInfo.isEmpty &&
+        !uri.hasQuery && !uri.hasFragment &&
         (uri.scheme == 'https' || (uri.scheme == 'http' && isLoopback));
     if (!validScheme) {
       throw ArgumentError(
@@ -229,10 +231,8 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     return clean;
   }
 
-  static ExtractedTimetableResult parseTimetableJson(
-    String rawText,
-    String model,
-  ) => parseTimetableJsonPayload(rawText, model);
+  static ExtractedTimetableResult parseTimetableJson(String rawText, String model) =>
+      parseTimetableJsonPayload(rawText, model);
 
   static const String _networkErrMsg =
       'Could not reach the AI server. Check your connection or switch to On-Device import in Settings.';

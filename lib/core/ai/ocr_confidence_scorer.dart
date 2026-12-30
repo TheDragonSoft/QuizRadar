@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import '../util/iso_date_fast.dart';
 
 /// Confidence tier for an OCR/AI-extracted timetable slot (`UC-07.3`).
 enum OcrSlotConfidence {
@@ -149,37 +150,50 @@ class OcrConfidenceScorer {
     ];
   }
 
-  /// Detects same-day overlapping class slots (honoring alternating `WeekParity`
-  /// so Week A + Week B in the same time block do NOT produce a false alarm).
+  /// Detects same-day overlapping class slots in O(S log S) via sweep-line
+  /// (honoring alternating `WeekParity` so Week A + Week B in the same block
+  /// do NOT produce a false alarm).
   static List<SlotOverlapWarning> detectOverlaps(
     List<ScheduleSlot> slots,
     List<Course> courses,
   ) {
+    if (slots.length < 2) return const [];
     final courseName = {for (final c in courses) c.id: c.displayName};
+    final byDay = List<List<({ScheduleSlot slot, int start, int end})>>.generate(
+      7,
+      (_) => [],
+    );
+    for (final s in slots) {
+      final start = toMinutes(s.startTime);
+      final end = toMinutes(s.endTime);
+      if (start == null || end == null || end <= start) continue;
+      byDay[s.dayIndex.clamp(0, 6)].add((slot: s, start: start, end: end));
+    }
+
     final warnings = <SlotOverlapWarning>[];
-    for (var i = 0; i < slots.length; i++) {
-      final a = slots[i];
-      final aStart = toMinutes(a.startTime);
-      final aEnd = toMinutes(a.endTime);
-      if (aStart == null || aEnd == null) continue;
-      for (var j = i + 1; j < slots.length; j++) {
-        final b = slots[j];
-        if (a.dayIndex != b.dayIndex) continue;
-        if (!_parityOverlaps(a.weekParity, b.weekParity)) continue;
-        final bStart = toMinutes(b.startTime);
-        final bEnd = toMinutes(b.endTime);
-        if (bStart == null || bEnd == null) continue;
-        if (aStart < bEnd && bStart < aEnd) {
-          final dayLabel = _days[a.dayIndex.clamp(0, 6)];
-          final nameA = courseName[a.courseId] ?? a.courseId;
-          final nameB = courseName[b.courseId] ?? b.courseId;
+    for (var dayIdx = 0; dayIdx < 7; dayIdx++) {
+      final daySlots = byDay[dayIdx];
+      if (daySlots.length < 2) continue;
+      daySlots.sort((a, b) {
+        final cmp = a.start.compareTo(b.start);
+        return cmp != 0 ? cmp : a.end.compareTo(b.end);
+      });
+      final dayLabel = _days[dayIdx];
+      for (var i = 0; i < daySlots.length; i++) {
+        final a = daySlots[i];
+        for (var j = i + 1; j < daySlots.length; j++) {
+          final b = daySlots[j];
+          if (b.start >= a.end) break;
+          if (!_parityOverlaps(a.slot.weekParity, b.slot.weekParity)) continue;
+          final nameA = courseName[a.slot.courseId] ?? a.slot.courseId;
+          final nameB = courseName[b.slot.courseId] ?? b.slot.courseId;
           warnings.add(
             SlotOverlapWarning(
-              dayIndex: a.dayIndex,
-              slotAId: a.id,
-              slotBId: b.id,
+              dayIndex: a.slot.dayIndex,
+              slotAId: a.slot.id,
+              slotBId: b.slot.id,
               summary:
-                  '$dayLabel ${a.startTime}–${a.endTime}: $nameA overlaps $nameB (${b.startTime}–${b.endTime})',
+                  '$dayLabel ${a.slot.startTime}–${a.slot.endTime}: $nameA overlaps $nameB (${b.slot.startTime}–${b.slot.endTime})',
             ),
           );
         }
@@ -231,12 +245,5 @@ class OcrConfidenceScorer {
     );
   }
 
-  static int? toMinutes(String hhmm) {
-    final p = hhmm.split(':');
-    if (p.length != 2) return null;
-    final h = int.tryParse(p[0]);
-    final m = int.tryParse(p[1]);
-    if (h == null || m == null) return null;
-    return h * 60 + m;
-  }
+  static int? toMinutes(String hhmm) => parseClockMinutesStrict(hhmm);
 }

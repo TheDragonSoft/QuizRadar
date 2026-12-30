@@ -32,6 +32,16 @@ class EncryptedArchive {
     String plainJson,
     String passphrase, {
     int iterations = defaultIterations,
+  }) => Isolate.run(
+    () => encryptDirect(plainJson, passphrase, iterations: iterations),
+  );
+
+  /// Encrypts [plainJson] on the caller's isolate (for coalescing JSON encode,
+  /// privacy scrub, UTF-8 encode, and AES-GCM inside one `Isolate.run`).
+  static Future<Uint8List> encryptDirect(
+    String plainJson,
+    String passphrase, {
+    int iterations = defaultIterations,
   }) async {
     if (passphrase.length < minPassphraseLength) {
       throw const BackupException(
@@ -44,25 +54,28 @@ class EncryptedArchive {
     final salt = Uint8List.fromList(List.generate(_saltLen, (_) => rand.nextInt(256)));
     final nonce = Uint8List.fromList(List.generate(_nonceLen, (_) => rand.nextInt(256)));
 
-    return Isolate.run(() async {
-      final pbkdf2 = Pbkdf2(
-        macAlgorithm: Hmac.sha256(),
-        iterations: iterations,
-        bits: 256,
-      );
-      final key = await pbkdf2.deriveKeyFromPassword(password: passphrase, nonce: salt);
-      final aes = AesGcm.with256bits();
-      final aad = _buildHeaderPrefix(archiveVersion, iterations, salt, nonce);
-      final box = await aes.encrypt(plainBytes, secretKey: key, nonce: nonce, aad: aad);
-      final out = BytesBuilder(copy: false)
-        ..add(aad)
-        ..add(box.cipherText)
-        ..add(box.mac.bytes);
-      return out.toBytes();
-    });
+    final pbkdf2 = Pbkdf2(
+      macAlgorithm: Hmac.sha256(),
+      iterations: iterations,
+      bits: 256,
+    );
+    final key = await pbkdf2.deriveKeyFromPassword(password: passphrase, nonce: salt);
+    final aes = AesGcm.with256bits();
+    final aad = _buildHeaderPrefix(archiveVersion, iterations, salt, nonce);
+    final box = await aes.encrypt(plainBytes, secretKey: key, nonce: nonce, aad: aad);
+    final out = BytesBuilder(copy: false)
+      ..add(aad)
+      ..add(box.cipherText)
+      ..add(box.mac.bytes);
+    return out.toBytes();
   }
 
-  static Future<String> decrypt(Uint8List bytes, String passphrase) async {
+  static Future<String> decrypt(Uint8List bytes, String passphrase) =>
+      Isolate.run(() => decryptDirect(bytes, passphrase));
+
+  /// Decrypts [bytes] on the caller's isolate (for coalescing decrypt, UTF-8
+  /// decode, and JSON parsing inside one `Isolate.run`).
+  static Future<String> decryptDirect(Uint8List bytes, String passphrase) async {
     if (!isEncryptedArchive(bytes) || bytes.length < _headerLen + _macLen) {
       throw const BackupException(
         BackupErrorCode.authOrCorrupt,
@@ -95,28 +108,26 @@ class EncryptedArchive {
     final macBytes = Uint8List.sublistView(bytes, bytes.length - _macLen);
     final aad = Uint8List.sublistView(bytes, 0, _headerLen);
 
-    return Isolate.run(() async {
-      try {
-        final pbkdf2 = Pbkdf2(
-          macAlgorithm: Hmac.sha256(),
-          iterations: iterations,
-          bits: 256,
-        );
-        final key = await pbkdf2.deriveKeyFromPassword(password: passphrase, nonce: salt);
-        final aes = AesGcm.with256bits();
-        final clear = await aes.decrypt(
-          SecretBox(cipherText, nonce: nonce, mac: Mac(macBytes)),
-          secretKey: key,
-          aad: aad,
-        );
-        return utf8.decode(clear);
-      } catch (_) {
-        throw const BackupException(
-          BackupErrorCode.authOrCorrupt,
-          'Incorrect passphrase or corrupted backup file.',
-        );
-      }
-    });
+    try {
+      final pbkdf2 = Pbkdf2(
+        macAlgorithm: Hmac.sha256(),
+        iterations: iterations,
+        bits: 256,
+      );
+      final key = await pbkdf2.deriveKeyFromPassword(password: passphrase, nonce: salt);
+      final aes = AesGcm.with256bits();
+      final clear = await aes.decrypt(
+        SecretBox(cipherText, nonce: nonce, mac: Mac(macBytes)),
+        secretKey: key,
+        aad: aad,
+      );
+      return utf8.decode(clear);
+    } catch (_) {
+      throw const BackupException(
+        BackupErrorCode.authOrCorrupt,
+        'Incorrect passphrase or corrupted backup file.',
+      );
+    }
   }
 
   static Uint8List _buildHeaderPrefix(int ver, int iterations, Uint8List salt, Uint8List nonce) {

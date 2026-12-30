@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../db/app_store.dart';
 import '../models/models.dart';
+import '../perf/perf_monitor.dart';
 import '../../platform/notification_planner.dart';
 import '../../platform/secure_store.dart';
 import 'encrypted_archive.dart';
@@ -54,25 +56,72 @@ class RestorePreview {
 class BackupService {
   const BackupService();
 
-  Future<BackupPayloadV2> buildPayload(
-    AppStore db, {
-    SecureSecretStore? secrets,
-  }) async {
-    final semesters = await db.loadSemesters();
-    final courses = await db.loadCourses();
-    final slots = await db.loadSlots();
-    final exceptions = await db.loadScheduleExceptions();
-    final allAssessments = await db.loadAssessments();
-    final overridesMap = await db.loadOverrides();
-    final personalAssessments = allAssessments
-        .where((a) => a.source == AssessmentSource.manual || overridesMap.containsKey(a.id))
-        .toList();
-    final checklist = await db.loadChecklistItems();
-    final customEvents = await db.loadCustomEvents();
-    final completed = (await db.loadCompletedTopics()).toList()..sort();
-    final theme = AppThemeMode.fromString(await db.getConfig('theme_mode'));
-    final quiet = QuietHoursConfig.decodeOrDefault(await db.getConfig('quiet_hours_json'));
+  Future<({BackupPayloadV2 payload, List<String> forbidden})>
+  _loadPayloadAndSecrets(AppStore db, {SecureSecretStore? secrets}) async {
+    final semestersF = db.loadSemesters();
+    final coursesF = db.loadCourses();
+    final slotsF = db.loadSlots();
+    final exceptionsF = db.loadScheduleExceptions();
+    final assessmentsF = db.loadAssessments();
+    final overridesF = db.loadOverrides();
+    final checklistF = db.loadChecklistItems();
+    final customEventsF = db.loadCustomEvents();
+    final completedF = db.loadCompletedTopics();
+    final themeF = db.getConfig('theme_mode');
+    final quietF = db.getConfig('quiet_hours_json');
+    final secretF = secrets == null
+        ? Future<List<String?>>.value(const [])
+        : Future.wait<String?>([
+            secrets.readMoodleToken(),
+            secrets.readGmailAccessToken(),
+            secrets.readGmailRefreshToken(),
+            secrets.readGeminiApiKey(),
+          ]);
 
+    final (
+      (
+        semesters,
+        courses,
+        slots,
+        exceptions,
+        allAssessments,
+        overridesMap,
+      ),
+      (
+        checklist,
+        customEvents,
+        completedSet,
+        themeRaw,
+        quietRaw,
+        rawSecrets,
+      ),
+    ) = await (
+      (
+        semestersF,
+        coursesF,
+        slotsF,
+        exceptionsF,
+        assessmentsF,
+        overridesF,
+      ).wait,
+      (
+        checklistF,
+        customEventsF,
+        completedF,
+        themeF,
+        quietF,
+        secretF,
+      ).wait,
+    ).wait;
+
+    final personalAssessments = allAssessments
+        .where(
+          (a) =>
+              a.source == AssessmentSource.manual ||
+              overridesMap.containsKey(a.id),
+        )
+        .toList();
+    final completed = completedSet.toList()..sort();
     final payload = BackupPayloadV2(
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
       semesters: semesters,
@@ -84,25 +133,29 @@ class BackupService {
       checklistItems: checklist,
       customEvents: customEvents,
       completedTopicKeys: completed,
-      themeMode: theme,
-      quietHours: quiet,
+      themeMode: AppThemeMode.fromString(themeRaw),
+      quietHours: QuietHoursConfig.decodeOrDefault(quietRaw),
     );
+    final forbidden = <String>[
+      for (final v in rawSecrets)
+        if (v != null && v.trim().isNotEmpty) v.trim(),
+    ];
+    return (payload: payload, forbidden: forbidden);
+  }
 
-    final forbidden = <String>[];
-    if (secrets != null) {
-      for (final v in [
-        await secrets.readMoodleToken(),
-        await secrets.readGmailAccessToken(),
-        await secrets.readGmailRefreshToken(),
-        await secrets.readGeminiApiKey(),
-      ]) {
-        if (v != null && v.trim().isNotEmpty) forbidden.add(v.trim());
-      }
-    }
-    PrivacyScrub.assertNoSecrets(
-      jsonEncode(payload.toJson()),
-      forbiddenSecrets: forbidden,
-    );
+  Future<BackupPayloadV2> buildPayload(
+    AppStore db, {
+    SecureSecretStore? secrets,
+  }) async {
+    final loaded = await _loadPayloadAndSecrets(db, secrets: secrets);
+    final payload = loaded.payload;
+    final forbidden = loaded.forbidden;
+    await Isolate.run(() {
+      PrivacyScrub.assertNoSecrets(
+        jsonEncode(payload.toJson()),
+        forbiddenSecrets: forbidden,
+      );
+    });
     return payload;
   }
 
@@ -112,77 +165,104 @@ class BackupService {
     SecureSecretStore? secrets,
     int iterations = EncryptedArchive.defaultIterations,
   }) async {
-    final payload = await buildPayload(db, secrets: secrets);
-    final jsonText = const JsonEncoder.withIndent('  ').convert(payload.toJson());
-    return EncryptedArchive.encrypt(jsonText, passphrase, iterations: iterations);
+    final loaded = await _loadPayloadAndSecrets(db, secrets: secrets);
+    final payload = loaded.payload;
+    final forbidden = loaded.forbidden;
+    return Isolate.run(() async {
+      final jsonText = const JsonEncoder.withIndent('  ').convert(payload.toJson());
+      PrivacyScrub.assertNoSecrets(jsonText, forbiddenSecrets: forbidden);
+      return EncryptedArchive.encryptDirect(
+        jsonText,
+        passphrase,
+        iterations: iterations,
+      );
+    });
   }
 
   Future<String> exportPlainJson(
     AppStore db, {
     SecureSecretStore? secrets,
-  }) async {
-    final payload = await buildPayload(db, secrets: secrets);
-    return const JsonEncoder.withIndent('  ').convert(payload.toJson());
-  }
+  }) => PerfMonitor.instance.measureAsync(
+    'backup.export_plain_json',
+    PerfCategory.backup,
+    () async {
+      final loaded = await _loadPayloadAndSecrets(db, secrets: secrets);
+      final payload = loaded.payload;
+      final forbidden = loaded.forbidden;
+      return Isolate.run(() {
+        final jsonText =
+            const JsonEncoder.withIndent('  ').convert(payload.toJson());
+        PrivacyScrub.assertNoSecrets(jsonText, forbiddenSecrets: forbidden);
+        return jsonText;
+      });
+    },
+  );
 
-  /// Pure pre-commit inspector — decrypts (if `.qradar`) and parses without
-  /// touching SQLite (`UC-11.4`).
+  /// Pure pre-commit inspector — decrypts (if `.qradar`) and parses off the UI
+  /// thread in a single `Isolate.run` without touching SQLite (`UC-11.4`).
   Future<({BackupPayloadV2 payload, RestorePreview preview})> inspectBytes(
     Uint8List bytes, {
     String? passphrase,
-  }) async {
-    final encrypted = EncryptedArchive.isEncryptedArchive(bytes);
-    final String rawJson;
-    if (encrypted) {
-      if (passphrase == null || passphrase.isEmpty) {
+  }) => PerfMonitor.instance.measureAsync(
+    'backup.inspect_bytes',
+    PerfCategory.backup,
+    () async {
+      final encrypted = EncryptedArchive.isEncryptedArchive(bytes);
+      if (encrypted && (passphrase == null || passphrase.isEmpty)) {
         throw const BackupException(
           BackupErrorCode.authOrCorrupt,
           'Enter the passphrase for this encrypted backup.',
         );
       }
-      rawJson = await EncryptedArchive.decrypt(bytes, passphrase);
-    } else {
-      try {
-        rawJson = utf8.decode(bytes);
-      } catch (_) {
-        throw const BackupException(
-          BackupErrorCode.invalidFormat,
-          'Could not read this backup file.',
+      return Isolate.run(() async {
+        final String rawJson;
+        if (encrypted) {
+          rawJson = await EncryptedArchive.decryptDirect(bytes, passphrase!);
+        } else {
+          try {
+            rawJson = utf8.decode(bytes);
+          } catch (_) {
+            throw const BackupException(
+              BackupErrorCode.invalidFormat,
+              'Could not read this backup file.',
+            );
+          }
+        }
+
+        final Object? decoded;
+        try {
+          decoded = jsonDecode(rawJson);
+        } catch (_) {
+          throw const BackupException(
+            BackupErrorCode.invalidFormat,
+            'Backup file is not valid JSON.',
+          );
+        }
+        if (decoded is! Map<String, dynamic>) {
+          throw const BackupException(
+            BackupErrorCode.invalidFormat,
+            'Backup file has an unexpected root structure.',
+          );
+        }
+
+        final payload = BackupPayloadV2.fromJson(decoded);
+        final preview = RestorePreview(
+          semesterCount: payload.semesters.length,
+          courseCount: payload.courses.length,
+          slotCount: payload.slots.length,
+          exceptionCount: payload.exceptions.length,
+          assessmentCount: payload.assessments.length,
+          checklistCount:
+              payload.checklistItems.length + payload.completedTopicKeys.length,
+          customEventCount: payload.customEvents.length,
+          updatedAtIso: payload.updatedAtIso,
+          sourceFormatVersion: payload.sourceFormatVersion,
+          wasEncrypted: encrypted,
         );
-      }
-    }
-
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(rawJson);
-    } catch (_) {
-      throw const BackupException(
-        BackupErrorCode.invalidFormat,
-        'Backup file is not valid JSON.',
-      );
-    }
-    if (decoded is! Map<String, dynamic>) {
-      throw const BackupException(
-        BackupErrorCode.invalidFormat,
-        'Backup file has an unexpected root structure.',
-      );
-    }
-
-    final payload = BackupPayloadV2.fromJson(decoded);
-    final preview = RestorePreview(
-      semesterCount: payload.semesters.length,
-      courseCount: payload.courses.length,
-      slotCount: payload.slots.length,
-      exceptionCount: payload.exceptions.length,
-      assessmentCount: payload.assessments.length,
-      checklistCount: payload.checklistItems.length + payload.completedTopicKeys.length,
-      customEventCount: payload.customEvents.length,
-      updatedAtIso: payload.updatedAtIso,
-      sourceFormatVersion: payload.sourceFormatVersion,
-      wasEncrypted: encrypted,
-    );
-    return (payload: payload, preview: preview);
-  }
+        return (payload: payload, preview: preview);
+      });
+    },
+  );
 
   /// Atomically applies a verified [BackupPayloadV2] in Merge or Replace mode.
   Future<void> applyRestore(

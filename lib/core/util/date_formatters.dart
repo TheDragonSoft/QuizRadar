@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import 'iso_date_fast.dart';
 
 /// Pure-Dart human-friendly date & time formatters (`05-DESIGN-AND-BRAND.md`).
 /// Strictly enforces Honesty Doctrine: unknown values render as `—` and times
@@ -9,21 +10,7 @@ const _months = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
-DateTime? _parseDateOnly(String? iso) {
-  if (iso == null || iso.trim().isEmpty) return null;
-  final trimmed = iso.trim();
-  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(trimmed);
-  if (match == null) return null;
-  final y = int.tryParse(match.group(1)!);
-  final m = int.tryParse(match.group(2)!);
-  final d = int.tryParse(match.group(3)!);
-  if (y == null || m == null || d == null || m < 1 || m > 12 || d < 1 || d > 31) {
-    return null;
-  }
-  final parsed = DateTime(y, m, d);
-  if (parsed.year != y || parsed.month != m || parsed.day != d) return null;
-  return parsed;
-}
+DateTime? _parseDateOnly(String? iso) => parseIsoDatePrefixLocal(iso);
 
 /// Formats `YYYY-MM-DD` as `"Mon, Dec 28"` (or `"Today"` / `"Tomorrow"` when
 /// [useRelative] is true), returning `—` when unknown or invalid.

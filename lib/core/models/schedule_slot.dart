@@ -117,6 +117,54 @@ class ScheduleSlot {
   }
 }
 
+class _ScheduleLookupIndex {
+  _ScheduleLookupIndex(List<Course> courses, this._slots)
+    : coursesLen = courses.length,
+      slotsLen = _slots.length,
+      courseByNormCode = _buildCourseMap(courses);
+
+  final int coursesLen;
+  final int slotsLen;
+  final List<ScheduleSlot> _slots;
+  final Map<String, Course> courseByNormCode;
+  Map<String, List<ScheduleSlot>>? _slotsByCanonicalUpper;
+
+  Map<String, List<ScheduleSlot>> get slotsByCanonicalUpper =>
+      _slotsByCanonicalUpper ??= _buildSlotsMap(courseByNormCode, _slots);
+
+  static Map<String, Course> _buildCourseMap(List<Course> courses) {
+    final map = <String, Course>{};
+    for (final c in courses) {
+      final normId = Course.normalizeCourseCode(c.id);
+      if (normId.isNotEmpty) map.putIfAbsent(normId, () => c);
+      for (final a in c.aliases) {
+        final normA = Course.normalizeCourseCode(a);
+        if (normA.isNotEmpty) map.putIfAbsent(normA, () => c);
+      }
+    }
+    return map;
+  }
+
+  static Map<String, List<ScheduleSlot>> _buildSlotsMap(
+    Map<String, Course> courseMap,
+    List<ScheduleSlot> slots,
+  ) {
+    if (slots.isEmpty) return const {};
+    final byCanon = <String, List<ScheduleSlot>>{};
+    for (final s in slots) {
+      final rawUpper = s.courseId.toUpperCase();
+      final norm = Course.normalizeCourseCode(s.courseId);
+      final resolved = norm.isEmpty ? null : courseMap[norm];
+      final key = (resolved?.id ?? s.courseId).toUpperCase();
+      byCanon.putIfAbsent(key, () => <ScheduleSlot>[]).add(s);
+      if (rawUpper != key) {
+        byCanon.putIfAbsent(rawUpper, () => <ScheduleSlot>[]).add(s);
+      }
+    }
+    return byCanon;
+  }
+}
+
 class ScheduleData {
   const ScheduleData({
     this.semester,
@@ -124,27 +172,36 @@ class ScheduleData {
     this.slots = const [],
   });
 
+  static final Expando<_ScheduleLookupIndex> _indexCache =
+      Expando<_ScheduleLookupIndex>('ScheduleDataLookupIndex');
+
   final String? semester;
   final List<Course> courses;
   final List<ScheduleSlot> slots;
 
-  Course? findCourse(String? code) {
-    if (code == null || code.trim().isEmpty) return null;
-    for (final c in courses) {
-      if (c.matchesCode(code)) return c;
+  _ScheduleLookupIndex _lookupIndex() {
+    var cached = _indexCache[this];
+    if (cached == null ||
+        cached.coursesLen != courses.length ||
+        cached.slotsLen != slots.length) {
+      cached = _ScheduleLookupIndex(courses, slots);
+      _indexCache[this] = cached;
     }
-    return null;
+    return cached;
+  }
+
+  Course? findCourse(String? code) {
+    if (code == null || courses.isEmpty) return null;
+    final norm = Course.normalizeCourseCode(code);
+    if (norm.isEmpty) return null;
+    return _lookupIndex().courseByNormCode[norm];
   }
 
   List<ScheduleSlot> slotsForCourse(String courseId) {
+    if (slots.isEmpty) return const [];
     final canonical = findCourse(courseId)?.id ?? courseId;
-    return slots
-        .where(
-          (s) =>
-              s.courseId.toUpperCase() == canonical.toUpperCase() ||
-              (findCourse(s.courseId)?.id == canonical),
-        )
-        .toList();
+    final matched = _lookupIndex().slotsByCanonicalUpper[canonical.toUpperCase()];
+    return matched == null ? const [] : List<ScheduleSlot>.of(matched);
   }
 
   factory ScheduleData.fromJson(Map<String, dynamic> json) => ScheduleData(

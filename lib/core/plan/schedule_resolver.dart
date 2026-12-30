@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import '../util/iso_date_fast.dart';
 
 /// A concrete class session on a specific calendar date after applying
 /// `WeekParity` and `ScheduleException`s (`UC-03.1`, `UC-03.6`–`03.8`, `UC-04.1`).
@@ -20,7 +21,10 @@ class ResolvedClassSession {
     this.isMoved = false,
     this.isExtra = false,
     this.provenanceLabel,
-  });
+    int? startMinutes,
+    int? endMinutes,
+  }) : _startMinutes = startMinutes,
+       _endMinutes = endMinutes;
 
   final String id;
   final String courseId;
@@ -38,9 +42,11 @@ class ResolvedClassSession {
   final bool isMoved;
   final bool isExtra;
   final String? provenanceLabel;
+  final int? _startMinutes;
+  final int? _endMinutes;
 
-  int get startMinutes => ScheduleResolver.toMinutes(startTime);
-  int get endMinutes => ScheduleResolver.toMinutes(endTime);
+  int get startMinutes => _startMinutes ?? ScheduleResolver.toMinutes(startTime);
+  int get endMinutes => _endMinutes ?? ScheduleResolver.toMinutes(endTime);
 }
 
 class TodayClassesBriefing {
@@ -69,28 +75,95 @@ class ScheduleResolver {
     final weekParity = semester != null
         ? semester.parityFor(date)
         : weekParityForSemesterDate(date);
-    final courseById = {for (final c in courses) c.id: c};
+    final courseById = <String, Course>{for (final c in courses) c.id: c};
 
-    final exBySlotId = <String, ScheduleException>{};
-    final extraSessions = <ScheduleException>[];
+    Map<String, ScheduleException>? exBySlotId;
+    List<ScheduleException>? extraSessions;
     for (final ex in exceptions) {
       if (ex.dateIso != dateIso) continue;
       if (ex.kind == ScheduleExceptionKind.extraSession) {
-        extraSessions.add(ex);
+        (extraSessions ??= <ScheduleException>[]).add(ex);
       } else if (ex.slotId.isNotEmpty) {
-        exBySlotId[ex.slotId] = ex;
+        (exBySlotId ??= <String, ScheduleException>{})[ex.slotId] = ex;
       }
     }
 
+    return _resolveIndexedDay(
+      dateIso: dateIso,
+      dayIdx: dayIdx,
+      weekParity: weekParity,
+      courseById: courseById,
+      daySlots: slots,
+      filterByDay: true,
+      exBySlotId: exBySlotId,
+      extraSessions: extraSessions,
+    );
+  }
+
+  /// Batch-resolves multiple calendar dates in one pass, indexing courses,
+  /// weekday slots, exceptions, and Week A anchor once across all [dates].
+  static Map<String, List<ResolvedClassSession>> resolveForDates({
+    required List<DateTime> dates,
+    required List<Course> courses,
+    required List<ScheduleSlot> slots,
+    required List<ScheduleException> exceptions,
+    Semester? semester,
+  }) {
+    if (dates.isEmpty) return const {};
+    final courseById = <String, Course>{for (final c in courses) c.id: c};
+    final slotsByDay = List<List<ScheduleSlot>>.generate(7, (_) => []);
+    for (final s in slots) {
+      if (s.dayIndex >= 0 && s.dayIndex < 7) slotsByDay[s.dayIndex].add(s);
+    }
+    final exByDate = <String, Map<String, ScheduleException>>{};
+    final extraByDate = <String, List<ScheduleException>>{};
+    for (final ex in exceptions) {
+      if (ex.kind == ScheduleExceptionKind.extraSession) {
+        (extraByDate[ex.dateIso] ??= []).add(ex);
+      } else if (ex.slotId.isNotEmpty) {
+        (exByDate[ex.dateIso] ??= {})[ex.slotId] = ex;
+      }
+    }
+    final anchorMonday = parseWeekAAnchorMonday(semester?.weekAAnchorIso);
+    final result = <String, List<ResolvedClassSession>>{};
+    for (final date in dates) {
+      final dateIso = formatDateIso(date);
+      final dayIdx = date.weekday % 7;
+      final epochDay = daysFromCivil(date.year, date.month, date.day);
+      final parity = weekParityForEpochDay(epochDay, anchorMondayDay: anchorMonday);
+      result[dateIso] = _resolveIndexedDay(
+        dateIso: dateIso,
+        dayIdx: dayIdx,
+        weekParity: parity,
+        courseById: courseById,
+        daySlots: slotsByDay[dayIdx],
+        filterByDay: false,
+        exBySlotId: exByDate[dateIso],
+        extraSessions: extraByDate[dateIso],
+      );
+    }
+    return result;
+  }
+
+  static List<ResolvedClassSession> _resolveIndexedDay({
+    required String dateIso,
+    required int dayIdx,
+    required WeekParity weekParity,
+    required Map<String, Course> courseById,
+    required List<ScheduleSlot> daySlots,
+    required bool filterByDay,
+    required Map<String, ScheduleException>? exBySlotId,
+    required List<ScheduleException>? extraSessions,
+  }) {
     final resolved = <ResolvedClassSession>[];
 
-    for (final slot in slots) {
-      if (slot.dayIndex != dayIdx) continue;
+    for (final slot in daySlots) {
+      if (filterByDay && slot.dayIndex != dayIdx) continue;
       if (slot.weekParity != WeekParity.every && slot.weekParity != weekParity) {
         continue;
       }
       final course = courseById[slot.courseId];
-      final ex = exBySlotId[slot.id];
+      final ex = exBySlotId?[slot.id];
 
       final isCancelled = ex?.kind == ScheduleExceptionKind.cancelled;
       final isMoved =
@@ -137,40 +210,50 @@ class ScheduleResolver {
           isCancelled: isCancelled,
           isMoved: isMoved,
           provenanceLabel: provenance,
+          startMinutes: toMinutes(effStart),
+          endMinutes: toMinutes(effEnd),
         ),
       );
     }
 
-    for (final ex in extraSessions) {
-      final cid = ex.slotId.startsWith('extra:')
-          ? ex.slotId.substring(6)
-          : ex.slotId;
-      final course = courseById[cid];
-      resolved.add(
-        ResolvedClassSession(
-          id: ex.id,
-          courseId: cid,
-          courseName: course?.displayName ?? (cid.isNotEmpty ? cid : 'Extra session'),
-          colorHex: course?.colorHex ?? kDefaultCourseColorHex,
-          dateIso: dateIso,
-          startTime: ex.newStartTime ?? '09:00',
-          endTime: ex.newEndTime ?? '10:00',
-          room: ex.newRoom,
-          slotType: 'Extra session',
-          exception: ex,
-          isExtra: true,
-          provenanceLabel: (ex.reason?.trim().isNotEmpty ?? false)
-              ? ex.reason!.trim()
-              : 'One-off session',
-        ),
-      );
+    if (extraSessions != null) {
+      for (final ex in extraSessions) {
+        final cid = ex.slotId.startsWith('extra:')
+            ? ex.slotId.substring(6)
+            : ex.slotId;
+        final course = courseById[cid];
+        final st = ex.newStartTime ?? '09:00';
+        final et = ex.newEndTime ?? '10:00';
+        resolved.add(
+          ResolvedClassSession(
+            id: ex.id,
+            courseId: cid,
+            courseName: course?.displayName ?? (cid.isNotEmpty ? cid : 'Extra session'),
+            colorHex: course?.colorHex ?? kDefaultCourseColorHex,
+            dateIso: dateIso,
+            startTime: st,
+            endTime: et,
+            room: ex.newRoom,
+            slotType: 'Extra session',
+            exception: ex,
+            isExtra: true,
+            provenanceLabel: (ex.reason?.trim().isNotEmpty ?? false)
+                ? ex.reason!.trim()
+                : 'One-off session',
+            startMinutes: toMinutes(st),
+            endMinutes: toMinutes(et),
+          ),
+        );
+      }
     }
 
-    resolved.sort((a, b) {
-      final t = a.startMinutes.compareTo(b.startMinutes);
-      if (t != 0) return t;
-      return a.courseName.compareTo(b.courseName);
-    });
+    if (resolved.length > 1) {
+      resolved.sort((a, b) {
+        final t = a.startMinutes.compareTo(b.startMinutes);
+        if (t != 0) return t;
+        return a.courseName.compareTo(b.courseName);
+      });
+    }
     return resolved;
   }
 
@@ -201,11 +284,15 @@ class ScheduleResolver {
   }
 
   static int toMinutes(String hhmm) {
-    final parts = hhmm.split(':');
-    if (parts.length != 2) return 0;
-    return (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
+    final fast = parseClockMinutesStrict(hhmm);
+    if (fast != null) return fast;
+    final colon = hhmm.indexOf(':');
+    if (colon <= 0 || hhmm.indexOf(':', colon + 1) != -1) return 0;
+    final h = int.tryParse(hhmm.substring(0, colon)) ?? 0;
+    final m = int.tryParse(hhmm.substring(colon + 1)) ?? 0;
+    return h * 60 + m;
   }
 
   static String formatDateIso(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      formatIsoDateYmd(d.year, d.month, d.day);
 }

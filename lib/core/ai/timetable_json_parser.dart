@@ -1,7 +1,15 @@
 import 'dart:convert';
 
 import '../models/models.dart';
+import '../util/iso_date_fast.dart';
 import 'vision_extractor.dart';
+
+final _jsonFenceRe = RegExp(r'^```(?:json)?\s*|\s*```$');
+final _strayTokenRe = RegExp(
+  r'([\{,])\s*"(?:\\.|[^"\\])*"\s*,(?=\s*"(?:\\.|[^"\\])*"\s*:)',
+);
+final _trailingCommaRe = RegExp(r',\s*([\]}])');
+final _hmRe = RegExp(r'^(\d{1,2}):(\d{2})$');
 
 /// Strict, resilient JSON timetable parser shared by on-device VLMs, Gemini,
 /// and local OpenAI-compatible servers.
@@ -89,9 +97,7 @@ ExtractedTimetableResult parseTimetableJsonPayload(
 }
 
 Map<String, dynamic> _decodeResilientJsonObject(String rawText) {
-  var cleaned = rawText
-      .replaceAll(RegExp(r'^```(?:json)?\s*|\s*```$'), '')
-      .trim();
+  var cleaned = rawText.replaceAll(_jsonFenceRe, '').trim();
   final firstBrace = cleaned.indexOf('{');
   if (firstBrace == -1) {
     throw const FormatException('Model output contained no JSON object.');
@@ -112,14 +118,8 @@ Map<String, dynamic> _decodeResilientJsonObject(String rawText) {
   final direct = tryDecode(cleaned);
   if (direct != null) return direct;
 
-  var repaired = cleaned.replaceAllMapped(
-    RegExp(r'([\{,])\s*"(?:\\.|[^"\\])*"\s*,(?=\s*"(?:\\.|[^"\\])*"\s*:)'),
-    (m) => m.group(1)!,
-  );
-  repaired = repaired.replaceAllMapped(
-    RegExp(r',\s*([\]}])'),
-    (m) => m.group(1)!,
-  );
+  var repaired = cleaned.replaceAllMapped(_strayTokenRe, (m) => m.group(1)!);
+  repaired = repaired.replaceAllMapped(_trailingCommaRe, (m) => m.group(1)!);
   final repairedMap = tryDecode(repaired);
   if (repairedMap != null) return repairedMap;
 
@@ -137,67 +137,44 @@ Map<String, dynamic> _decodeResilientJsonObject(String rawText) {
 }
 
 String? _recoverTruncatedJson(String input) {
-  final stack = <String>[];
+  final stack = <int>[];
+  List<int>? openAtLastClose;
   var inString = false;
   var escaped = false;
   var lastClosedObjectOrArray = -1;
 
   for (var i = 0; i < input.length; i++) {
-    final ch = input[i];
+    final c = input.codeUnitAt(i);
     if (inString) {
       if (escaped) {
         escaped = false;
-      } else if (ch == r'\') {
+      } else if (c == 0x5C /* \ */) {
         escaped = true;
-      } else if (ch == '"') {
+      } else if (c == 0x22 /* " */) {
         inString = false;
       }
       continue;
     }
-    if (ch == '"') {
+    if (c == 0x22 /* " */) {
       inString = true;
-    } else if (ch == '{' || ch == '[') {
-      stack.add(ch);
-    } else if (ch == '}' || ch == ']') {
+    } else if (c == 0x7B /* { */ || c == 0x5B /* [ */) {
+      stack.add(c);
+    } else if (c == 0x7D /* } */ || c == 0x5D /* ] */) {
       if (stack.isNotEmpty) {
         stack.removeLast();
         lastClosedObjectOrArray = i;
+        openAtLastClose = List<int>.of(stack);
       }
     }
   }
 
-  if (lastClosedObjectOrArray <= 0) return null;
-  final prefix = input.substring(0, lastClosedObjectOrArray + 1);
-
-  final openStack = <String>[];
-  inString = false;
-  escaped = false;
-  for (var i = 0; i < prefix.length; i++) {
-    final ch = prefix[i];
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch == r'\') {
-        escaped = true;
-      } else if (ch == '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch == '"') {
-      inString = true;
-    } else if (ch == '{' || ch == '[') {
-      openStack.add(ch);
-    } else if (ch == '}' || ch == ']') {
-      if (openStack.isNotEmpty) openStack.removeLast();
-    }
+  if (lastClosedObjectOrArray <= 0 || openAtLastClose == null) return null;
+  final buf = StringBuffer()
+    ..write(input.substring(0, lastClosedObjectOrArray + 1));
+  for (var i = openAtLastClose.length - 1; i >= 0; i--) {
+    buf.writeCharCode(openAtLastClose[i] == 0x7B ? 0x7D : 0x5D);
   }
-
-  final suffix = StringBuffer();
-  for (var i = openStack.length - 1; i >= 0; i--) {
-    suffix.write(openStack[i] == '{' ? '}' : ']');
-  }
-  return '$prefix$suffix';
+  return buf.toString();
 }
 
 String? _nonEmptyOrNull(Object? raw) {
@@ -235,15 +212,12 @@ int? _parseDayIndex(Object? raw) {
 
 String? _normalizeHm(String? v) {
   if (v == null) return null;
-  final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(v.trim());
+  final m = _hmRe.firstMatch(v.trim());
   if (m == null) return null;
   final h = int.parse(m.group(1)!);
   final min = int.parse(m.group(2)!);
   if (h < 0 || h > 23 || min < 0 || min > 59) return null;
-  return '${h.toString().padLeft(2, '0')}:${min.toString().padLeft(2, '0')}';
+  return formatClockHm(h, min);
 }
 
-int _toMinutes(String hhmm) {
-  final p = hhmm.split(':');
-  return int.parse(p[0]) * 60 + int.parse(p[1]);
-}
+int _toMinutes(String hhmm) => parseClockMinutesStrict(hhmm) ?? 0;

@@ -49,6 +49,23 @@ class DateTimeExtractor {
     'saturday': 6, 'sat': 6, 'السبت': 6, 'سبت': 6,
   };
 
+  static final _tomorrowRe = RegExp(r'\btomorrow\b|(?:بكره|غدا)', caseSensitive: false);
+  static final _dmyMonthRe = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-z\u0600-\u06FF]{3,10}),?\s+(\d{4})\b', caseSensitive: false);
+  static final _mdyMonthRe = RegExp(r'\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b');
+  static final _isoDateRe = RegExp(r'\b(20\d{2})-(\d{2})-(\d{2})\b');
+  static final _numDateRe = RegExp(r'\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b');
+  static final _mdMonthRe = RegExp(r'\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b');
+  static final _dmMonthRe = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-z\u0600-\u06FF]{3,10})\b', caseSensitive: false);
+  static final _shortNumDateRe = RegExp(
+    r'(?:\b(?:sunday|sun|monday|mon|tuesday|tues?|wednesday|wed|thursday|thurs?|friday|fri|saturday|sat|on|by|until|till|before|due|date)\b|يوم)\s*[:(\-]?\s*(\d{1,2})/(\d{1,2})(?!\s*(?:/\d|pts?\b|points?\b|marks?\b|%|grades?\b|scores?\b))',
+    caseSensitive: false,
+  );
+  static final _relEnWeekdayRe = RegExp(
+    r'\b(next|this)\s+(sunday|sun|monday|mon|tuesday|tues?|wednesday|wed|thursday|thurs?|friday|fri|saturday|sat)\b',
+    caseSensitive: false,
+  );
+  static final _relArWeekdayRe = RegExp(r'(?:يوم\s+)?(الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعه|السبت)\s+(القادم|الجاي)');
+
   DateTimeResolution resolve({
     required String subject,
     required String cleanBody,
@@ -57,17 +74,19 @@ class DateTimeExtractor {
     required List<ScheduleSlot> courseSlots,
     String? weekAAnchorIso,
     bool preferDayFirst = true,
+    String? normSubject,
+    String? normBody,
   }) {
-    final normSubj = normalizeBilingualText(subject);
-    final normBody = normalizeBilingualText(cleanBody);
-    final combined = '$normSubj\n$normBody';
+    final normSubj = normSubject ?? normalizeBilingualText(subject);
+    final normB = normBody ?? normalizeBilingualText(cleanBody);
+    final combined = '$normSubj\n$normB';
     final preferredKind = SlotDateResolver.preferredSlotKind(combined);
     final courseLabel = course?.displayName ??
         (courseSlots.isNotEmpty ? courseSlots.first.courseId : 'course');
 
     // 1. Explicit date
     final explicit = _extractExplicitDate(normSubj, sentDate, preferDayFirst) ??
-        _extractExplicitDate(normBody, sentDate, preferDayFirst);
+        _extractExplicitDate(normB, sentDate, preferDayFirst);
     if (explicit != null) {
       final dow = SlotDateResolver.sunZero(explicit.date.weekday);
       final picked = SlotDateResolver.pickSlotOnDay(
@@ -99,7 +118,7 @@ class DateTimeExtractor {
     }
 
     // 2. Relative "tomorrow" / "بكره" / "غدا"
-    if (RegExp(r'\btomorrow\b|(?:بكره|غدا)', caseSensitive: false).hasMatch(combined)) {
+    if (_tomorrowRe.hasMatch(combined)) {
       final date = DateTime.utc(sentDate.year, sentDate.month, sentDate.day).add(const Duration(days: 1));
       return _buildRelativeResolution('tomorrow', date, courseLabel, courseSlots, preferredKind, course?.studentSection, weekAAnchorIso);
     }
@@ -178,22 +197,22 @@ class DateTimeExtractor {
   }
 
   ({DateTime date, String note})? _extractExplicitDate(String text, DateTime sentDate, bool preferDayFirst) {
-    for (final m in RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-z\u0600-\u06FF]{3,10}),?\s+(\d{4})\b', caseSensitive: false).allMatches(text)) {
+    for (final m in _dmyMonthRe.allMatches(text)) {
       final mon = _months[m.group(2)!.toLowerCase()];
       final dt = mon == null ? null : SlotDateResolver.validUtc(int.parse(m.group(3)!), mon, int.parse(m.group(1)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
     }
-    for (final m in RegExp(r'\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b').allMatches(text)) {
+    for (final m in _mdyMonthRe.allMatches(text)) {
       final mon = _months[m.group(1)!.toLowerCase()];
       final dt = mon == null ? null : SlotDateResolver.validUtc(int.parse(m.group(3)!), mon, int.parse(m.group(2)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
     }
-    final iso = RegExp(r'\b(20\d{2})-(\d{2})-(\d{2})\b').firstMatch(text);
+    final iso = _isoDateRe.firstMatch(text);
     if (iso != null) {
       final dt = SlotDateResolver.validUtc(int.parse(iso.group(1)!), int.parse(iso.group(2)!), int.parse(iso.group(3)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
     }
-    final numDate = RegExp(r'\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b').firstMatch(text);
+    final numDate = _numDateRe.firstMatch(text);
     if (numDate != null) {
       final a = int.parse(numDate.group(1)!), b = int.parse(numDate.group(2)!), y = int.parse(numDate.group(3)!);
       final isAmbiguous = a <= 12 && b <= 12 && a != b;
@@ -206,13 +225,13 @@ class DateTimeExtractor {
         return (date: dt, note: note);
       }
     }
-    for (final m in RegExp(r'\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b').allMatches(text)) {
+    for (final m in _mdMonthRe.allMatches(text)) {
       final mon = _months[m.group(1)!.toLowerCase()];
       final year = sentDate.year + (mon != null && sentDate.month >= 10 && mon <= 3 ? 1 : 0);
       final dt = mon == null ? null : SlotDateResolver.validUtc(year, mon, int.parse(m.group(2)!));
       if (dt != null) return (date: dt, note: 'Date found in announcement (${SlotDateResolver.humanDate(dt)}).');
     }
-    for (final m in RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-z\u0600-\u06FF]{3,10})\b', caseSensitive: false).allMatches(text)) {
+    for (final m in _dmMonthRe.allMatches(text)) {
       final mon = _months[m.group(2)!.toLowerCase()];
       final year = sentDate.year + (mon != null && sentDate.month >= 10 && mon <= 3 ? 1 : 0);
       final dt = mon == null ? null : SlotDateResolver.validUtc(year, mon, int.parse(m.group(1)!));
@@ -222,11 +241,7 @@ class DateTimeExtractor {
   }
 
   ({DateTime date, String note})? _extractContextualShortNumericDate(String text, DateTime sentDate, bool preferDayFirst) {
-    final re = RegExp(
-      r'(?:\b(?:sunday|sun|monday|mon|tuesday|tues?|wednesday|wed|thursday|thurs?|friday|fri|saturday|sat|on|by|until|till|before|due|date)\b|يوم)\s*[:(\-]?\s*(\d{1,2})/(\d{1,2})(?!\s*(?:/\d|pts?\b|points?\b|marks?\b|%|grades?\b|scores?\b))',
-      caseSensitive: false,
-    );
-    for (final m in re.allMatches(text)) {
+    for (final m in _shortNumDateRe.allMatches(text)) {
       final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
       final useDmy = a > 12 ? true : (b > 12 ? false : preferDayFirst);
       final mon = useDmy ? b : a, day = useDmy ? a : b;
@@ -244,10 +259,7 @@ class DateTimeExtractor {
   }
 
   ({DateTime date, String phrase})? _extractRelativeWeekday(String text, DateTime sentDate) {
-    final en = RegExp(
-      r'\b(next|this)\s+(sunday|sun|monday|mon|tuesday|tues?|wednesday|wed|thursday|thurs?|friday|fri|saturday|sat)\b',
-      caseSensitive: false,
-    ).firstMatch(text);
+    final en = _relEnWeekdayRe.firstMatch(text);
     if (en != null) {
       final qual = en.group(1)!.toLowerCase();
       final targetDow = _weekdays[en.group(2)!.toLowerCase()];
@@ -260,7 +272,7 @@ class DateTimeExtractor {
         return (date: base.add(Duration(days: diff)), phrase: en.group(0)!);
       }
     }
-    final ar = RegExp(r'(?:يوم\s+)?(الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعه|السبت)\s+(القادم|الجاي)').firstMatch(text);
+    final ar = _relArWeekdayRe.firstMatch(text);
     if (ar != null) {
       final targetDow = _weekdays[ar.group(1)!];
       if (targetDow != null) {

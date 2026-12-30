@@ -41,34 +41,33 @@ class SyncRun {
   final String? errorCode;
   final String? errorMessage;
 
+  static final RegExp _wsTokenRe = RegExp(
+    r'wstoken=[^&\s]+',
+    caseSensitive: false,
+  );
+  static final RegExp _bearerRe = RegExp(
+    r'Bearer\s+[A-Za-z0-9\-._~+/]+=*',
+    caseSensitive: false,
+  );
+  static final RegExp _querySecretRe = RegExp(
+    r'\b(access_token|refresh_token|authtoken|private_token|token|secret|api_key|key)=[^&\s]+',
+    caseSensitive: false,
+  );
+  static final RegExp _jsonSecretRe = RegExp(
+    r'"(access_token|refresh_token|wstoken|authtoken|private_token|token|secret|api_key)"\s*:\s*"[^"]*"',
+    caseSensitive: false,
+  );
+
   /// Redacts tokens and credentials before any persistence or UI display.
   static String? sanitizeErrorMessage(String? raw) {
     if (raw == null) return null;
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return null;
     return trimmed
-        .replaceAll(
-          RegExp(r'wstoken=[^&\s]+', caseSensitive: false),
-          'wstoken=[REDACTED]',
-        )
-        .replaceAll(
-          RegExp(r'Bearer\s+[A-Za-z0-9\-._~+/]+=*', caseSensitive: false),
-          'Bearer [REDACTED]',
-        )
-        .replaceAllMapped(
-          RegExp(
-            r'\b(access_token|refresh_token|authtoken|private_token|token|secret|api_key|key)=[^&\s]+',
-            caseSensitive: false,
-          ),
-          (m) => '${m.group(1)}=[REDACTED]',
-        )
-        .replaceAllMapped(
-          RegExp(
-            r'"(access_token|refresh_token|wstoken|authtoken|private_token|token|secret|api_key)"\s*:\s*"[^"]*"',
-            caseSensitive: false,
-          ),
-          (m) => '"${m.group(1)}":"[REDACTED]"',
-        );
+        .replaceAll(_wsTokenRe, 'wstoken=[REDACTED]')
+        .replaceAll(_bearerRe, 'Bearer [REDACTED]')
+        .replaceAllMapped(_querySecretRe, (m) => '${m.group(1)}=[REDACTED]')
+        .replaceAllMapped(_jsonSecretRe, (m) => '"${m.group(1)}":"[REDACTED]"');
   }
 
   Map<String, dynamic> toJson() => {

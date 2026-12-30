@@ -1,5 +1,7 @@
-import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/data/latest_10y.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+
+import '../util/iso_date_fast.dart';
 
 /// Parsed RFC 5545 date/time value preserving all-day honesty (`VALUE=DATE`).
 class ParsedIcsDateTime {
@@ -19,38 +21,26 @@ class ParsedIcsDateTime {
 class IcsTimezoneRrule {
   static bool _tzInitialized = false;
   static const int maxOccurrences = 500;
+  static final Map<String, tz.Location?> _locationCache = {};
+  static final RegExp _byDayRe = RegExp(r'BYDAY=([^;]+)', caseSensitive: false);
 
   static const Map<String, String> _windowsTzAliases = {
-    'egypt standard time': 'Africa/Cairo',
-    'eastern standard time': 'America/New_York',
-    'central standard time': 'America/Chicago',
-    'mountain standard time': 'America/Denver',
-    'pacific standard time': 'America/Los_Angeles',
-    'gmt standard time': 'Europe/London',
-    'greenwich standard time': 'UTC',
-    'utc': 'UTC',
-    'central european standard time': 'Europe/Berlin',
-    'w. europe standard time': 'Europe/Berlin',
-    'romance standard time': 'Europe/Paris',
-    'arab standard time': 'Asia/Riyadh',
-    'arabic standard time': 'Asia/Baghdad',
-    'arabian standard time': 'Asia/Dubai',
-    'turkey standard time': 'Europe/Istanbul',
-    'india standard time': 'Asia/Kolkata',
-    'aus eastern standard time': 'Australia/Sydney',
-    'e. europe standard time': 'Europe/Bucharest',
-    'gtb standard time': 'Europe/Athens',
-    'jordan standard time': 'Asia/Amman',
+    'egypt standard time': 'Africa/Cairo', 'eastern standard time': 'America/New_York',
+    'central standard time': 'America/Chicago', 'mountain standard time': 'America/Denver',
+    'pacific standard time': 'America/Los_Angeles', 'gmt standard time': 'Europe/London',
+    'greenwich standard time': 'UTC', 'utc': 'UTC',
+    'central european standard time': 'Europe/Berlin', 'w. europe standard time': 'Europe/Berlin',
+    'romance standard time': 'Europe/Paris', 'arab standard time': 'Asia/Riyadh',
+    'arabic standard time': 'Asia/Baghdad', 'arabian standard time': 'Asia/Dubai',
+    'turkey standard time': 'Europe/Istanbul', 'india standard time': 'Asia/Kolkata',
+    'aus eastern standard time': 'Australia/Sydney', 'e. europe standard time': 'Europe/Bucharest',
+    'gtb standard time': 'Europe/Athens', 'jordan standard time': 'Asia/Amman',
     'middle east standard time': 'Asia/Beirut',
   };
 
   static const Map<String, int> _byDayToWeekday = {
-    'MO': DateTime.monday,
-    'TU': DateTime.tuesday,
-    'WE': DateTime.wednesday,
-    'TH': DateTime.thursday,
-    'FR': DateTime.friday,
-    'SA': DateTime.saturday,
+    'MO': DateTime.monday, 'TU': DateTime.tuesday, 'WE': DateTime.wednesday,
+    'TH': DateTime.thursday, 'FR': DateTime.friday, 'SA': DateTime.saturday,
     'SU': DateTime.sunday,
   };
 
@@ -62,16 +52,35 @@ class IcsTimezoneRrule {
 
   /// Resolves a `TZID` parameter (IANA or Windows name) into a `tz.Location`.
   static tz.Location? resolveLocation(String? rawTzid) {
-    if (rawTzid == null || rawTzid.trim().isEmpty) return null;
-    ensureTimeZonesInitialized();
+    if (rawTzid == null || rawTzid.isEmpty) return null;
+    if (_locationCache.containsKey(rawTzid)) return _locationCache[rawTzid];
     final cleaned = rawTzid.trim().replaceAll('"', '');
-    final alias = _windowsTzAliases[cleaned.toLowerCase()];
-    final target = alias ?? cleaned;
-    try {
-      return tz.getLocation(target);
-    } catch (_) {
+    if (cleaned.isEmpty) {
+      _locationCache[rawTzid] = null;
       return null;
     }
+    ensureTimeZonesInitialized();
+    final target = _windowsTzAliases[cleaned.toLowerCase()] ?? cleaned;
+    tz.Location? loc;
+    try {
+      loc = tz.getLocation(target);
+    } catch (_) {
+      loc = null;
+    }
+    _locationCache[rawTzid] = loc;
+    return loc;
+  }
+
+  static int _digits2(String s, int i) {
+    final a = s.codeUnitAt(i) - 0x30;
+    final b = s.codeUnitAt(i + 1) - 0x30;
+    return (a < 0 || a > 9 || b < 0 || b > 9) ? -1 : a * 10 + b;
+  }
+
+  static int _digits4(String s, int i) {
+    final hi = _digits2(s, i);
+    final lo = _digits2(s, i + 2);
+    return (hi < 0 || lo < 0) ? -1 : hi * 100 + lo;
   }
 
   /// Parses an ICS property value plus optional parameters (`VALUE=DATE`, `TZID=...`).
@@ -79,56 +88,51 @@ class IcsTimezoneRrule {
     String? rawValue, {
     Map<String, String> params = const {},
   }) {
-    if (rawValue == null || rawValue.trim().isEmpty) return null;
+    if (rawValue == null || rawValue.isEmpty) return null;
     final clean = rawValue.trim();
+    final len = clean.length;
+    if (len < 8) return null;
+    final year = _digits4(clean, 0);
+    final month = _digits2(clean, 4);
+    final day = _digits2(clean, 6);
+    if (year < 0 || month < 0 || day < 0) return null;
+
     final valueType = params['VALUE']?.toUpperCase();
     final tzid = params['TZID'];
 
-    final dateOnly = RegExp(r'^(\d{4})(\d{2})(\d{2})$').firstMatch(clean);
-    if (dateOnly != null || valueType == 'DATE') {
-      final m = dateOnly ?? RegExp(r'^(\d{4})(\d{2})(\d{2})').firstMatch(clean);
-      if (m == null) return null;
+    if (len == 8 || valueType == 'DATE') {
       return ParsedIcsDateTime(
-        localDt: DateTime(
-          int.parse(m.group(1)!),
-          int.parse(m.group(2)!),
-          int.parse(m.group(3)!),
-        ),
+        localDt: DateTime(year, month, day),
         isDateOnly: true,
         tzid: tzid,
       );
     }
 
-    final dtMatch = RegExp(
-      r'^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$',
-    ).firstMatch(clean);
-    if (dtMatch == null) return null;
-
-    final year = int.parse(dtMatch.group(1)!);
-    final month = int.parse(dtMatch.group(2)!);
-    final day = int.parse(dtMatch.group(3)!);
-    final hour = int.parse(dtMatch.group(4)!);
-    final minute = int.parse(dtMatch.group(5)!);
-    final second = int.tryParse(dtMatch.group(6) ?? '') ?? 0;
-    final isUtc = dtMatch.group(7) == 'Z';
+    if (len < 13 || len > 16 || clean.codeUnitAt(8) != 0x54 /* T */) return null;
+    final isUtc = clean.codeUnitAt(len - 1) == 0x5A /* Z */;
+    final bodyLen = isUtc ? len - 1 : len;
+    if (bodyLen != 13 && bodyLen != 15) return null;
+    final hour = _digits2(clean, 9);
+    final minute = _digits2(clean, 11);
+    final second = bodyLen == 15 ? _digits2(clean, 13) : 0;
+    if (hour < 0 || minute < 0 || second < 0) return null;
 
     if (isUtc) {
-      final local = DateTime.utc(
-        year,
-        month,
-        day,
-        hour,
-        minute,
-        second,
-      ).toLocal();
-      return ParsedIcsDateTime(localDt: local, isDateOnly: false, tzid: 'UTC');
+      return ParsedIcsDateTime(
+        localDt: DateTime.utc(year, month, day, hour, minute, second).toLocal(),
+        isDateOnly: false,
+        tzid: 'UTC',
+      );
     }
 
     final loc = resolveLocation(tzid);
     if (loc != null) {
       final zoned = tz.TZDateTime(loc, year, month, day, hour, minute, second);
       return ParsedIcsDateTime(
-        localDt: DateTime.fromMillisecondsSinceEpoch(zoned.millisecondsSinceEpoch, isUtc: true).toLocal(),
+        localDt: DateTime.fromMillisecondsSinceEpoch(
+          zoned.millisecondsSinceEpoch,
+          isUtc: true,
+        ).toLocal(),
         isDateOnly: false,
         tzid: loc.name,
       );
@@ -141,6 +145,11 @@ class IcsTimezoneRrule {
     );
   }
 
+  static DateTime _asWallUtc(DateTime d) {
+    final l = d.isUtc ? d.toLocal() : d;
+    return DateTime.utc(l.year, l.month, l.day, l.hour, l.minute, l.second);
+  }
+
   /// Expands bounded `RRULE` occurrences (`FREQ=WEEKLY` or `DAILY`, `INTERVAL >= 1`,
   /// `BYDAY`, `COUNT`, `UNTIL`, and `EXDATE` exclusions) capped at [maxOccurrences]
   /// and [windowEnd] so malformed feeds can never loop infinitely.
@@ -150,6 +159,7 @@ class IcsTimezoneRrule {
     required DateTime windowEnd,
     DateTime? windowStart,
     Set<String> excludedDateIsos = const {},
+    bool wallClockUtc = false,
   }) {
     final parts = <String, String>{};
     for (final token in rrule.split(';')) {
@@ -162,18 +172,24 @@ class IcsTimezoneRrule {
     }
 
     final freq = parts['FREQ'];
+    final hasEx = excludedDateIsos.isNotEmpty;
     if (freq != 'WEEKLY' && freq != 'DAILY') {
-      return excludedDateIsos.contains(_isoDate(start)) ? const [] : [start];
+      return (hasEx && _isExcluded(start, excludedDateIsos)) ? const [] : [start];
     }
 
     final rawInterval = int.tryParse(parts['INTERVAL'] ?? '1') ?? 1;
     final interval = rawInterval < 1 ? 1 : rawInterval;
     final countLimit = int.tryParse(parts['COUNT'] ?? '');
     final untilParsed = parseDateTime(parts['UNTIL']);
-    final untilBound = untilParsed == null ? null : (untilParsed.isDateOnly
-        ? DateTime(untilParsed.localDt.year, untilParsed.localDt.month, untilParsed.localDt.day, 23, 59, 59)
-        : untilParsed.localDt);
-    final effectiveEnd = (untilBound != null && untilBound.isBefore(windowEnd)) ? untilBound : windowEnd;
+    final startW = _asWallUtc(start);
+    final winStartW = windowStart == null ? null : _asWallUtc(windowStart);
+    final winEndW = _asWallUtc(windowEnd);
+    final untilBoundW = untilParsed == null
+        ? null
+        : (untilParsed.isDateOnly
+              ? DateTime.utc(untilParsed.localDt.year, untilParsed.localDt.month, untilParsed.localDt.day, 23, 59, 59)
+              : _asWallUtc(untilParsed.localDt));
+    final effectiveEnd = (untilBoundW != null && untilBoundW.isBefore(winEndW)) ? untilBoundW : winEndW;
 
     final byDays = <int>[];
     if (parts['BYDAY'] != null && parts['BYDAY']!.isNotEmpty) {
@@ -184,90 +200,77 @@ class IcsTimezoneRrule {
       }
       byDays.sort();
     }
-    if (byDays.isEmpty && freq == 'WEEKLY') byDays.add(start.weekday);
+    if (byDays.isEmpty && freq == 'WEEKLY') byDays.add(startW.weekday);
 
     final out = <DateTime>[];
     var generatedTotal = 0;
+    DateTime emit(DateTime w) => wallClockUtc
+        ? w
+        : DateTime(w.year, w.month, w.day, w.hour, w.minute, w.second);
 
     if (freq == 'DAILY') {
-      var cursor = start;
-      if (countLimit == null && windowStart != null && cursor.isBefore(windowStart)) {
-        final daysDiff = windowStart.difference(cursor).inDays;
+      var cursor = startW;
+      if (countLimit == null && winStartW != null && cursor.isBefore(winStartW)) {
+        final daysDiff = winStartW.difference(cursor).inDays;
         final stepsToSkip = (daysDiff ~/ interval) * interval;
         if (stepsToSkip > 0) {
-          cursor = DateTime(
-            cursor.year,
-            cursor.month,
-            cursor.day + stepsToSkip,
-            cursor.hour,
-            cursor.minute,
-            cursor.second,
-          );
+          cursor = DateTime.utc(cursor.year, cursor.month, cursor.day + stepsToSkip, cursor.hour, cursor.minute, cursor.second);
         }
       }
       var safetySteps = 0;
-      while (!cursor.isAfter(effectiveEnd) &&
-          out.length < maxOccurrences &&
-          safetySteps < 2000) {
+      while (!cursor.isAfter(effectiveEnd) && out.length < maxOccurrences && safetySteps < 2000) {
         safetySteps++;
         if (countLimit != null && generatedTotal >= countLimit) break;
         generatedTotal++;
-        if (!_isExcluded(cursor, excludedDateIsos) &&
-            (windowStart == null || !cursor.isBefore(windowStart))) {
-          out.add(cursor);
+        if (!(hasEx && _isExcluded(cursor, excludedDateIsos)) &&
+            (winStartW == null || !cursor.isBefore(winStartW))) {
+          out.add(emit(cursor));
         }
-        cursor = DateTime(
-          cursor.year,
-          cursor.month,
-          cursor.day + interval,
-          cursor.hour,
-          cursor.minute,
-          cursor.second,
-        );
+        cursor = DateTime.utc(cursor.year, cursor.month, cursor.day + interval, cursor.hour, cursor.minute, cursor.second);
       }
       return out;
     }
 
-    // WEEKLY expansion: walk week-by-week by `interval`
-    var weekAnchor = DateTime(
-      start.year,
-      start.month,
-      start.day - (start.weekday - DateTime.monday),
-      start.hour,
-      start.minute,
-      start.second,
+    // WEEKLY expansion in DST-free UTC wall-clock arithmetic, fast-forwarding
+    // past pre-window years when `COUNT` is absent.
+    var weekAnchor = DateTime.utc(
+      startW.year, startW.month, startW.day - (startW.weekday - DateTime.monday),
+      startW.hour, startW.minute, startW.second,
     );
+    if (countLimit == null && winStartW != null) {
+      final daysDiff = winStartW.difference(weekAnchor).inDays - 7;
+      if (daysDiff > 0) {
+        final stepDays = 7 * interval;
+        final weeksToSkip = daysDiff ~/ stepDays;
+        if (weeksToSkip > 0) {
+          weekAnchor = DateTime.utc(
+            weekAnchor.year, weekAnchor.month, weekAnchor.day + weeksToSkip * stepDays,
+            startW.hour, startW.minute, startW.second,
+          );
+        }
+      }
+    }
     var safetyWeeks = 0;
-    while (!weekAnchor.isAfter(effectiveEnd) &&
-        out.length < maxOccurrences &&
-        safetyWeeks < maxOccurrences) {
+    while (!weekAnchor.isAfter(effectiveEnd) && out.length < maxOccurrences && safetyWeeks < maxOccurrences) {
       safetyWeeks++;
       for (final wd in byDays) {
-        final cand = DateTime(
-          weekAnchor.year,
-          weekAnchor.month,
-          weekAnchor.day + (wd - DateTime.monday),
-          start.hour,
-          start.minute,
-          start.second,
+        final cand = DateTime.utc(
+          weekAnchor.year, weekAnchor.month, weekAnchor.day + (wd - DateTime.monday),
+          startW.hour, startW.minute, startW.second,
         );
-        if (cand.isBefore(start)) continue;
+        if (cand.isBefore(startW)) continue;
         if (cand.isAfter(effectiveEnd)) break;
         if (countLimit != null && generatedTotal >= countLimit) return out;
         generatedTotal++;
-        if (!_isExcluded(cand, excludedDateIsos) &&
-            (windowStart == null || !cand.isBefore(windowStart))) {
-          out.add(cand);
+        if (!(hasEx && _isExcluded(cand, excludedDateIsos)) &&
+            (winStartW == null || !cand.isBefore(winStartW))) {
+          out.add(emit(cand));
           if (out.length >= maxOccurrences) return out;
         }
       }
-      weekAnchor = DateTime(
-        weekAnchor.year,
-        weekAnchor.month,
-        weekAnchor.day + (7 * interval),
-        start.hour,
-        start.minute,
-        start.second,
+      weekAnchor = DateTime.utc(
+        weekAnchor.year, weekAnchor.month, weekAnchor.day + (7 * interval),
+        startW.hour, startW.minute, startW.second,
       );
     }
     return out;
@@ -276,7 +279,7 @@ class IcsTimezoneRrule {
   /// Extracts QuizRadar day indices (`0=Sunday..6=Saturday`) from a weekly
   /// `RRULE` for optional recurring class slot import (`UC-06.5`).
   static List<int> extractWeeklyDayIndices(String rrule, int fallbackWeekday) {
-    final m = RegExp(r'BYDAY=([^;]+)', caseSensitive: false).firstMatch(rrule);
+    final m = _byDayRe.firstMatch(rrule);
     if (m == null) return [fallbackWeekday % 7];
     final days = <int>[];
     for (final token in m.group(1)!.toUpperCase().split(',')) {
@@ -291,8 +294,5 @@ class IcsTimezoneRrule {
   }
 
   static bool _isExcluded(DateTime dt, Set<String> excludedDateIsos) =>
-      excludedDateIsos.contains(_isoDate(dt));
-
-  static String _isoDate(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      excludedDateIsos.contains(formatIsoDateYmd(dt.year, dt.month, dt.day));
 }

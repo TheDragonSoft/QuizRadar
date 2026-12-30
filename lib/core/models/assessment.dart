@@ -1,3 +1,4 @@
+import '../util/iso_date_fast.dart';
 import 'assessment_enums.dart';
 import 'assessment_meta.dart';
 import 'semester.dart';
@@ -108,13 +109,19 @@ class Assessment {
       effectiveConfidence != ConfidenceTier.inferred ||
       (provenanceNote != null && provenanceNote!.trim().isNotEmpty);
 
+  static final RegExp _wsRe = RegExp(r'\s+');
+
   int? daysUntil(DateTime refDate) {
-    if (dateIso == null) return null;
-    final parsed = DateTime.tryParse(dateIso!);
+    final iso = dateIso;
+    if (iso == null) return null;
+    final targetDay = parseIsoDateDays(iso);
+    if (targetDay != null) {
+      return targetDay - daysFromCivil(refDate.year, refDate.month, refDate.day);
+    }
+    final parsed = DateTime.tryParse(iso);
     if (parsed == null) return null;
-    final ref = DateTime.utc(refDate.year, refDate.month, refDate.day);
-    final target = DateTime.utc(parsed.year, parsed.month, parsed.day);
-    return target.difference(ref).inDays;
+    return daysFromCivil(parsed.year, parsed.month, parsed.day) -
+        daysFromCivil(refDate.year, refDate.month, refDate.day);
   }
 
   UrgencyLevel urgencyAt(DateTime refDate) =>
@@ -129,7 +136,7 @@ class Assessment {
 
   String get mergeKey {
     final c = (courseId ?? '').trim().toUpperCase();
-    final t = title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final t = title.trim().toLowerCase().replaceAll(_wsRe, ' ');
     final d = dateIso ?? '';
     return '${source.name}|$c|$t|$d';
   }

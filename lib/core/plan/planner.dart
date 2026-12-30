@@ -1,25 +1,66 @@
 import '../models/models.dart';
+import '../util/iso_date_fast.dart';
 
 export 'conflict_detector.dart';
+
+final RegExp _topicWsRe = RegExp(r'\s+');
+const int _fnvOffsetBasis64 = 0xcbf29ce484222325;
+const int _fnvPrime64 = 0x100000001b3;
+
+bool _isAsciiWs(int c) => c == 0x20 || (c >= 0x09 && c <= 0x0D);
 
 /// Content-addressed topic key (`h<fnv1a64>`) so reordering topics never
 /// corrupts user checkmarks.
 String topicKeyFor(String assessmentId, String topicText) {
-  final normalized =
-      '$assessmentId::${topicText.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ')}';
-  var hash = BigInt.parse('cbf29ce484222325', radix: 16);
-  final prime = BigInt.parse('100000001b3', radix: 16);
-  final mask = (BigInt.one << 64) - BigInt.one;
-  for (final code in normalized.codeUnits) {
-    hash ^= BigInt.from(code);
-    hash = (hash * prime) & mask;
+  var hash = _fnvOffsetBasis64;
+  for (var i = 0; i < assessmentId.length; i++) {
+    hash = (hash ^ assessmentId.codeUnitAt(i)) * _fnvPrime64;
   }
-  return 'h${hash.toRadixString(16).padLeft(16, '0')}';
+  hash = (hash ^ 0x3A) * _fnvPrime64;
+  hash = (hash ^ 0x3A) * _fnvPrime64;
+
+  var start = 0;
+  var end = topicText.length;
+  while (start < end && _isAsciiWs(topicText.codeUnitAt(start))) {
+    start++;
+  }
+  while (end > start && _isAsciiWs(topicText.codeUnitAt(end - 1))) {
+    end--;
+  }
+  var isAscii = true;
+  for (var i = start; i < end; i++) {
+    if (topicText.codeUnitAt(i) > 0x7F) {
+      isAscii = false;
+      break;
+    }
+  }
+  if (isAscii) {
+    var inSpace = false;
+    for (var i = start; i < end; i++) {
+      final c = topicText.codeUnitAt(i);
+      if (_isAsciiWs(c)) {
+        if (!inSpace) {
+          hash = (hash ^ 0x20) * _fnvPrime64;
+          inSpace = true;
+        }
+      } else {
+        inSpace = false;
+        final lower = (c >= 0x41 && c <= 0x5A) ? c + 32 : c;
+        hash = (hash ^ lower) * _fnvPrime64;
+      }
+    }
+  } else {
+    final norm = topicText.trim().toLowerCase().replaceAll(_topicWsRe, ' ');
+    for (var i = 0; i < norm.length; i++) {
+      hash = (hash ^ norm.codeUnitAt(i)) * _fnvPrime64;
+    }
+  }
+  final hi = (hash >>> 32).toRadixString(16).padLeft(8, '0');
+  final lo = (hash & 0xffffffff).toRadixString(16).padLeft(8, '0');
+  return 'h$hi$lo';
 }
 
-/// Computes composite priority (0..100) for radar ordering.
-int priorityScore(Assessment a, DateTime refDate) {
-  final d = a.daysUntil(refDate);
+int _priorityFromDays(Assessment a, int? d) {
   final urgencyBase = switch (d) {
     null => 28,
     < 0 => 0,
@@ -46,6 +87,10 @@ int priorityScore(Assessment a, DateTime refDate) {
   return (urgencyBase + typeBonus + unsubmittedBonus).clamp(0, 100);
 }
 
+/// Computes composite priority (0..100) for radar ordering.
+int priorityScore(Assessment a, DateTime refDate) =>
+    _priorityFromDays(a, a.daysUntil(refDate));
+
 /// 5-tier Radar ordering (`UC-04.2`, `UC-04.7`):
 /// 1. Active conflicted items
 /// 2. Active pinned items
@@ -53,47 +98,62 @@ int priorityScore(Assessment a, DateTime refDate) {
 /// 4. Undated items (`dateIso == null`)
 /// 5. Past / completed items (most recent first)
 List<Assessment> sortForRadar(List<Assessment> items, DateTime refDate) {
-  int tierOf(Assessment a) {
-    final st = a.effectiveLifecycleState;
-    final isClosed = st == AssessmentLifecycleState.dismissed ||
-        st == AssessmentLifecycleState.submitted ||
-        st == AssessmentLifecycleState.archived ||
-        a.lifecycleState == AssessmentLifecycleState.graded ||
-        a.submissionStatus == SubmissionStatus.submitted ||
-        a.submissionStatus == SubmissionStatus.graded;
-    final d = a.daysUntil(refDate);
-    final isPast = d != null && d < 0;
-    if (isClosed || isPast) return 4;
-    if (st == AssessmentLifecycleState.conflicted) return 0;
-    if (a.isPinned) return 1;
-    if (d != null) return 2;
-    return 3;
-  }
+  if (items.length <= 1) return List<Assessment>.of(items);
+  final refDay = daysFromCivil(refDate.year, refDate.month, refDate.day);
 
-  final sorted = List<Assessment>.from(items);
-  sorted.sort((a, b) {
-    final ta = tierOf(a);
-    final tb = tierOf(b);
-    if (ta != tb) return ta.compareTo(tb);
+  final keyed = List<({Assessment item, int tier, int? days, int priority})>.generate(
+    items.length,
+    (i) {
+      final a = items[i];
+      final st = a.effectiveLifecycleState;
+      final isClosed = st == AssessmentLifecycleState.dismissed ||
+          st == AssessmentLifecycleState.submitted ||
+          st == AssessmentLifecycleState.archived ||
+          a.lifecycleState == AssessmentLifecycleState.graded ||
+          a.submissionStatus == SubmissionStatus.submitted ||
+          a.submissionStatus == SubmissionStatus.graded;
+      final iso = a.dateIso;
+      int? d;
+      if (iso != null) {
+        final targetDay = parseIsoDateDays(iso);
+        d = targetDay != null ? (targetDay - refDay) : a.daysUntil(refDate);
+      }
+      final int tier;
+      if (isClosed || (d != null && d < 0)) {
+        tier = 4;
+      } else if (st == AssessmentLifecycleState.conflicted) {
+        tier = 0;
+      } else if (a.isPinned) {
+        tier = 1;
+      } else if (d != null) {
+        tier = 2;
+      } else {
+        tier = 3;
+      }
+      final priority = tier == 4 ? 0 : _priorityFromDays(a, d);
+      return (item: a, tier: tier, days: d, priority: priority);
+    },
+    growable: false,
+  );
 
-    final da = a.daysUntil(refDate);
-    final db = b.daysUntil(refDate);
-    if (ta == 4) {
+  keyed.sort((a, b) {
+    if (a.tier != b.tier) return a.tier.compareTo(b.tier);
+    final da = a.days;
+    final db = b.days;
+    if (a.tier == 4) {
       if (da != null && db == null) return -1;
       if (da == null && db != null) return 1;
       if (da != null && db != null && da != db) return db.compareTo(da);
-      return a.title.compareTo(b.title);
+      return a.item.title.compareTo(b.item.title);
     }
     if (da != null && db != null && da != db) return da.compareTo(db);
     if (da != null && db == null) return -1;
     if (da == null && db != null) return 1;
-
-    final pa = priorityScore(a, refDate);
-    final pb = priorityScore(b, refDate);
-    if (pa != pb) return pb.compareTo(pa);
-    return a.title.compareTo(b.title);
+    if (a.priority != b.priority) return b.priority.compareTo(a.priority);
+    return a.item.title.compareTo(b.item.title);
   });
-  return sorted;
+
+  return List<Assessment>.generate(keyed.length, (i) => keyed[i].item);
 }
 
 class ConflictAlert {
@@ -138,16 +198,13 @@ List<ConflictAlert> detectConflicts(List<Assessment> items, DateTime refDate) {
 }
 
 DateTime? _assessmentDateTime(Assessment a) {
-  if (a.dateIso == null) return null;
-  final d = DateTime.tryParse(a.dateIso!);
+  final iso = a.dateIso;
+  if (iso == null) return null;
+  final d = parseIsoDatePrefixLocal(iso) ?? DateTime.tryParse(iso);
   if (d == null) return null;
-  var hour = 9;
-  var minute = 0;
-  if (a.startTime != null && a.startTime!.contains(':')) {
-    final parts = a.startTime!.split(':');
-    hour = int.tryParse(parts[0]) ?? 9;
-    minute = int.tryParse(parts[1]) ?? 0;
-  }
+  final mins = parseClockMinutesStrict(a.startTime);
+  final hour = mins != null ? mins ~/ 60 : 9;
+  final minute = mins != null ? mins % 60 : 0;
   return DateTime(d.year, d.month, d.day, hour, minute);
 }
 

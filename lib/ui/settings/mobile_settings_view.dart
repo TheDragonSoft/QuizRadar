@@ -51,9 +51,14 @@ class MobileSettingsHub extends StatelessWidget {
           showSync: !appState.isViewingArchived && liveCount > 0,
           onSync: onSync,
           bottomPadding: 34,
-          child: const Text(
+          child: Text(
             'Settings',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: Colors.white),
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.6,
+              color: ObservatorySkyTokens.headerForeground(appState.themeMode),
+            ),
           ),
         ),
         Padding(

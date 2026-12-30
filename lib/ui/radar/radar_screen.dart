@@ -28,9 +28,11 @@ class RadarScreen extends ConsumerStatefulWidget {
     super.key, required this.onSelectAssessment, required this.onSelectChange,
     required this.onOpenSettings, required this.onOpenSchedule,
     this.onOpenScheduleDate, this.onOpenPalette, this.selectedId,
+    this.scrollToTopNonce = 0,
   });
 
   final String? selectedId;
+  final int scrollToTopNonce;
   final ValueChanged<Assessment> onSelectAssessment;
   final ValueChanged<ChangeEvent> onSelectChange;
   final VoidCallback onOpenSettings;

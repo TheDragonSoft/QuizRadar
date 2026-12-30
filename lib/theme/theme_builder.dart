@@ -94,7 +94,7 @@ ThemeData buildObservatoryTheme(AppThemeMode mode) {
         TargetPlatform.windows: ObservatoryPageTransitionsBuilder(),
         TargetPlatform.linux: ObservatoryPageTransitionsBuilder(),
         TargetPlatform.macOS: ObservatoryPageTransitionsBuilder(),
-        TargetPlatform.android: ObservatoryPageTransitionsBuilder(),
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
         TargetPlatform.iOS: ObservatoryPageTransitionsBuilder(),
       },
     ),

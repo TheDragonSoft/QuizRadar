@@ -50,13 +50,13 @@ class MobileCoursesView extends StatelessWidget {
           bottomPadding: 34,
           child: Row(
             children: [
-              const Text(
+              Text(
                 'Courses',
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.6,
-                  color: Colors.white,
+                  color: ObservatorySkyTokens.headerForeground(appState.themeMode),
                 ),
               ),
               const Spacer(),
@@ -67,13 +67,19 @@ class MobileCoursesView extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
                     decoration: BoxDecoration(
-                      color: ObservatorySkyTokens.glassPillDark,
+                      color: ObservatorySkyTokens.headerPillFill(appState.themeMode),
                       borderRadius: ObservatoryRadius.pill,
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+                      border: Border.all(
+                        color: ObservatorySkyTokens.headerPillBorder(appState.themeMode),
+                      ),
                     ),
-                    child: const Text(
+                    child: Text(
                       'Merge ⇄',
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: ObservatorySkyTokens.headerForeground(appState.themeMode),
+                      ),
                     ),
                   ),
                 ),

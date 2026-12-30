@@ -14,6 +14,8 @@ class ObservatoryMotion {
   static const Curve enterCurve = Curves.easeOutCubic;
   static const Curve exitCurve = Curves.easeInCubic;
   static const Curve morphCurve = Curves.easeInOutCubicEmphasized;
+  static const Curve springCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve springFast = Cubic(0.20, 0.90, 0.25, 1.0);
 
   static const double pressScale = 0.985;
 
@@ -22,6 +24,9 @@ class ObservatoryMotion {
 
   static Duration resolve(BuildContext context, Duration base) =>
       isReduced(context) ? Duration.zero : base;
+
+  static Curve resolveCurve(BuildContext context, Curve curve) =>
+      isReduced(context) ? Curves.linear : curve;
 
   static Duration staggerDelay(
     BuildContext context,

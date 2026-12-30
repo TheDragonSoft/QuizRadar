@@ -20,7 +20,9 @@ import 'settings_sync_diagnostics_card.dart';
 import 'settings_updates_card.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.scrollToTopNonce = 0});
+
+  final int scrollToTopNonce;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();

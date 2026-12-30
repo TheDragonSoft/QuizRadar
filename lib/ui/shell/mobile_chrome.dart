@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../theme/celestial_sky.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import 'mobile_chrome_controls.dart';
 import 'mobile_sky_painter.dart';
 
-/// Full-bleed edge-to-edge celestial constellation sky header for Mobile (`< 600px`).
-/// Combines Concept 1's starry horizon & top-left logo placement with Concept 3's
-/// circular icon controls in a restrained matte/frosted finish.
+export 'mobile_celestial_sliver_header.dart';
+export 'mobile_semester_sheet.dart';
+
+/// Full-bleed edge-to-edge celestial sky header for Mobile (`< 600px`).
+/// Adapts cleanly to sunlit Solar Dawn (`c.ink` text/icons on light frosted
+/// pills) and pure-OLED Obsidian Night (`Colors.white` on dark glass pills).
 class MobileStarryTopBar extends StatelessWidget {
   const MobileStarryTopBar({
     super.key,
@@ -19,6 +22,7 @@ class MobileStarryTopBar extends StatelessWidget {
     this.showSearch = false,
     this.searchOpen = false,
     this.showSync = true,
+    this.onTapSemester,
     this.onTapActivity,
     this.onToggleSearch,
     this.onSync,
@@ -33,6 +37,7 @@ class MobileStarryTopBar extends StatelessWidget {
   final bool showSearch;
   final bool searchOpen;
   final bool showSync;
+  final VoidCallback? onTapSemester;
   final VoidCallback? onTapActivity;
   final VoidCallback? onToggleSearch;
   final VoidCallback? onSync;
@@ -43,109 +48,38 @@ class MobileStarryTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final topPad = MediaQuery.paddingOf(context).top;
     final isDawn = themeMode == AppThemeMode.solarDawn;
-    final pillBg = isDawn
-        ? ObservatorySkyTokens.glassFillDawn
-        : ObservatorySkyTokens.glassPillDark;
-    final pillBorder = isDawn
-        ? Colors.white.withValues(alpha: 0.28)
-        : ObservatoryColors.obsidianNight.inkMuted.withValues(alpha: 0.26);
+    final fg = ObservatorySkyTokens.headerForeground(themeMode);
 
     return Stack(
       children: [
-        Positioned.fill(
-          child: RepaintBoundary(
-            child: CustomPaint(painter: MobileConstellationSkyPainter(isDawn: isDawn)),
-          ),
-        ),
+        Positioned.fill(child: MobileCelestialSkyBackdrop(isDawn: isDawn)),
         Padding(
-          padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, bottomPadding),
+          padding: EdgeInsets.fromLTRB(16, topPad + 6, 12, bottomPadding),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  ObservatoryEmblem(
-                    mode: themeMode,
-                    size: 28,
-                    onDarkSky: true,
-                    isSyncing: isSyncing,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: pillBg,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: pillBorder),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6.5,
-                              height: 6.5,
-                              decoration: const BoxDecoration(
-                                color: ObservatorySkyTokens.goldPillFill,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                semesterName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (onTapActivity != null) ...[
-                    _TopCircleIcon(
-                      tooltip: 'What changed',
-                      icon: Icons.notifications_none_rounded,
-                      bg: pillBg,
-                      border: pillBorder,
-                      showDot: unseenChangeCount > 0,
-                      onPressed: onTapActivity,
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  if (showSearch && onToggleSearch != null) ...[
-                    _TopCircleIcon(
-                      tooltip: searchOpen ? 'Close search' : 'Search',
-                      icon: searchOpen ? Icons.close_rounded : Icons.search_rounded,
-                      bg: searchOpen ? ObservatoryColors.solarDawn.accent : pillBg,
-                      border: searchOpen ? Colors.white.withValues(alpha: 0.45) : pillBorder,
-                      onPressed: onToggleSearch,
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  if (showSync && onSync != null)
-                    _TopCircleIcon(
-                      tooltip: isSyncing ? 'Syncing…' : 'Sync sources',
-                      icon: Icons.sync_rounded,
-                      bg: pillBg,
-                      border: pillBorder,
-                      isSpinning: isSyncing,
-                      onPressed: isSyncing ? null : onSync,
-                    ),
-                ],
+              MobileTopChromeRow(
+                themeMode: themeMode,
+                semesterName: semesterName,
+                isSyncing: isSyncing,
+                unseenChangeCount: unseenChangeCount,
+                showSearch: showSearch,
+                searchOpen: searchOpen,
+                showSync: showSync,
+                onTapSemester: onTapSemester,
+                onTapActivity: onTapActivity,
+                onToggleSearch: onToggleSearch,
+                onSync: onSync,
               ),
               if (child != null) ...[
-                const SizedBox(height: 12),
-                child!,
+                const SizedBox(height: 10),
+                DefaultTextStyle.merge(
+                  style: TextStyle(color: fg),
+                  child: IconTheme.merge(
+                    data: IconThemeData(color: fg),
+                    child: child!,
+                  ),
+                ),
               ],
             ],
           ),
@@ -155,66 +89,119 @@ class MobileStarryTopBar extends StatelessWidget {
   }
 }
 
-class _TopCircleIcon extends StatelessWidget {
-  const _TopCircleIcon({
-    required this.tooltip,
-    required this.icon,
-    required this.bg,
-    required this.border,
-    required this.onPressed,
-    this.showDot = false,
-    this.isSpinning = false,
+/// Shared top chrome row used by [MobileStarryTopBar] and [MobileCelestialSliverHeader].
+class MobileTopChromeRow extends StatelessWidget {
+  const MobileTopChromeRow({
+    super.key,
+    required this.themeMode,
+    required this.semesterName,
+    required this.isSyncing,
+    required this.unseenChangeCount,
+    required this.showSearch,
+    required this.searchOpen,
+    required this.showSync,
+    this.compactTitle,
+    this.compactTitleOpacity = 0,
+    this.onTapSemester,
+    this.onTapActivity,
+    this.onToggleSearch,
+    this.onSync,
   });
 
-  final String tooltip;
-  final IconData icon;
-  final Color bg;
-  final Color border;
-  final VoidCallback? onPressed;
-  final bool showDot;
-  final bool isSpinning;
+  final AppThemeMode themeMode;
+  final String semesterName;
+  final bool isSyncing;
+  final int unseenChangeCount;
+  final bool showSearch;
+  final bool searchOpen;
+  final bool showSync;
+  final String? compactTitle;
+  final double compactTitleOpacity;
+  final VoidCallback? onTapSemester;
+  final VoidCallback? onTapActivity;
+  final VoidCallback? onToggleSearch;
+  final VoidCallback? onSync;
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: bg,
-        shape: CircleBorder(side: BorderSide(color: border)),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          child: SizedBox(
-            width: 36,
-            height: 36,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                isSpinning
-                    ? const ObservatorySpinner(size: 15, color: Colors.white)
-                    : Icon(icon, size: 18, color: Colors.white),
-                if (showDot)
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: context.obs.badgeCritical,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: ObservatoryColors.obsidianNight.dockSurface,
-                          width: 1.2,
-                        ),
-                      ),
+    final c = context.obs;
+    final scheme = Theme.of(context).colorScheme;
+    final isDawn = themeMode == AppThemeMode.solarDawn;
+    final fg = ObservatorySkyTokens.headerForeground(themeMode);
+    final pillBg = ObservatorySkyTokens.headerPillFill(themeMode);
+    final pillBorder = ObservatorySkyTokens.headerPillBorder(themeMode);
+
+    return Row(
+      children: [
+        ObservatoryEmblem(
+          mode: themeMode,
+          size: 28,
+          onDarkSky: !isDawn,
+          isSyncing: isSyncing,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: MobileSemesterPill(
+                  semesterName: semesterName,
+                  fg: fg,
+                  bg: pillBg,
+                  border: pillBorder,
+                  onTap: onTapSemester,
+                ),
+              ),
+              if (compactTitle != null && compactTitleOpacity > 0.05) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Opacity(
+                    opacity: compactTitleOpacity,
+                    child: Text(
+                      compactTitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: fg),
                     ),
                   ),
+                ),
               ],
-            ),
+            ],
           ),
         ),
-      ),
+        if (onTapActivity != null)
+          MobileTopCircleIcon(
+            tooltip: 'What changed',
+            semanticLabel: unseenChangeCount > 0
+                ? 'What changed, $unseenChangeCount unread'
+                : 'What changed',
+            icon: Icons.notifications_none_rounded,
+            fg: fg,
+            bg: pillBg,
+            border: pillBorder,
+            showDot: unseenChangeCount > 0,
+            onPressed: onTapActivity,
+          ),
+        if (showSearch && onToggleSearch != null)
+          MobileTopCircleIcon(
+            tooltip: searchOpen ? 'Close search' : 'Search',
+            icon: searchOpen ? Icons.close_rounded : Icons.search_rounded,
+            fg: searchOpen ? scheme.onPrimary : fg,
+            bg: searchOpen ? c.accent : pillBg,
+            border: searchOpen ? c.accent : pillBorder,
+            onPressed: onToggleSearch,
+          ),
+        if (showSync && onSync != null)
+          MobileTopCircleIcon(
+            tooltip: isSyncing ? 'Syncing…' : 'Sync sources',
+            icon: Icons.sync_rounded,
+            fg: fg,
+            bg: pillBg,
+            border: pillBorder,
+            isSpinning: isSyncing,
+            onPressed: isSyncing ? null : onSync,
+          ),
+      ],
     );
   }
 }

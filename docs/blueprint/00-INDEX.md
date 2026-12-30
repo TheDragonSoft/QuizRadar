@@ -19,6 +19,7 @@
 | [07-TRACEABILITY-MATRIX.md](07-TRACEABILITY-MATRIX.md) | Live V-Model matrix: `Goal → Use Case → Modules → Unit/Fixture Tests → Golden Screenshots → Status`. | Starting a slice, finishing a slice (must update status), or auditing v7.0 exit criteria. |
 | [08-ROADMAP.md](08-ROADMAP.md) | Bounded **Start-to-End Milestones (`M0` → `M8`)** with explicit entry criteria, deliverables, and exit gates. | Choosing the next slice to execute or tracking overall v7.0 progress. |
 | [09-REVIEW-CHECKLIST.md](09-REVIEW-CHECKLIST.md) | Compact specialist review checklist (UX/Flutter, Visual/Copy, Backend/Privacy). | Running routine scoped Round 1/2 reviews without re-reading full skill guides. |
+| [10-MOBILE-UX-OVERHAUL.md](10-MOBILE-UX-OVERHAUL.md) | v8.1 Mobile/Android Celestial foundation tokens, sunlit Dawn sky, Android edge-to-edge & predictive back, shell, skeletons, empty states, and 5-PR contract. | Working on mobile (`< 600px`) chrome, Android native ergonomics, or Wave-2 mobile PRs. |
 | [use-cases/UC-00-CATALOG.md](use-cases/UC-00-CATALOG.md) | Master catalog of all **78 atomic Use Cases** grouped into 11 modular subsystem files (`01` through `11`) with exact inputs, flows, exceptions, and tests. | Selecting or implementing any user-facing or background capability. |
 
 ---

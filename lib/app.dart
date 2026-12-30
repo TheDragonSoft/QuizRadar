@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/models/models.dart';
@@ -8,6 +9,19 @@ import 'ui/onboarding/onboarding_screen.dart';
 import 'ui/shared/observatory_ui.dart';
 import 'ui/shell/app_shell.dart';
 
+/// Edge-to-edge Android/iOS system bar overlay style synced to [AppThemeMode].
+SystemUiOverlayStyle observatorySystemUiOverlayStyle(AppThemeMode mode) {
+  final isDawn = mode == AppThemeMode.solarDawn;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: isDawn ? Brightness.dark : Brightness.light,
+    statusBarBrightness: isDawn ? Brightness.light : Brightness.dark,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: isDawn ? Brightness.dark : Brightness.light,
+    systemNavigationBarContrastEnforced: false,
+  );
+}
+
 class QuizRadarApp extends ConsumerWidget {
   const QuizRadarApp({super.key});
 
@@ -15,6 +29,7 @@ class QuizRadarApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncState = ref.watch(appControllerProvider);
     final mode = asyncState.value?.themeMode ?? AppThemeMode.obsidianNight;
+    final overlayStyle = observatorySystemUiOverlayStyle(mode);
 
     return MaterialApp(
       title: 'QuizRadar',
@@ -23,6 +38,10 @@ class QuizRadarApp extends ConsumerWidget {
       themeAnimationDuration: !asyncState.hasValue
           ? Duration.zero
           : ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: asyncState.when(
         loading: () => ObservatoryBootSkeleton(mode: mode),
         error: (err, _) => _DatabaseErrorScreen(error: err),

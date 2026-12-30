@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
+import '../shell/mobile_sky_painter.dart';
 import 'observatory_skeleton.dart';
 
 /// Adaptive launch skeleton safe to render before theme state finishes loading.
@@ -20,7 +23,7 @@ class ObservatoryBootSkeleton extends StatelessWidget {
           child: LayoutBuilder(
             builder: (_, constraints) => constraints.maxWidth >= 960
                 ? _DesktopBootLayout(colors: c)
-                : _MobileBootLayout(colors: c),
+                : _MobileBootLayout(colors: c, isDawn: mode == AppThemeMode.solarDawn),
           ),
         ),
       ),
@@ -81,41 +84,83 @@ class _DesktopBootLayout extends StatelessWidget {
 }
 
 class _MobileBootLayout extends StatelessWidget {
-  const _MobileBootLayout({required this.colors});
+  const _MobileBootLayout({required this.colors, required this.isDawn});
   final ObservatoryColors colors;
+  final bool isDawn;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: ObservatorySpace.lg, vertical: ObservatorySpace.md),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Row(children: [
-          ObservatorySkeletonBox(height: 34, isCircle: true),
-          SizedBox(width: ObservatorySpace.md),
-          ObservatorySkeletonBox(width: 140, height: 18),
-          Spacer(),
-          ObservatorySkeletonBox(height: 34, isCircle: true),
-        ]),
-        const SizedBox(height: ObservatorySpace.lg),
-        const Expanded(
-          child: SingleChildScrollView(physics: NeverScrollableScrollPhysics(), child: RadarListSkeleton(count: 4)),
-        ),
-        const SizedBox(height: ObservatorySpace.md),
-        Center(
-          child: Container(
-            width: 248,
-            height: 58,
-            padding: const EdgeInsets.symmetric(horizontal: ObservatorySpace.lg),
-            decoration: BoxDecoration(color: colors.dockSurface, borderRadius: ObservatoryRadius.pill, border: Border.all(color: colors.dockBorder)),
-            child: const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              ObservatorySkeletonBox(height: 28, isCircle: true),
-              ObservatorySkeletonBox(height: 28, isCircle: true),
-              ObservatorySkeletonBox(height: 28, isCircle: true),
-              ObservatorySkeletonBox(height: 28, isCircle: true),
-            ]),
+  Widget build(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    final bottomPad = math.max(12.0, MediaQuery.paddingOf(context).bottom + 8.0);
+    return Stack(
+      children: [
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: topPad + 210,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: MobileConstellationSkyPainter(isDawn: isDawn),
+            ),
           ),
         ),
-      ]),
-    ),
-  );
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(16, topPad + 12, 16, 12),
+              child: const Row(children: [
+                ObservatorySkeletonBox(height: 28, isCircle: true),
+                SizedBox(width: ObservatorySpace.sm),
+                ObservatorySkeletonBox(width: 112, height: 28, borderRadius: 999),
+                Spacer(),
+                ObservatorySkeletonBox(height: 36, isCircle: true),
+                SizedBox(width: ObservatorySpace.sm),
+                ObservatorySkeletonBox(height: 36, isCircle: true),
+              ]),
+            ),
+            const Expanded(
+              child: SingleChildScrollView(
+                physics: NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(16, 4, 16, 96),
+                child: RadarListSkeleton(count: 3, showHero: true),
+              ),
+            ),
+          ],
+        ),
+        Positioned(
+          left: 14,
+          right: 14,
+          bottom: bottomPad,
+          child: Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 58,
+                  padding: const EdgeInsets.symmetric(horizontal: ObservatorySpace.lg),
+                  decoration: BoxDecoration(
+                    color: colors.dockSurface,
+                    borderRadius: ObservatoryRadius.pill,
+                    border: Border.all(color: colors.dockBorder),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      ObservatorySkeletonBox(height: 28, isCircle: true),
+                      ObservatorySkeletonBox(height: 28, isCircle: true),
+                      ObservatorySkeletonBox(height: 28, isCircle: true),
+                      ObservatorySkeletonBox(height: 28, isCircle: true),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              const ObservatorySkeletonBox(height: 56, isCircle: true),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

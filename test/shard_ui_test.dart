@@ -6,6 +6,7 @@ import 'suites/ui/m4_onboarding_and_semesters_suite.dart'
 import 'suites/ui/m4_radar_schedule_courses_suite.dart'
     as m4_radar_schedule_courses;
 import 'suites/ui/m5_golden_screenshots_suite.dart' as m5_golden_screenshots;
+import 'suites/ui/mobile_foundation_ux_suite.dart' as mobile_foundation_ux;
 import 'suites/ui/moodle_signin_error_ux_suite.dart' as moodle_signin_error_ux;
 import 'suites/ui/nonblocking_onboarding_and_settings_suite.dart'
     as nonblocking_onboarding_and_settings;
@@ -22,6 +23,7 @@ void main() {
   group('ui/m4_onboarding_and_semesters', m4_onboarding_and_semesters.main);
   group('ui/m4_radar_schedule_courses', m4_radar_schedule_courses.main);
   group('ui/m5_golden_screenshots', m5_golden_screenshots.main);
+  group('ui/mobile_foundation_ux', mobile_foundation_ux.main);
   group('ui/moodle_signin_error_ux', moodle_signin_error_ux.main);
   group('ui/nonblocking_onboarding_and_settings', nonblocking_onboarding_and_settings.main);
   group('ui/observatory_ui_consistency', observatory_ui_consistency.main);

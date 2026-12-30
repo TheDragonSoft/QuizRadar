@@ -243,7 +243,8 @@ Color parseHexColor(String hex, {Color fallback = const Color(0xFF2563EB)}) {
   return fallback;
 }
 
-/// Shared high-contrast tokens for widgets layered over `CelestialSky`.
+/// Shared high-contrast tokens for widgets layered over `CelestialSky`
+/// and mobile celestial sky painters (`10-MOBILE-UX-OVERHAUL.md`).
 class ObservatorySkyTokens {
   const ObservatorySkyTokens._();
 
@@ -255,4 +256,40 @@ class ObservatorySkyTokens {
   static const Color goldPillInk = Color(0xFF141923);
   static const Color goldUrgentBorder = Color(0x80FACC15);
   static const Color goldSoftText = Color(0xFFFDE68A);
+
+  // Solar Dawn sunlit mobile sky & incandescent Sun tokens
+  static const Color dawnZenith = Color(0xFFDCE8F8);
+  static const Color dawnHorizon = Color(0xFFFBF2DA);
+  static const Color dawnCanvasFade = Color(0x00F8F6F0);
+  static const Color dawnSunCore = Color(0xFFFFFFFF);
+  static const Color dawnSunInner = Color(0xFFFEF9C3);
+  static const Color dawnSunGlow = Color(0xFFFACC15);
+  static const Color dawnSunCorona = Color(0xFFF59E0B);
+  static const Color dawnPillFill = Color(0xCCFFFFFF);
+  static const Color dawnPillBorder = Color(0xFFCEC7B6);
+
+  // Obsidian Night pure-OLED mobile sky & constellation tokens
+  static const Color nightZenith = Color(0xFF000000);
+  static const Color nightCosmos = Color(0xFF070C1A);
+  static const Color nightCanvasFade = Color(0x00000000);
+  static const Color nightConstellationLine = Color(0xFFC7D2FE);
+  static const Color nightRadarArc = Color(0xFF93C5FD);
+  static const Color nightGoldStar = Color(0xFFFEF08A);
+  static const Color nightCoolStar = Color(0xFFFFFFFF);
+
+  /// Primary text and icon foreground layered directly over the mobile sky header.
+  static Color headerForeground(AppThemeMode mode) =>
+      mode == AppThemeMode.solarDawn
+          ? ObservatoryColors.solarDawn.ink
+          : Colors.white;
+
+  /// Pill fill layered directly over the mobile sky header.
+  static Color headerPillFill(AppThemeMode mode) =>
+      mode == AppThemeMode.solarDawn ? dawnPillFill : glassPillDark;
+
+  /// Pill border layered directly over the mobile sky header.
+  static Color headerPillBorder(AppThemeMode mode) =>
+      mode == AppThemeMode.solarDawn
+          ? ObservatoryColors.solarDawn.hairlineStrong
+          : ObservatoryColors.obsidianNight.inkMuted.withValues(alpha: 0.28);
 }

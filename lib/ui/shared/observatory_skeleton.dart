@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
 import 'busy_label.dart';
+import 'mobile_skeletons.dart';
+
+export 'mobile_skeletons.dart';
 
 class _ObservatoryShimmerScope extends InheritedWidget {
   const _ObservatoryShimmerScope({required this.progress, required super.child});
@@ -111,9 +114,10 @@ class ObservatorySkeletonBox extends StatelessWidget {
 }
 
 class _SkeletonCard extends StatelessWidget {
-  const _SkeletonCard({required this.child, this.padding = 16});
+  const _SkeletonCard({required this.child, this.padding = 16, this.radius = ObservatoryRadius.card});
   final Widget child;
   final double padding;
+  final BorderRadius radius;
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +125,7 @@ class _SkeletonCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(padding),
-      decoration: BoxDecoration(color: c.surface, borderRadius: ObservatoryRadius.card, border: Border.all(color: c.hairline)),
+      decoration: BoxDecoration(color: c.surface, borderRadius: radius, border: Border.all(color: c.hairline)),
       child: child,
     );
   }
@@ -132,7 +136,7 @@ Widget _boneList(int count, Widget item) => Column(
   children: [for (var i = 0; i < count; i++) ...[if (i > 0) const SizedBox(height: ObservatorySpace.sm), item]],
 );
 
-/// Geometry-matched skeleton for Radar / deadline list surfaces.
+/// Geometry-matched adaptive skeleton for Radar / deadline list surfaces.
 class RadarListSkeleton extends StatelessWidget {
   const RadarListSkeleton({
     super.key,
@@ -149,24 +153,10 @@ class RadarListSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final bones = _MaybeShimmer(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showHero) ...[
-            const _SkeletonCard(
-              padding: 20,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                ObservatorySkeletonBox(width: 96, height: 12),
-                SizedBox(height: ObservatorySpace.md),
-                ObservatorySkeletonBox(width: 220, height: 24),
-                SizedBox(height: ObservatorySpace.sm),
-                ObservatorySkeletonBox(width: 160, height: 14),
-              ]),
-            ),
-            const SizedBox(height: ObservatorySpace.md),
-          ],
-          _boneList(count, const _SkeletonCard(child: Row(children: [
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    final rowCard = isMobile
+        ? const MobileRadarRowSkeleton()
+        : const _SkeletonCard(child: Row(children: [
             ObservatorySkeletonBox(width: 4, height: 42, borderRadius: 4),
             SizedBox(width: ObservatorySpace.md),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -176,80 +166,104 @@ class RadarListSkeleton extends StatelessWidget {
             ])),
             SizedBox(width: ObservatorySpace.md),
             ObservatorySkeletonBox(width: 64, height: 24, borderRadius: 999),
-          ]))),
-        ],
-      ),
+          ]));
+    final heroCard = isMobile
+        ? const MobileNextUpHeroSkeleton()
+        : const _SkeletonCard(padding: 20, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ObservatorySkeletonBox(width: 96, height: 12),
+            SizedBox(height: ObservatorySpace.md),
+            ObservatorySkeletonBox(width: 220, height: 24),
+            SizedBox(height: ObservatorySpace.sm),
+            ObservatorySkeletonBox(width: 160, height: 14),
+          ]));
+
+    final bones = _MaybeShimmer(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (showHero) ...[heroCard, const SizedBox(height: ObservatorySpace.md)],
+        _boneList(count, rowCard),
+      ]),
     );
     if (statusTitle == null && statusSubtitle == null) return bones;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Semantics(
-        liveRegion: true,
-        child: _SkeletonCard(
-          padding: 14,
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(padding: const EdgeInsets.only(top: 2), child: ObservatorySpinner(size: 16, color: c.accent)),
-            const SizedBox(width: ObservatorySpace.md),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (statusTitle != null)
-                Text(statusTitle!, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink)),
-              if (statusSubtitle != null) ...[
-                const SizedBox(height: 3),
-                Text(statusSubtitle!, style: TextStyle(fontSize: 12.5, color: c.inkMuted)),
-              ],
-            ])),
-          ]),
-        ),
-      ),
+      Semantics(liveRegion: true, child: _SkeletonCard(padding: 14, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(top: 2), child: ObservatorySpinner(size: 16, color: c.accent)),
+        const SizedBox(width: ObservatorySpace.md),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (statusTitle != null) Text(statusTitle!, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink)),
+          if (statusSubtitle != null) ...[const SizedBox(height: 3), Text(statusSubtitle!, style: TextStyle(fontSize: 12.5, color: c.inkMuted))],
+        ])),
+      ]))),
       const SizedBox(height: ObservatorySpace.md),
       bones,
     ]);
   }
 }
 
-/// Geometry-matched skeleton for chronological schedule timelines.
+/// Geometry-matched adaptive skeleton for chronological schedule timelines.
 class ScheduleTimelineSkeleton extends StatelessWidget {
-  const ScheduleTimelineSkeleton({super.key, this.count = 4});
+  const ScheduleTimelineSkeleton({super.key, this.count = 4, this.showStrip = false});
   final int count;
+  final bool showStrip;
 
   @override
-  Widget build(BuildContext context) => _MaybeShimmer(
-    child: _boneList(count, const _SkeletonCard(padding: 14, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        ObservatorySkeletonBox(width: 44, height: 12),
-        SizedBox(height: ObservatorySpace.xs),
-        ObservatorySkeletonBox(width: 34, height: 10),
+  Widget build(BuildContext context) {
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    return _MaybeShimmer(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (isMobile && showStrip) ...[
+          const MobileScheduleStripSkeleton(),
+          const SizedBox(height: ObservatorySpace.md),
+        ],
+        _boneList(count, _SkeletonCard(
+          padding: 14,
+          radius: isMobile ? ObservatoryRadius.sheet : ObservatoryRadius.card,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              ObservatorySkeletonBox(width: 44, height: 12),
+              SizedBox(height: ObservatorySpace.xs),
+              ObservatorySkeletonBox(width: 34, height: 10),
+            ]),
+            const SizedBox(width: ObservatorySpace.md),
+            ObservatorySkeletonBox(width: isMobile ? 4 : 10, height: isMobile ? 38 : 10, borderRadius: 4, isCircle: !isMobile),
+            const SizedBox(width: ObservatorySpace.md),
+            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ObservatorySkeletonBox(width: 180, height: 14),
+              SizedBox(height: ObservatorySpace.sm),
+              ObservatorySkeletonBox(width: 112, height: 11),
+            ])),
+          ]),
+        )),
       ]),
-      SizedBox(width: ObservatorySpace.md),
-      ObservatorySkeletonBox(width: 10, height: 10, isCircle: true),
-      SizedBox(width: ObservatorySpace.md),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ObservatorySkeletonBox(width: 180, height: 14),
-        SizedBox(height: ObservatorySpace.sm),
-        ObservatorySkeletonBox(width: 112, height: 11),
-      ])),
-    ]))),
-  );
+    );
+  }
 }
 
-/// Geometry-matched skeleton for course/subject list views.
+/// Geometry-matched adaptive skeleton for course/subject list views.
 class CoursesListSkeleton extends StatelessWidget {
   const CoursesListSkeleton({super.key, this.count = 4});
   final int count;
 
   @override
-  Widget build(BuildContext context) => _MaybeShimmer(
-    child: _boneList(count, const _SkeletonCard(child: Row(children: [
-      ObservatorySkeletonBox(width: 36, height: 36, isCircle: true),
-      SizedBox(width: ObservatorySpace.md),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ObservatorySkeletonBox(width: 210, height: 14),
-        SizedBox(height: ObservatorySpace.sm),
-        ObservatorySkeletonBox(width: 104, height: 11),
-      ])),
-      SizedBox(width: ObservatorySpace.sm),
-      ObservatorySkeletonBox(width: 28, height: 22),
-    ]))),
-  );
+  Widget build(BuildContext context) {
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    return _MaybeShimmer(
+      child: _boneList(count, _SkeletonCard(
+        padding: isMobile ? 14 : 16,
+        radius: isMobile ? ObservatoryRadius.sheet : ObservatoryRadius.card,
+        child: Row(children: [
+          ObservatorySkeletonBox(width: isMobile ? 10 : 36, height: isMobile ? 44 : 36, borderRadius: isMobile ? 6 : ObservatoryRadius.sm, isCircle: !isMobile),
+          const SizedBox(width: ObservatorySpace.md),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ObservatorySkeletonBox(width: 210, height: 14),
+            SizedBox(height: ObservatorySpace.sm),
+            ObservatorySkeletonBox(width: 104, height: 11),
+          ])),
+          const SizedBox(width: ObservatorySpace.sm),
+          ObservatorySkeletonBox(width: isMobile ? 46 : 28, height: 22, borderRadius: 999),
+        ]),
+      )),
+    );
+  }
 }
 
 /// Skeleton shown while extracting timetable slots from an image or PDF.
@@ -262,15 +276,12 @@ class OcrPreviewSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      Semantics(
-        liveRegion: true,
-        child: Row(children: [
-          ObservatorySpinner(size: 14, color: c.accent),
-          const SizedBox(width: ObservatorySpace.sm),
-          Flexible(child: Text(stageLabel, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: c.inkSecondary))),
-        ]),
-      ),
+      Semantics(liveRegion: true, child: Row(children: [
+        ObservatorySpinner(size: 14, color: c.accent),
+        const SizedBox(width: ObservatorySpace.sm),
+        Flexible(child: Text(stageLabel, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: c.inkSecondary))),
+      ])),
       const SizedBox(height: ObservatorySpace.md),
       _MaybeShimmer(child: _boneList(rows, const _SkeletonCard(padding: 12, child: Row(children: [
         ObservatorySkeletonBox(width: 56, height: 12),

@@ -8,17 +8,11 @@ import '../../platform/android_widget.dart';
 import '../../platform/background_sync.dart';
 import '../../platform/desktop_tray.dart';
 import '../../state/app_controller.dart';
-import '../../theme/ambient_starfield.dart';
 import '../../theme/tokens.dart';
 import '../courses/course_editor_sheet.dart';
-import '../courses/courses_screen.dart';
 import '../import/timetable_import_dialog.dart';
 import '../radar/assessment_form_sheet.dart';
-import '../radar/radar_screen.dart';
 import '../schedule/custom_event_sheet.dart';
-import '../schedule/schedule_screen.dart';
-import '../settings/settings_screen.dart';
-import '../shared/observatory_ui.dart';
 import 'command_palette.dart';
 import 'desktop_sidebar.dart';
 import 'mobile_add_sheet.dart';
@@ -26,12 +20,12 @@ import 'mobile_floating_dock.dart';
 import 'shell_inspector_pane.dart';
 import 'shell_inspector_sheets.dart';
 import 'shell_shortcuts.dart';
-import 'shell_status_banners.dart';
+import 'shell_tab_host.dart';
 
 enum AppTab { radar, schedule, courses, settings }
 
-/// Adaptive 3-tier shell (`<600px` Mobile nav bar, `600..1024px` Tablet rail,
-/// `>1024px` Desktop sidebar + 2-pane live inspector + `Ctrl+K`/`Ctrl+N` shortcuts).
+/// Adaptive 3-tier shell (`<600px` Mobile floating dock, `600..959px` Tablet rail,
+/// `>=960px` Desktop sidebar + 2-pane live inspector + `Ctrl+K`/`Ctrl+N` shortcuts).
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
@@ -47,6 +41,10 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   int _scheduleFocusSeq = 0;
   String? _focusedCourseId;
   int _courseFocusSeq = 0;
+  int _radarScrollNonce = 0;
+  int _scheduleScrollNonce = 0;
+  int _coursesScrollNonce = 0;
+  int _settingsScrollNonce = 0;
   late final BackgroundSyncController _bgSync;
   late final DesktopTrayService _tray;
   late final AndroidShareService _shareService;
@@ -131,6 +129,21 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     showAssessmentFormSheet(context);
   }
 
+  void _selectMobileTab(AppTab tab) {
+    setState(() {
+      if (tab == _tab) {
+        switch (tab) {
+          case AppTab.radar: _radarScrollNonce++;
+          case AppTab.schedule: _scheduleScrollNonce++;
+          case AppTab.courses: _coursesScrollNonce++;
+          case AppTab.settings: _settingsScrollNonce++;
+        }
+      } else {
+        _tab = tab;
+      }
+    });
+  }
+
   void _openPalette(AppState appState, bool dockInspector) {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     showCommandPalette(
@@ -183,53 +196,20 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     final liveSelected = _selectedAssessment == null
         ? null
         : appState.assessments.cast<Assessment?>().firstWhere((a) => a?.id == _selectedAssessment!.id, orElse: () => null);
-    final hasMobileBanner = !isDesktop && !isTablet && ShellStatusBanners.hasVisibleBanner(appState);
-    final tabBody = AmbientObservatoryBackdrop(
-      mode: appState.themeMode,
-      child: Stack(children: [
-        Column(children: [
-          ShellStatusBanners(onOpenSettings: () => setState(() => _tab = AppTab.settings)),
-          Expanded(
-            child: MediaQuery.removePadding(context: context, removeTop: hasMobileBanner, child: AnimatedSwitcher(
-              duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
-              switchInCurve: ObservatoryMotion.enterCurve,
-              switchOutCurve: ObservatoryMotion.exitCurve,
-              transitionBuilder: (child, anim) => ObservatoryMotion.isReduced(context)
-                  ? child
-                  : FadeTransition(
-                      opacity: anim,
-                      child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim), child: child),
-                    ),
-              child: KeyedSubtree(
-                key: ValueKey(_tab),
-                child: switch (_tab) {
-                  AppTab.radar => RadarScreen(
-                    selectedId: liveSelected?.id,
-                    onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-                    onSelectChange: (ev) => _inspectChange(ev, dockInspector),
-                    onOpenSettings: () => setState(() => _tab = AppTab.settings),
-                    onOpenSchedule: () => setState(() => _tab = AppTab.schedule),
-                    onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
-                    onOpenPalette: () => _openPalette(appState, dockInspector),
-                  ),
-                  AppTab.schedule => ScheduleScreen(
-                    initialDate: _scheduleFocusDate, focusNonce: _scheduleFocusSeq,
-                    onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-                  ),
-                  AppTab.courses => CoursesScreen(
-                    focusedCourseId: _focusedCourseId, focusNonce: _courseFocusSeq,
-                    onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-                    onOpenPalette: () => _openPalette(appState, dockInspector),
-                  ),
-                  AppTab.settings => const SettingsScreen(),
-                },
-              ),
-            )),
-          ),
-        ]),
-        if (appState.isSyncing)
-          Positioned(top: (!isDesktop && !isTablet) ? MediaQuery.paddingOf(context).top : 0, left: 0, right: 0, child: const ObservatorySyncHairline()),
-      ]),
+
+    final tabBody = ShellTabHost(
+      activeTab: _tab, appState: appState, isDesktop: isDesktop, isTablet: isTablet,
+      dockInspector: dockInspector, selectedAssessmentId: liveSelected?.id,
+      scheduleFocusDate: _scheduleFocusDate, scheduleFocusSeq: _scheduleFocusSeq,
+      focusedCourseId: _focusedCourseId, courseFocusSeq: _courseFocusSeq,
+      radarScrollNonce: _radarScrollNonce, scheduleScrollNonce: _scheduleScrollNonce,
+      coursesScrollNonce: _coursesScrollNonce, settingsScrollNonce: _settingsScrollNonce,
+      onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
+      onSelectChange: (ev) => _inspectChange(ev, dockInspector),
+      onOpenSettings: () => setState(() => _tab = AppTab.settings),
+      onOpenSchedule: () => setState(() => _tab = AppTab.schedule),
+      onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
+      onOpenPalette: () => _openPalette(appState, dockInspector),
     );
 
     final inspectorPane = dockInspector
@@ -240,56 +220,62 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
           )
         : const SizedBox.shrink();
 
-    return CallbackShortcuts(
-      bindings: buildShellShortcuts(
-        onOpenPalette: () => _openPalette(appState, dockInspector), onSync: _triggerManualSync,
-        onNewAssessment: () => _openNewAssessment(appState), onSelectTab: (t) => setState(() => _tab = t),
-        onEscape: () { if (_selectedAssessment != null || _selectedChange != null) setState(() { _selectedAssessment = null; _selectedChange = null; }); },
+    return PopScope(
+      canPop: _tab == AppTab.radar,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tab != AppTab.radar) setState(() => _tab = AppTab.radar);
+      },
+      child: CallbackShortcuts(
+        bindings: buildShellShortcuts(
+          onOpenPalette: () => _openPalette(appState, dockInspector), onSync: _triggerManualSync,
+          onNewAssessment: () => _openNewAssessment(appState), onSelectTab: (t) => setState(() => _tab = t),
+          onEscape: () { if (_selectedAssessment != null || _selectedChange != null) setState(() { _selectedAssessment = null; _selectedChange = null; }); },
+        ),
+        child: Focus(autofocus: true, child: Scaffold(
+          backgroundColor: c.canvas,
+          body: isDesktop
+              ? Row(children: [
+                  DesktopSidebar(
+                    activeTab: _tab, appState: appState,
+                    onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
+                    onOpenPalette: () => _openPalette(appState, dockInspector),
+                    onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
+                    onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
+                    onSync: _triggerManualSync, onToggleTheme: () => _toggleTheme(appState),
+                  ),
+                  VerticalDivider(width: 1, thickness: 1, color: c.hairline),
+                  Expanded(child: tabBody),
+                  inspectorPane,
+                ])
+              : isTablet
+                  ? SafeArea(child: Row(children: [
+                      TabletCompactRail(
+                        activeTab: _tab, appState: appState,
+                        onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
+                        onOpenPalette: () => _openPalette(appState, dockInspector),
+                        onSync: _triggerManualSync, onToggleTheme: () => _toggleTheme(appState),
+                      ),
+                      VerticalDivider(width: 1, thickness: 1, color: c.hairline),
+                      Expanded(child: tabBody),
+                      inspectorPane,
+                    ]))
+                  : Stack(children: [
+                      Positioned.fill(child: tabBody),
+                      if (MediaQuery.viewInsetsOf(context).bottom < 100)
+                        Positioned(left: 0, right: 0, bottom: 0, child: MobileFloatingDock(
+                          activeTab: _tab, unseenCount: appState.unseenChangeCount, isReadOnly: appState.isViewingArchived,
+                          onSelectTab: _selectMobileTab,
+                          onTapFab: () => showMobileFabAddSheet(
+                            context, activeTab: _tab,
+                            onAddAssessment: () => _openNewAssessment(appState),
+                            onAddCourse: () => showCourseEditorSheet(context),
+                            onImportTimetable: () => showTimetableImport(context),
+                            onAddPersonalEvent: () => showCustomEventSheet(context),
+                          ),
+                        )),
+                    ]),
+        )),
       ),
-      child: Focus(autofocus: true, child: Scaffold(
-        backgroundColor: c.canvas,
-        body: isDesktop
-            ? Row(children: [
-                DesktopSidebar(
-                  activeTab: _tab, appState: appState,
-                  onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
-                  onOpenPalette: () => _openPalette(appState, dockInspector),
-                  onSelectAssessment: (a) => _inspectAssessment(a, dockInspector),
-                  onOpenScheduleDate: (d) => setState(() { _scheduleFocusDate = d; _scheduleFocusSeq++; _tab = AppTab.schedule; }),
-                  onSync: _triggerManualSync, onToggleTheme: () => _toggleTheme(appState),
-                ),
-                VerticalDivider(width: 1, thickness: 1, color: c.hairline),
-                Expanded(child: tabBody),
-                inspectorPane,
-              ])
-            : isTablet
-                ? SafeArea(child: Row(children: [
-                    TabletCompactRail(
-                      activeTab: _tab, appState: appState,
-                      onSelect: (t) => setState(() { if (t == AppTab.schedule) _scheduleFocusDate = null; _tab = t; }),
-                      onOpenPalette: () => _openPalette(appState, dockInspector),
-                      onSync: _triggerManualSync, onToggleTheme: () => _toggleTheme(appState),
-                    ),
-                    VerticalDivider(width: 1, thickness: 1, color: c.hairline),
-                    Expanded(child: tabBody),
-                    inspectorPane,
-                  ]))
-                : Stack(children: [
-                    Positioned.fill(child: tabBody),
-                    if (MediaQuery.viewInsetsOf(context).bottom < 100)
-                      Positioned(left: 0, right: 0, bottom: 0, child: MobileFloatingDock(
-                        activeTab: _tab, unseenCount: appState.unseenChangeCount, isReadOnly: appState.isViewingArchived,
-                        onSelectTab: (t) => setState(() => _tab = t),
-                        onTapFab: () => showMobileFabAddSheet(
-                          context, activeTab: _tab,
-                          onAddAssessment: () => _openNewAssessment(appState),
-                          onAddCourse: () => showCourseEditorSheet(context),
-                          onImportTimetable: () => showTimetableImport(context),
-                          onAddPersonalEvent: () => showCustomEventSheet(context),
-                        ),
-                      )),
-                  ]),
-      )),
     );
   }
 }

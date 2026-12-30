@@ -22,12 +22,14 @@ import 'slot_editor_sheet.dart';
 /// Adaptive weekly/3-day/day schedule workspace (`UC-03.1`–`03.9`).
 class ScheduleScreen extends ConsumerStatefulWidget {
   const ScheduleScreen({
-    super.key, required this.onSelectAssessment, this.initialDate, this.focusNonce = 0,
+    super.key, required this.onSelectAssessment, this.initialDate,
+    this.focusNonce = 0, this.scrollToTopNonce = 0,
   });
 
   final ValueChanged<Assessment> onSelectAssessment;
   final DateTime? initialDate;
   final int focusNonce;
+  final int scrollToTopNonce;
 
   @override
   ConsumerState<ScheduleScreen> createState() => _ScheduleScreenState();

@@ -160,30 +160,52 @@ class MobileRadarBody extends StatelessWidget {
             onTapConflict: conflictCount > 0 ? onToggleConflicts : null,
           ),
         ),
-        AnimatedCrossFade(
-          duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
-          sizeCurve: ObservatoryMotion.enterCurve,
-          crossFadeState: searchOpen ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-          firstChild: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-            child: TextField(
-              controller: searchCtrl, autofocus: searchOpen, onChanged: onSearchChanged,
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'Search exams, subjects, rooms…',
-                prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                suffixIcon: searchCtrl.text.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear search',
-                        onPressed: () { searchCtrl.clear(); onSearchChanged(''); },
-                        icon: const Icon(Icons.close_rounded, size: 16),
-                      )
-                    : null,
+        if (ObservatoryMotion.isReduced(context))
+          searchOpen
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                  child: TextField(
+                    controller: searchCtrl, autofocus: searchOpen, onChanged: onSearchChanged,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'Search exams, subjects, rooms…',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      suffixIcon: searchCtrl.text.isNotEmpty
+                          ? IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: () { searchCtrl.clear(); onSearchChanged(''); },
+                              icon: const Icon(Icons.close_rounded, size: 16),
+                            )
+                          : null,
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink()
+        else
+          AnimatedCrossFade(
+            duration: ObservatoryMotion.fast,
+            sizeCurve: ObservatoryMotion.enterCurve,
+            crossFadeState: searchOpen ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+            firstChild: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+              child: TextField(
+                controller: searchCtrl, autofocus: searchOpen, onChanged: onSearchChanged,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Search exams, subjects, rooms…',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  suffixIcon: searchCtrl.text.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () { searchCtrl.clear(); onSearchChanged(''); },
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                        )
+                      : null,
+                ),
               ),
             ),
+            secondChild: const SizedBox.shrink(),
           ),
-          secondChild: const SizedBox.shrink(),
-        ),
         const SizedBox(height: 4),
         MobileRadarFilterPills(
           bucket: bucket, typeFilter: typeFilter,

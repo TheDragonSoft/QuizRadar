@@ -6,6 +6,7 @@
     <application
         android:label="QuizRadar"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

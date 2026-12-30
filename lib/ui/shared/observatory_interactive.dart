@@ -1,16 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/tokens.dart';
+import 'observatory_haptics.dart';
 
-/// Fires subtle tactile feedback on touch platforms only.
-void observatoryHaptic({bool impact = false}) {
-  final isTouch = defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS;
-  if (!isTouch) return;
-  impact ? HapticFeedback.lightImpact() : HapticFeedback.selectionClick();
-}
+export 'observatory_haptics.dart';
 
 /// Interactive Observatory surface with hover, focus, press scale, and optional
 /// secondary-click support without layout shift.

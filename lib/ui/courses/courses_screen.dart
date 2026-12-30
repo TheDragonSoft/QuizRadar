@@ -20,12 +20,14 @@ class CoursesScreen extends ConsumerStatefulWidget {
     required this.onSelectAssessment,
     this.focusedCourseId,
     this.focusNonce = 0,
+    this.scrollToTopNonce = 0,
     this.onOpenPalette,
   });
 
   final ValueChanged<Assessment> onSelectAssessment;
   final String? focusedCourseId;
   final int focusNonce;
+  final int scrollToTopNonce;
   final VoidCallback? onOpenPalette;
 
   @override

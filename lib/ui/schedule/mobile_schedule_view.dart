@@ -47,7 +47,7 @@ class MobileScheduleView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final headerFg = ObservatorySkyTokens.headerForeground(appState.themeMode);
     final sem = appState.viewingSemester;
     final selectedIso = ScheduleResolver.formatDateIso(selectedDate);
     final sessions = ScheduleResolver.resolveForDate(
@@ -98,21 +98,21 @@ class MobileScheduleView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(children: [
-                const Expanded(
+                Expanded(
                   child: Text('Schedule', maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: Colors.white)),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: headerFg)),
                 ),
                 IconButton(
                   tooltip: 'Week grid', padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   onPressed: onSwitchToGrid,
-                  icon: const Icon(Icons.calendar_view_week_rounded, color: Colors.white, size: 20),
+                  icon: Icon(Icons.calendar_view_week_rounded, color: headerFg, size: 20),
                 ),
                 IconButton(
                   tooltip: 'Previous week', padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   onPressed: () => onStepWeek(-1),
-                  icon: const Icon(Icons.chevron_left_rounded, color: Colors.white, size: 20),
+                  icon: Icon(Icons.chevron_left_rounded, color: headerFg, size: 20),
                 ),
                 Semantics(
                   button: true,
@@ -128,11 +128,11 @@ class MobileScheduleView extends StatelessWidget {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
-                              color: isDark ? ObservatorySkyTokens.glassPillDark : ObservatorySkyTokens.glassFillDawn.withValues(alpha: 0.45),
+                              color: ObservatorySkyTokens.headerPillFill(appState.themeMode),
                               borderRadius: ObservatoryRadius.pill,
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+                              border: Border.all(color: ObservatorySkyTokens.headerPillBorder(appState.themeMode)),
                             ),
-                            child: Text(parityLabel, style: ObservatoryType.mono(context, size: 11.5, weight: FontWeight.w700, color: Colors.white)),
+                            child: Text(parityLabel, style: ObservatoryType.mono(context, size: 11.5, weight: FontWeight.w700, color: headerFg)),
                           ),
                         ),
                       ),
@@ -143,7 +143,7 @@ class MobileScheduleView extends StatelessWidget {
                   tooltip: 'Next week', padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   onPressed: () => onStepWeek(1),
-                  icon: const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 20),
+                  icon: Icon(Icons.chevron_right_rounded, color: headerFg, size: 20),
                 ),
               ]),
               const SizedBox(height: 10),

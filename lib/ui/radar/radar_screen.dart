@@ -31,14 +31,9 @@ class RadarScreen extends ConsumerStatefulWidget {
     this.scrollToTopNonce = 0,
   });
 
-  final String? selectedId;
-  final int scrollToTopNonce;
-  final ValueChanged<Assessment> onSelectAssessment;
-  final ValueChanged<ChangeEvent> onSelectChange;
-  final VoidCallback onOpenSettings;
-  final VoidCallback onOpenSchedule;
-  final ValueChanged<DateTime>? onOpenScheduleDate;
-  final VoidCallback? onOpenPalette;
+  final String? selectedId; final int scrollToTopNonce;
+  final ValueChanged<Assessment> onSelectAssessment; final ValueChanged<ChangeEvent> onSelectChange;
+  final VoidCallback onOpenSettings, onOpenSchedule; final ValueChanged<DateTime>? onOpenScheduleDate; final VoidCallback? onOpenPalette;
 
   @override
   ConsumerState<RadarScreen> createState() => _RadarScreenState();
@@ -52,10 +47,25 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
   bool _mobileSearchOpen = false;
   bool _unscheduledExpanded = false;
   final _searchCtrl = TextEditingController();
+  final _searchFocusNode = FocusNode(debugLabel: 'radar_mobile_search');
   final _listFocusNode = FocusNode(debugLabel: 'radar_list');
+  final _mobileScrollCtrl = ScrollController();
 
   @override
-  void dispose() { _searchCtrl.dispose(); _listFocusNode.dispose(); super.dispose(); }
+  void didUpdateWidget(covariant RadarScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.scrollToTopNonce != oldWidget.scrollToTopNonce && _mobileScrollCtrl.hasClients) {
+      ObservatoryMotion.isReduced(context)
+          ? _mobileScrollCtrl.jumpTo(0)
+          : _mobileScrollCtrl.animateTo(0, duration: ObservatoryMotion.standard, curve: ObservatoryMotion.springCurve);
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose(); _searchFocusNode.dispose(); _listFocusNode.dispose(); _mobileScrollCtrl.dispose();
+    super.dispose();
+  }
 
   List<Assessment> _applyFilters(AppState appState, DateTime now, RadarTypeFilter typeFilter) =>
       filterRadarAssessments(
@@ -88,6 +98,16 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     widget.onSelectAssessment(items[curIdx < 0 ? 0 : (curIdx + delta).clamp(0, items.length - 1)]);
   }
 
+  void _toggleMobileSearch() {
+    setState(() {
+      _mobileSearchOpen = !_mobileSearchOpen;
+      if (!_mobileSearchOpen) { _searchCtrl.clear(); _searchFocusNode.unfocus(); }
+    });
+    if (_mobileSearchOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && _mobileSearchOpen) _searchFocusNode.requestFocus(); });
+    }
+  }
+
   void _resetFilters() => setState(() {
     _bucket = RadarTimeBucket.upcoming; _typeFilter = RadarTypeFilter.all;
     _groupBy = RadarGroupBy.date; _courseFilter = null; _searchCtrl.clear();
@@ -100,8 +120,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     showObservatorySheet<void>(
       context,
       builder: (ctx) => ObservatorySheetFrame(
-        title: 'What changed', showCloseButton: true,
-        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        title: 'What changed', showCloseButton: true, contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         child: SingleChildScrollView(
           child: RadarChangesStrip(
             events: unseen, schedule: appState.schedule, isReadOnly: isReadOnly,
@@ -113,27 +132,20 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     );
   }
 
-  List<Widget> _buildDesktopGroups(
-    AppState appState, List<RadarAssessmentGroup> groups, List<Assessment> undated, bool isReadOnly,
-  ) {
+  List<Widget> _buildDesktopGroups(AppState appState, List<RadarAssessmentGroup> groups, List<Assessment> undated, bool isReadOnly) {
     final out = <Widget>[];
     for (final group in groups) {
-      out.add(MobileDateSplitter(
-        label: group.label, count: group.items.length, dotColor: group.dotColor,
-        padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
-      ));
+      out.add(MobileDateSplitter(label: group.label, count: group.items.length, dotColor: group.dotColor, padding: const EdgeInsets.fromLTRB(2, 12, 2, 8)));
       for (final a in group.items) {
         final (doneTopics, totalTopics) = topicProgressFor(a, appState);
         out.add(Padding(
           key: ValueKey('card_${a.id}'), padding: const EdgeInsets.only(bottom: 10),
           child: RadarAssessmentCard(
-            assessment: a, course: appState.schedule.findCourse(a.courseId),
-            isSelected: widget.selectedId == a.id, isCompact: false, isReadOnly: isReadOnly,
-            hasOverride: (appState.overrides[a.id]?.overriddenFields.isNotEmpty ?? false),
+            assessment: a, course: appState.schedule.findCourse(a.courseId), isSelected: widget.selectedId == a.id,
+            isCompact: false, isReadOnly: isReadOnly, hasOverride: (appState.overrides[a.id]?.overriddenFields.isNotEmpty ?? false),
             completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
             onTap: () { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
-            onToggleDone: () => _toggleDoneWithUndo(a),
-            onDismissOrRestore: () => _dismissOrRestoreWithUndo(a),
+            onToggleDone: () => _toggleDoneWithUndo(a), onDismissOrRestore: () => _dismissOrRestoreWithUndo(a),
             onTogglePin: () => ref.read(radarNotifierProvider.notifier).togglePin(a.id),
             onEdit: () => showAssessmentFormSheet(context, existing: a),
           ),
@@ -144,8 +156,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
       out.add(Padding(
         padding: const EdgeInsets.only(top: 8),
         child: ScheduleUnscheduledShelf(
-          assessments: undated, schedule: appState.schedule, isReadOnly: isReadOnly,
-          expanded: _unscheduledExpanded,
+          assessments: undated, schedule: appState.schedule, isReadOnly: isReadOnly, expanded: _unscheduledExpanded,
           onExpandedChanged: (v) => setState(() => _unscheduledExpanded = v),
           onSelectAssessment: (a) { _listFocusNode.requestFocus(); widget.onSelectAssessment(a); },
           onSetDate: (a) => showAssessmentFormSheet(context, existing: a),
@@ -196,7 +207,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
             unseenChanges: unseenChanges, conflictCount: conflictCount, hasConnected: hasConnected,
             isReadOnly: isReadOnly, bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
             groupBy: _groupBy, searchOpen: _mobileSearchOpen, searchCtrl: _searchCtrl,
-            onToggleSearch: () => setState(() { _mobileSearchOpen = !_mobileSearchOpen; if (!_mobileSearchOpen) _searchCtrl.clear(); }),
+            searchFocusNode: _searchFocusNode, scrollController: _mobileScrollCtrl,
+            onToggleSearch: _toggleMobileSearch,
             onSearchChanged: (_) => setState(() {}), onSelectBucket: (b) => setState(() => _bucket = b),
             onToggleConflicts: () => effectiveType == RadarTypeFilter.conflicts ? setState(() => _typeFilter = RadarTypeFilter.all) : _inspectConflicts(),
             onTypeChanged: onTypeSelect, onCourseChanged: (cid) => setState(() => _courseFilter = cid),
@@ -226,9 +238,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                     padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
                     children: [
                       RadarBriefingBar(
-                        todayBriefing: todayBriefing, urgent48hCount: urgent48h,
-                        conflictCount: conflictCount, crunches: crunches, collisions: collisions,
-                        unseenChanges: unseenChanges, isReadOnly: isReadOnly,
+                        todayBriefing: todayBriefing, urgent48hCount: urgent48h, conflictCount: conflictCount,
+                        crunches: crunches, collisions: collisions, unseenChanges: unseenChanges, isReadOnly: isReadOnly,
                         onInspectConflicts: _inspectConflicts,
                         onOpenChanges: () => _openChangesDialog(appState, unseenChanges, isReadOnly),
                         onMarkAllSeen: () => ref.read(radarNotifierProvider.notifier).markAllChangesSeen(),
@@ -236,11 +247,9 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                       ),
                       const SizedBox(height: 12),
                       RadarFilterBar(
-                        bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter,
-                        groupBy: _groupBy, courses: appState.courses,
-                        searchCtrl: _searchCtrl, conflictCount: conflictCount,
-                        onBucketChanged: (b) => setState(() => _bucket = b),
-                        onTypeChanged: onTypeSelect,
+                        bucket: _bucket, typeFilter: effectiveType, courseFilter: _courseFilter, groupBy: _groupBy,
+                        courses: appState.courses, searchCtrl: _searchCtrl, conflictCount: conflictCount,
+                        onBucketChanged: (b) => setState(() => _bucket = b), onTypeChanged: onTypeSelect,
                         onCourseChanged: (cid) => setState(() => _courseFilter = cid),
                         onGroupByChanged: (g) => setState(() => _groupBy = g),
                         onSearchChanged: (_) => setState(() {}), onReset: _resetFilters,
@@ -248,18 +257,13 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
                       const SizedBox(height: 10),
                       if (visible.isEmpty)
                         appState.assessments.isEmpty && appState.isSyncing
-                            ? RadarListSkeleton(
-                                count: 4,
-                                statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
-                                statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
-                              )
+                            ? RadarListSkeleton(count: 4, statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
+                                statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.')
                             : RadarEmptyState(
                                 hasAnyAssessments: appState.assessments.isNotEmpty, hasConnectedSources: hasConnected,
-                                isReadOnly: isReadOnly, isSyncing: appState.isSyncing,
-                                currentSyncSource: appState.currentSyncSource,
+                                isReadOnly: isReadOnly, isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
                                 onResetFilters: _resetFilters, onOpenSettings: widget.onOpenSettings,
-                                onImportTimetable: () => showTimetableImport(context),
-                                onAddAssessment: () => showAssessmentFormSheet(context),
+                                onImportTimetable: () => showTimetableImport(context), onAddAssessment: () => showAssessmentFormSheet(context),
                               )
                       else
                         ..._buildDesktopGroups(appState, partitioned.groups, partitioned.undated, isReadOnly),
@@ -284,10 +288,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
       },
       child: (hasConnected && !isReadOnly)
           ? RefreshIndicator(
-              onRefresh: () async {
-                observatoryHaptic(impact: true);
-                await ref.read(syncNotifierProvider.notifier).syncAllSources(manual: true);
-              },
+              onRefresh: () async { ObservatoryHaptics.detent(); await ref.read(syncNotifierProvider.notifier).syncAllSources(manual: true); },
               child: bodyView,
             )
           : bodyView,

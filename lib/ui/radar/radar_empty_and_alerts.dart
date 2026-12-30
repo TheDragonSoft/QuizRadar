@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/plan/conflict_detector.dart';
 import '../../theme/tokens.dart';
-import '../shared/busy_label.dart';
+import '../shared/observatory_ui.dart';
 
 /// Calm conflict / crunch / collision summary banner on Radar (`UC-08.4`, `UC-08.6`).
 class RadarConflictBanner extends StatelessWidget {
@@ -52,7 +52,8 @@ class RadarConflictBanner extends StatelessWidget {
 }
 
 /// Honest empty state for Radar (`UC-04.1` A1/A2, `UC-04.2` reset),
-/// presenting a cohesive syncing state when initial sync is still running.
+/// presenting a cohesive syncing state when initial sync is still running,
+/// and [ObservatoryEmptyState] with `radarClearSky` emblem on mobile.
 class RadarEmptyState extends StatelessWidget {
   const RadarEmptyState({
     super.key,
@@ -65,9 +66,11 @@ class RadarEmptyState extends StatelessWidget {
     required this.onAddAssessment,
     this.isSyncing = false,
     this.currentSyncSource,
+    this.useCelestialEmblem = false,
   });
 
   final bool hasAnyAssessments, hasConnectedSources, isReadOnly, isSyncing;
+  final bool useCelestialEmblem;
   final String? currentSyncSource;
   final VoidCallback onResetFilters, onOpenSettings, onImportTimetable, onAddAssessment;
 
@@ -96,6 +99,45 @@ class RadarEmptyState extends StatelessWidget {
             : hasConnectedSources
                 ? 'No upcoming assessments found yet. Sync again anytime, import your timetable, or add one manually.'
                 : 'Connect Moodle or Gmail in Settings, import your timetable, or add your first assessment manually.';
+
+    if (useCelestialEmblem && !showInitialSync) {
+      final Widget? primaryAction = hasAnyAssessments
+          ? FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
+              onPressed: onResetFilters,
+              child: const Text('Reset filters'),
+            )
+          : (!isReadOnly
+              ? FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
+                  onPressed: onAddAssessment,
+                  child: const Text('Add assessment'),
+                )
+              : null);
+      final Widget? secondaryAction = hasAnyAssessments
+          ? null
+          : (!hasConnectedSources && !isSyncing
+              ? OutlinedButton(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
+                  onPressed: onOpenSettings,
+                  child: const Text('Connect Moodle'),
+                )
+              : (!isReadOnly
+                  ? OutlinedButton(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
+                      onPressed: onImportTimetable,
+                      child: const Text('Import timetable'),
+                    )
+                  : null));
+
+      return ObservatoryEmptyState(
+        emblem: ObservatoryEmptyEmblemKind.radarClearSky,
+        title: title,
+        body: body,
+        primaryAction: primaryAction,
+        secondaryAction: secondaryAction,
+      );
+    }
 
     return Card(
       child: Padding(

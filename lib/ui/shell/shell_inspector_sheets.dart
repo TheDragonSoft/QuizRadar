@@ -43,6 +43,7 @@ void showAssessmentInspectorSheet(BuildContext context, Assessment assessment) {
               child: AssessmentInspector(
                 assessment: assessment,
                 scrollController: sc,
+                showCloseButton: false,
                 onClose: () => Navigator.of(ctx).pop(),
               ),
             ),
@@ -58,7 +59,6 @@ void showChangeInspectorSheet(BuildContext context, ChangeEvent event) {
     _showTabletSideSheet(
       context,
       (ctx) => SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
         child: ChangeInspector(
           event: event,
           onClose: () => Navigator.of(ctx).pop(),
@@ -88,9 +88,9 @@ void showChangeInspectorSheet(BuildContext context, ChangeEvent event) {
           const _SheetDragHandle(),
           Flexible(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
               child: ChangeInspector(
                 event: event,
+                showCloseButton: false,
                 onClose: () => Navigator.of(ctx).pop(),
               ),
             ),

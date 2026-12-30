@@ -6,7 +6,6 @@ import '../../theme/tokens.dart';
 import '../schedule/schedule_unscheduled_shelf.dart';
 import '../shared/observatory_ui.dart';
 import '../shell/mobile_chrome.dart';
-import 'radar_changes_strip.dart';
 import 'radar_empty_and_alerts.dart';
 import 'radar_filter_bar.dart';
 import 'radar_filters_helper.dart';
@@ -15,9 +14,16 @@ import 'radar_mobile_card.dart';
 import 'radar_mobile_filters.dart';
 import 'radar_mobile_widgets.dart';
 
-/// Complete mobile Radar view (`< 600px`) with starry Next-Up hero,
-/// filter & grouping pills, structured group headers with counts, and
-/// collapsible `Unscheduled (N)` shelf for undated items.
+sealed class _Entry { const _Entry(); }
+final class _HeaderEntry extends _Entry { const _HeaderEntry(this.group); final RadarAssessmentGroup group; }
+final class _CardEntry extends _Entry { const _CardEntry(this.assessment, this.staggerIndex); final Assessment assessment; final int staggerIndex; }
+final class _UndatedEntry extends _Entry { const _UndatedEntry(this.assessments); final List<Assessment> assessments; }
+final class _QuietFooterEntry extends _Entry { const _QuietFooterEntry(); }
+
+/// Complete mobile Radar view (`< 600px`) built on `CustomScrollView` with
+/// collapsing parallax `MobileCelestialSliverHeader`, zero-duplication Next-Up
+/// spotlight, Celestial filter strip with pinned Filters button, and lazy
+/// `SliverList.builder`.
 class MobileRadarBody extends StatelessWidget {
   const MobileRadarBody({
     super.key,
@@ -27,6 +33,7 @@ class MobileRadarBody extends StatelessWidget {
     required this.isReadOnly, required this.bucket, required this.typeFilter,
     required this.courseFilter, required this.groupBy,
     required this.searchOpen, required this.searchCtrl,
+    this.searchFocusNode, this.scrollController,
     required this.onToggleSearch, required this.onSearchChanged, required this.onSelectBucket,
     required this.onToggleConflicts, required this.onTypeChanged, required this.onCourseChanged,
     required this.onGroupByChanged, required this.onResetFilters,
@@ -50,6 +57,8 @@ class MobileRadarBody extends StatelessWidget {
   final String? courseFilter;
   final RadarGroupBy groupBy;
   final TextEditingController searchCtrl;
+  final FocusNode? searchFocusNode;
+  final ScrollController? scrollController;
   final VoidCallback onToggleSearch, onToggleConflicts, onResetFilters, onMarkAllSeen, onSync;
   final VoidCallback onOpenSettings, onImportTimetable, onAddAssessment;
   final ValueChanged<String> onSearchChanged;
@@ -60,28 +69,6 @@ class MobileRadarBody extends StatelessWidget {
   final ValueChanged<Assessment> onSelectAssessment, onSetDate, onToggleDone, onDismissOrRestore;
   final ValueChanged<ChangeEvent> onSelectChange;
 
-  void _openActivitySheet(BuildContext context) {
-    showObservatorySheet<void>(
-      context,
-      builder: (ctx) => ObservatorySheetFrame(
-        title: unseenChanges.isEmpty ? 'What changed' : null,
-        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-        child: SingleChildScrollView(
-          child: unseenChanges.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('All caught up — no unread updates.'),
-                )
-              : RadarChangesStrip(
-                  events: unseenChanges, schedule: appState.schedule, isReadOnly: isReadOnly,
-                  onSelect: (ev) { Navigator.pop(ctx); onSelectChange(ev); },
-                  onMarkAllSeen: () { onMarkAllSeen(); Navigator.pop(ctx); },
-                ),
-        ),
-      ),
-    );
-  }
-
   void _openFiltersSheet(BuildContext context) => showRadarFiltersSheet(
     context,
     typeFilter: typeFilter, courseFilter: courseFilter, groupBy: groupBy,
@@ -90,162 +77,180 @@ class MobileRadarBody extends StatelessWidget {
     onCourseChanged: onCourseChanged, onGroupByChanged: onGroupByChanged,
   );
 
+  List<_Entry> _buildEntries({required bool spotlightNextUp}) {
+    final entries = <_Entry>[];
+    var cardIdx = 0;
+    for (final g in groups) {
+      final items = spotlightNextUp ? g.items.where((a) => a.id != nextUp!.id).toList() : g.items;
+      if (items.isEmpty) continue;
+      entries.add(_HeaderEntry(RadarAssessmentGroup(label: g.label, items: items, dotColor: g.dotColor)));
+      for (final a in items) {
+        entries.add(_CardEntry(a, cardIdx++));
+      }
+    }
+    final displayUndated = spotlightNextUp ? undated.where((a) => a.id != nextUp!.id).toList() : undated;
+    if (displayUndated.isNotEmpty) {
+      entries.add(_UndatedEntry(displayUndated));
+    } else if (spotlightNextUp && entries.isEmpty) {
+      entries.add(const _QuietFooterEntry());
+    }
+    return entries;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
+    final bottomPad = 104.0 + MediaQuery.paddingOf(context).bottom;
+    final isColdSync = visible.isEmpty && appState.assessments.isEmpty && appState.isSyncing;
+    final isDefaultUpcoming = bucket == RadarTimeBucket.upcoming &&
+        typeFilter == RadarTypeFilter.all &&
+        courseFilter == null &&
+        searchCtrl.text.trim().isEmpty;
+    final spotlightNextUp = isDefaultUpcoming && nextUp != null;
     final (nextDone, nextTotal) = nextUp == null ? (0, 0) : topicProgressFor(nextUp!, appState);
     final extraFilters =
         (typeFilter != RadarTypeFilter.all && typeFilter != RadarTypeFilter.conflicts ? 1 : 0) +
         (courseFilter != null ? 1 : 0) +
         (groupBy != RadarGroupBy.date ? 1 : 0);
+    final entries = _buildEntries(spotlightNextUp: spotlightNextUp);
+    final searchField = MobileRadarSearchField(
+      controller: searchCtrl, focusNode: searchFocusNode, onChanged: onSearchChanged,
+    );
 
-    final groupedChildren = <Widget>[];
-    for (final group in groups) {
-      groupedChildren.add(
-        MobileDateSplitter(label: group.label, count: group.items.length, dotColor: group.dotColor),
-      );
-      for (final a in group.items) {
-        final (doneTopics, totalTopics) = topicProgressFor(a, appState);
-        groupedChildren.add(
-          Padding(
-            key: ValueKey('m_card_${a.id}'),
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: MobileRadarCard(
-              assessment: a, course: appState.schedule.findCourse(a.courseId),
-              isReadOnly: isReadOnly,
-              completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
-              onTap: () => onSelectAssessment(a),
-              onToggleDone: () => onToggleDone(a),
-              onDismissOrRestore: () => onDismissOrRestore(a),
-            ),
-          ),
-        );
-      }
-    }
-
-    if (undated.isNotEmpty) {
-      groupedChildren.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-          child: ScheduleUnscheduledShelf(
-            assessments: undated,
-            schedule: appState.schedule,
-            isReadOnly: isReadOnly,
-            onSelectAssessment: onSelectAssessment,
-            onSetDate: onSetDate,
-          ),
-        ),
-      );
-    }
-
-    return ListView(
+    return CustomScrollView(
+      controller: scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 104),
-      children: [
-        MobileStarryTopBar(
+      slivers: [
+        MobileCelestialSliverHeader(
           themeMode: appState.themeMode,
           semesterName: appState.viewingSemester?.name ?? kDefaultSemesterName,
           isSyncing: appState.isSyncing,
+          title: 'Radar',
+          expandedHeight: 110,
           unseenChangeCount: unseenChanges.length,
-          showSearch: true, searchOpen: searchOpen,
-          showSync: !isReadOnly && hasConnected,
-          onTapActivity: () => _openActivitySheet(context),
+          showSearch: true, searchOpen: searchOpen, showSync: !isReadOnly && hasConnected,
+          onTapSemester: () => showMobileSemesterSwitcherSheet(context),
+          onTapActivity: () => showMobileRadarActivitySheet(
+            context, unseenChanges: unseenChanges, schedule: appState.schedule,
+            isReadOnly: isReadOnly, onSelectChange: onSelectChange, onMarkAllSeen: onMarkAllSeen,
+          ),
           onToggleSearch: onToggleSearch, onSync: onSync,
-          child: MobileRadarNextUpCard(
-            nextUp: nextUp,
-            course: nextUp == null ? null : appState.schedule.findCourse(nextUp!.courseId),
-            doneTopics: nextDone, totalTopics: nextTotal,
-            isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
-            onInspect: onSelectAssessment,
-            onTapConflict: conflictCount > 0 ? onToggleConflicts : null,
+        ),
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (ObservatoryMotion.isReduced(context))
+                searchOpen ? searchField : const SizedBox.shrink()
+              else
+                AnimatedCrossFade(
+                  duration: ObservatoryMotion.fast,
+                  sizeCurve: ObservatoryMotion.enterCurve,
+                  crossFadeState: searchOpen ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+                  firstChild: searchField,
+                  secondChild: const SizedBox.shrink(),
+                ),
+              if (isColdSync)
+                const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 8), child: MobileNextUpHeroSkeleton())
+              else if (spotlightNextUp)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: MobileRadarNextUpCard(
+                    nextUp: nextUp, course: appState.schedule.findCourse(nextUp!.courseId),
+                    doneTopics: nextDone, totalTopics: nextTotal,
+                    isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
+                    onInspect: onSelectAssessment,
+                    onTapConflict: conflictCount > 0 ? onToggleConflicts : null,
+                  ),
+                ),
+              const SizedBox(height: 2),
+              MobileRadarFilterPills(
+                bucket: bucket, typeFilter: typeFilter,
+                conflictCount: conflictCount, extraFilterCount: extraFilters,
+                onSelectBucket: (b) {
+                  if (typeFilter == RadarTypeFilter.conflicts) onTypeChanged(RadarTypeFilter.all);
+                  onSelectBucket(b);
+                },
+                onToggleConflicts: onToggleConflicts,
+                onOpenFiltersSheet: () => _openFiltersSheet(context),
+              ),
+              const SizedBox(height: 6),
+            ],
           ),
         ),
-        if (ObservatoryMotion.isReduced(context))
-          searchOpen
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-                  child: TextField(
-                    controller: searchCtrl, autofocus: searchOpen, onChanged: onSearchChanged,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: 'Search exams, subjects, rooms…',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                      suffixIcon: searchCtrl.text.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'Clear search',
-                              onPressed: () { searchCtrl.clear(); onSearchChanged(''); },
-                              icon: const Icon(Icons.close_rounded, size: 16),
-                            )
-                          : null,
-                    ),
-                  ),
-                )
-              : const SizedBox.shrink()
-        else
-          AnimatedCrossFade(
-            duration: ObservatoryMotion.fast,
-            sizeCurve: ObservatoryMotion.enterCurve,
-            crossFadeState: searchOpen ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-            firstChild: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-              child: TextField(
-                controller: searchCtrl, autofocus: searchOpen, onChanged: onSearchChanged,
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'Search exams, subjects, rooms…',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  suffixIcon: searchCtrl.text.isNotEmpty
-                      ? IconButton(
-                          tooltip: 'Clear search',
-                          onPressed: () { searchCtrl.clear(); onSearchChanged(''); },
-                          icon: const Icon(Icons.close_rounded, size: 16),
-                        )
-                      : null,
-                ),
+        if (isColdSync)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: RadarListSkeleton(
+                count: 4,
+                statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
+                statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
               ),
             ),
-            secondChild: const SizedBox.shrink(),
-          ),
-        const SizedBox(height: 4),
-        MobileRadarFilterPills(
-          bucket: bucket, typeFilter: typeFilter,
-          conflictCount: conflictCount, extraFilterCount: extraFilters,
-          onSelectBucket: (b) {
-            if (typeFilter == RadarTypeFilter.conflicts) onTypeChanged(RadarTypeFilter.all);
-            onSelectBucket(b);
-          },
-          onToggleConflicts: onToggleConflicts,
-          onOpenFiltersSheet: () => _openFiltersSheet(context),
-        ),
-        const SizedBox(height: 6),
-        if (visible.isEmpty && appState.assessments.isEmpty && appState.isSyncing)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: RadarListSkeleton(
-              count: 4,
-              statusTitle: RadarEmptyState.syncingTitleFor(appState.currentSyncSource),
-              statusSubtitle: 'Courses and deadlines will appear here as soon as sync finishes.',
-            ),
           )
-        else if (visible.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: RadarEmptyState(
-              hasAnyAssessments: appState.assessments.isNotEmpty,
-              hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
-              isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
-              onResetFilters: onResetFilters, onOpenSettings: onOpenSettings,
-              onImportTimetable: onImportTimetable, onAddAssessment: onAddAssessment,
+        else if (visible.isEmpty && !spotlightNextUp)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: RadarEmptyState(
+                hasAnyAssessments: appState.assessments.isNotEmpty,
+                hasConnectedSources: hasConnected, isReadOnly: isReadOnly,
+                isSyncing: appState.isSyncing, currentSyncSource: appState.currentSyncSource,
+                useCelestialEmblem: true,
+                onResetFilters: onResetFilters, onOpenSettings: onOpenSettings,
+                onImportTimetable: onImportTimetable, onAddAssessment: onAddAssessment,
+              ),
             ),
           )
         else
-          ...groupedChildren,
-        if (appState.syncErrors.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-            child: Text(appState.syncErrors.first, style: TextStyle(fontSize: 12, color: c.critical)),
+          SliverList.builder(
+            itemCount: entries.length,
+            itemBuilder: (context, index) => _buildEntry(context, entries[index], c),
           ),
+        if (appState.syncErrors.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              child: Text(appState.syncErrors.first, style: TextStyle(fontSize: 12, color: c.critical)),
+            ),
+          ),
+        SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
       ],
     );
+  }
+
+  Widget _buildEntry(BuildContext context, _Entry entry, ObservatoryColors c) {
+    switch (entry) {
+      case _HeaderEntry(:final group):
+        return MobileDateSplitter(label: group.label, count: group.items.length, dotColor: group.dotColor);
+      case _CardEntry(:final assessment, :final staggerIndex):
+        final (doneTopics, totalTopics) = topicProgressFor(assessment, appState);
+        final card = Padding(
+          key: ValueKey('m_card_${assessment.id}'),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: MobileRadarCard(
+            assessment: assessment, course: appState.schedule.findCourse(assessment.courseId),
+            isReadOnly: isReadOnly, completedTopicsCount: doneTopics, totalTopicsCount: totalTopics,
+            onTap: () => onSelectAssessment(assessment),
+            onToggleDone: () => onToggleDone(assessment),
+            onDismissOrRestore: () => onDismissOrRestore(assessment),
+          ),
+        );
+        return staggerIndex < 6 ? ObservatoryStaggeredReveal(index: staggerIndex, child: card) : card;
+      case _UndatedEntry(:final assessments):
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          child: ScheduleUnscheduledShelf(
+            assessments: assessments, schedule: appState.schedule, isReadOnly: isReadOnly,
+            onSelectAssessment: onSelectAssessment, onSetDate: onSetDate,
+          ),
+        );
+      case _QuietFooterEntry():
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Center(child: Text('All caught up after this.', style: TextStyle(fontSize: 13, color: c.inkMuted))),
+        );
+    }
   }
 }

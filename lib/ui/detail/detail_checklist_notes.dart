@@ -7,6 +7,7 @@ import '../../core/models/models.dart';
 import '../../core/plan/planner.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../shared/observatory_ui.dart';
 
 /// Honest Prep Checklist + Auto-Saved Personal Study Notes (`UC-04.9`).
 /// When 0 checklist items exist, displays `"No prep items yet"` + add input
@@ -176,7 +177,10 @@ class _DetailChecklistAndNotesState
                 if (!widget.isReadOnly)
                   IconButton(
                     tooltip: 'Delete prep item',
-                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    constraints: const BoxConstraints(
+                      minWidth: ObservatoryTouch.mobileMin,
+                      minHeight: ObservatoryTouch.mobileMin,
+                    ),
                     icon: Icon(Icons.close_rounded, size: 16, color: c.inkMuted),
                     onPressed: () => ref.read(radarNotifierProvider.notifier).deleteChecklistItem(item.id),
                   ),
@@ -200,7 +204,7 @@ class _DetailChecklistAndNotesState
               ),
               const SizedBox(width: 8),
               OutlinedButton(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
                 onPressed: _addCustomItem,
                 child: const Text('Add'),
               ),
@@ -234,23 +238,62 @@ class _ChecklistTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    return CheckboxListTile(
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      controlAffinity: ListTileControlAffinity.leading,
-      title: AnimatedDefaultTextStyle(
-        duration: ObservatoryMotion.resolve(context, ObservatoryMotion.fast),
-        curve: ObservatoryMotion.enterCurve,
-        style: TextStyle(
-          fontFamily: ObservatoryType.sansFamily,
-          fontSize: 13.5,
-          color: checked ? c.inkMuted : c.ink,
-          decoration: checked ? TextDecoration.lineThrough : TextDecoration.none,
+    final duration = ObservatoryMotion.resolve(context, ObservatoryMotion.fast);
+    return Semantics(
+      button: true,
+      checked: checked,
+      enabled: onChanged != null,
+      child: InkWell(
+        borderRadius: ObservatoryRadius.chip,
+        onTap: onChanged == null
+            ? null
+            : () {
+                if (!checked) {
+                  ObservatoryHaptics.success();
+                } else {
+                  ObservatoryHaptics.selection();
+                }
+                onChanged!(!checked);
+              },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: ObservatoryTouch.mobileMin),
+          child: Row(
+            children: [
+              AnimatedContainer(
+                duration: duration,
+                curve: ObservatoryMotion.springFast,
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: checked ? c.calm : Colors.transparent,
+                  border: Border.all(color: checked ? c.calm : c.hairlineStrong, width: 1.6),
+                ),
+                child: AnimatedSwitcher(
+                  duration: duration,
+                  child: checked
+                      ? const Icon(Icons.check_rounded, key: ValueKey('on'), size: 13, color: Colors.white)
+                      : const SizedBox.shrink(key: ValueKey('off')),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AnimatedDefaultTextStyle(
+                  duration: duration,
+                  curve: ObservatoryMotion.enterCurve,
+                  style: TextStyle(
+                    fontFamily: ObservatoryType.sansFamily,
+                    fontSize: 13.5,
+                    color: checked ? c.inkMuted : c.ink,
+                    decoration: checked ? TextDecoration.lineThrough : TextDecoration.none,
+                  ),
+                  child: Text(label),
+                ),
+              ),
+            ],
+          ),
         ),
-        child: Text(label),
       ),
-      value: checked,
-      onChanged: onChanged,
     );
   }
 }

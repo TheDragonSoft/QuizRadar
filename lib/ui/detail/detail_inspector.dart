@@ -14,15 +14,14 @@ import 'detail_provenance_conflict.dart';
 /// Live assessment detail inspector (`UC-04.4`–`04.10`, `UC-08.4`).
 class AssessmentInspector extends ConsumerWidget {
   const AssessmentInspector({
-    super.key,
-    required this.assessment,
-    required this.onClose,
-    this.scrollController,
+    super.key, required this.assessment, required this.onClose,
+    this.scrollController, this.showCloseButton = true,
   });
 
   final Assessment assessment;
   final VoidCallback onClose;
   final ScrollController? scrollController;
+  final bool showCloseButton;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,25 +42,30 @@ class AssessmentInspector extends ConsumerWidget {
 
     return ListView(
       controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+      padding: EdgeInsets.fromLTRB(20, showCloseButton ? 16 : 8, 20, 28 + MediaQuery.paddingOf(context).bottom),
       children: [
+        ExcludeSemantics(
+          child: Container(
+            height: 3, margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [courseColor, courseColor.withValues(alpha: 0.12)]),
+              borderRadius: ObservatoryRadius.pill,
+            ),
+          ),
+        ),
         Row(
           children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(color: courseColor, shape: BoxShape.circle),
-            ),
+            ExcludeSemantics(child: Container(width: 10, height: 10, decoration: BoxDecoration(color: courseColor, shape: BoxShape.circle))),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 course?.displayName ?? live.courseName ?? live.type.label,
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.inkMuted),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                maxLines: 1, overflow: TextOverflow.ellipsis,
               ),
             ),
-            IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18), tooltip: 'Close'),
+            if (showCloseButton)
+              IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18), tooltip: 'Close'),
           ],
         ),
         const SizedBox(height: 4),
@@ -73,20 +77,20 @@ class AssessmentInspector extends ConsumerWidget {
           enabled: !isReadOnly,
           child: Wrap(spacing: 8, runSpacing: 8, children: [
             FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: isReadOnly ? null : () { observatoryHaptic(); ref.read(radarNotifierProvider.notifier).markSubmitted(live.id, submitted: !isDone); },
+              style: FilledButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
+              onPressed: isReadOnly ? null : () { ObservatoryHaptics.success(); ref.read(radarNotifierProvider.notifier).markSubmitted(live.id, submitted: !isDone); },
               icon: _swapped(context, Icon(isDone ? Icons.undo_rounded : Icons.check_rounded, key: ValueKey(isDone), size: 17)),
               label: _swapped(context, Text(isDone ? 'Mark active' : 'Mark done', key: ValueKey(isDone))),
             ),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: isReadOnly ? null : () => showAssessmentFormSheet(context, existing: live),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
+              onPressed: isReadOnly ? null : () { ObservatoryHaptics.confirm(); showAssessmentFormSheet(context, existing: live); },
               icon: const Icon(Icons.edit_outlined, size: 16),
               label: const Text('Edit'),
             ),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: isReadOnly ? null : () { observatoryHaptic(); ref.read(radarNotifierProvider.notifier).togglePin(live.id); },
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
+              onPressed: isReadOnly ? null : () { ObservatoryHaptics.selection(); ref.read(radarNotifierProvider.notifier).togglePin(live.id); },
               icon: _swapped(context, Icon(live.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, key: ValueKey(live.isPinned), size: 16, color: live.isPinned ? c.solarGold : null)),
               label: _swapped(context, Text(live.isPinned ? 'Pinned' : 'Pin', key: ValueKey(live.isPinned))),
             ),
@@ -163,8 +167,9 @@ class AssessmentInspector extends ConsumerWidget {
               ),
             if (!isReadOnly)
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
                 onPressed: () async {
+                  ObservatoryHaptics.destructive();
                   final radar = ref.read(radarNotifierProvider.notifier);
                   if (isDismissed) {
                     await radar.markSubmitted(live.id, submitted: false);
@@ -178,14 +183,13 @@ class AssessmentInspector extends ConsumerWidget {
               ),
             if (!isReadOnly && live.source == AssessmentSource.manual)
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
                 onPressed: () async {
+                  ObservatoryHaptics.destructive();
                   final ok = await showObservatoryConfirmDialog(
-                    context,
-                    title: 'Delete assessment?',
+                    context, title: 'Delete assessment?',
                     body: 'Removes "${live.title}" from your radar and schedule. This cannot be undone.',
-                    confirmLabel: 'Delete',
-                    destructive: true,
+                    confirmLabel: 'Delete', destructive: true,
                   );
                   if (!ok || !context.mounted) return;
                   await ref.read(appControllerProvider.notifier).deleteAssessment(live.id);
@@ -202,10 +206,11 @@ class AssessmentInspector extends ConsumerWidget {
 }
 
 class ChangeInspector extends ConsumerWidget {
-  const ChangeInspector({super.key, required this.event, required this.onClose});
+  const ChangeInspector({super.key, required this.event, required this.onClose, this.showCloseButton = true});
 
   final ChangeEvent event;
   final VoidCallback onClose;
+  final bool showCloseButton;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -231,11 +236,8 @@ class ChangeInspector extends ConsumerWidget {
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.accent),
                 ),
               ),
-              IconButton(
-                tooltip: 'Close',
-                onPressed: onClose,
-                icon: const Icon(Icons.close_rounded, size: 18),
-              ),
+            if (showCloseButton)
+              IconButton(tooltip: 'Close', onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18)),
             ],
           ),
           const SizedBox(height: 4),

@@ -11,6 +11,7 @@ import '../radar/assessment_form_sheet.dart';
 import '../shared/observatory_ui.dart';
 import 'custom_event_sheet.dart';
 import 'day_events_sheet.dart';
+import 'mobile_schedule_header_bar.dart';
 import 'mobile_schedule_parts.dart';
 import 'mobile_schedule_view.dart';
 import 'schedule_exception_sheet.dart';
@@ -39,6 +40,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   late DateTime _anchor = widget.initialDate ?? DateTime.now();
+  final ScrollController _mobileScrollCtrl = ScrollController();
   bool _userPickedMode = false;
   bool _mobileForceGrid = false;
   bool? _sidePanelOverride;
@@ -46,10 +48,23 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   bool _dismissedNoClassesBanner = false;
 
   @override
+  void dispose() {
+    _mobileScrollCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(covariant ScheduleScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialDate != null && widget.focusNonce != oldWidget.focusNonce) {
       _anchor = widget.initialDate!;
+    }
+    if (widget.scrollToTopNonce != oldWidget.scrollToTopNonce && _mobileScrollCtrl.hasClients) {
+      if (ObservatoryMotion.isReduced(context)) {
+        _mobileScrollCtrl.jumpTo(0);
+      } else {
+        _mobileScrollCtrl.animateTo(0, duration: ObservatoryMotion.standard, curve: ObservatoryMotion.springCurve);
+      }
     }
   }
 
@@ -136,8 +151,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       return MobileScheduleView(
         appState: appState, selectedDate: _anchor,
         weekDays: _visibleDays(CalendarViewMode.week),
-        weekParity: sem != null ? sem.parityFor(_anchor) : weekParityForSemesterDate(_anchor),
+        weekParity: parity,
         isReadOnly: isReadOnly,
+        scrollController: _mobileScrollCtrl,
         showNoClassesBanner: appState.slots.isEmpty && !_dismissedNoClassesBanner,
         onDismissNoClassesBanner: () => setState(() => _dismissedNoClassesBanner = true),
         onSelectDate: (d) => setState(() => _anchor = d),
@@ -154,6 +170,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
         onImportTimetable: () => showTimetableImport(context),
         onAddSlot: () => _openSlotEditor(appState),
         onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
+        onRefresh: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
         onSwitchToGrid: () => setState(() => _mobileForceGrid = true),
       );
     }
@@ -193,23 +210,29 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
         final sidePanelOpen = canShowSidePanel && (_sidePanelOverride ?? (width >= 1400));
 
         return Column(children: [
-          ScheduleToolbar(
-            rangeTitle: _rangeTitle(days), viewMode: mode, weekParity: parity,
-            usesIsoParity: sem?.usesIsoParityFallback ?? true, isReadOnly: isReadOnly,
-            showSidePanelToggle: canShowSidePanel && !isCompletelyEmpty,
-            sidePanelOpen: sidePanelOpen, unscheduledCount: undatedCount,
-            onToggleSidePanel: () => setState(() => _sidePanelOverride = !sidePanelOpen),
-            onReturnToTimeline: (isCompact && _mobileForceGrid) ? () => setState(() => _mobileForceGrid = false) : null,
-            onPrev: () => _step(mode, -1), onToday: () => setState(() => _anchor = DateTime.now()), onNext: () => _step(mode, 1),
-            onViewModeChanged: (m) {
-              setState(() => _userPickedMode = true);
-              ref.read(settingsNotifierProvider.notifier).setCalendarMode(m);
-            },
-            onAddSlot: () => _openSlotEditor(appState),
-            onAddExtraSession: () => showScheduleExceptionSheet(context, initialDateIso: ScheduleResolver.formatDateIso(_anchor)),
-            onAddPersonalEvent: () => showCustomEventSheet(context, initialDateIso: ScheduleResolver.formatDateIso(_anchor)),
-            onImportTimetable: () => showTimetableImport(context),
-          ),
+          if (isCompact && _mobileForceGrid)
+            MobileGridHeaderBar(
+              themeMode: appState.themeMode, rangeTitle: _rangeTitle(days), weekParity: parity,
+              onReturnToTimeline: () => setState(() => _mobileForceGrid = false),
+              onPrev: () => _step(mode, -1), onToday: () => setState(() => _anchor = DateTime.now()), onNext: () => _step(mode, 1),
+            )
+          else
+            ScheduleToolbar(
+              rangeTitle: _rangeTitle(days), viewMode: mode, weekParity: parity,
+              usesIsoParity: sem?.usesIsoParityFallback ?? true, isReadOnly: isReadOnly,
+              showSidePanelToggle: canShowSidePanel && !isCompletelyEmpty,
+              sidePanelOpen: sidePanelOpen, unscheduledCount: undatedCount,
+              onToggleSidePanel: () => setState(() => _sidePanelOverride = !sidePanelOpen),
+              onPrev: () => _step(mode, -1), onToday: () => setState(() => _anchor = DateTime.now()), onNext: () => _step(mode, 1),
+              onViewModeChanged: (m) {
+                setState(() => _userPickedMode = true);
+                ref.read(settingsNotifierProvider.notifier).setCalendarMode(m);
+              },
+              onAddSlot: () => _openSlotEditor(appState),
+              onAddExtraSession: () => showScheduleExceptionSheet(context, initialDateIso: ScheduleResolver.formatDateIso(_anchor)),
+              onAddPersonalEvent: () => showCustomEventSheet(context, initialDateIso: ScheduleResolver.formatDateIso(_anchor)),
+              onImportTimetable: () => showTimetableImport(context),
+            ),
           if (!isCompletelyEmpty && appState.slots.isEmpty && !_dismissedNoClassesBanner && !isReadOnly)
             ScheduleNoClassesBanner(
               onImport: () => showTimetableImport(context),

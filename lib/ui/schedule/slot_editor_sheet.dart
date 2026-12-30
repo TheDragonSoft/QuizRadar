@@ -91,12 +91,16 @@ class _SlotEditorFormState extends State<_SlotEditorForm> {
   late String _slotType;
   late WeekParity _weekParity;
   bool _busy = false;
-  bool _validatedOnce = false;
+  bool _isDirty = false;
   String? _errorMessage;
 
   bool get _isEdit => widget.existing != null;
   bool get _creatingCourse =>
       _courseId == kSlotNewCourseSentinel || widget.appState.courses.isEmpty;
+
+  void _markDirty() {
+    if (!_isDirty) setState(() => _isDirty = true);
+  }
 
   @override
   void initState() {
@@ -109,13 +113,12 @@ class _SlotEditorFormState extends State<_SlotEditorForm> {
     _courseId = ex != null
         ? (matched?.id ?? kSlotNewCourseSentinel)
         : (courses.isNotEmpty ? courses.first.id : kSlotNewCourseSentinel);
-    _newCourseCtrl = TextEditingController(
-      text: _orphanedCourse ? ex!.courseId : '',
-    );
+    _newCourseCtrl = TextEditingController(text: _orphanedCourse ? ex!.courseId : '')
+      ..addListener(_markDirty);
     _dayIndex = ex?.dayIndex.clamp(0, 6) ?? 0;
-    _startCtrl = TextEditingController(text: ex?.startTime ?? '09:00');
-    _endCtrl = TextEditingController(text: ex?.endTime ?? '10:30');
-    _roomCtrl = TextEditingController(text: ex?.room ?? '');
+    _startCtrl = TextEditingController(text: ex?.startTime ?? '09:00')..addListener(_markDirty);
+    _endCtrl = TextEditingController(text: ex?.endTime ?? '10:30')..addListener(_markDirty);
+    _roomCtrl = TextEditingController(text: ex?.room ?? '')..addListener(_markDirty);
 
     final existingType = ex?.slotType?.trim();
     if (existingType != null &&
@@ -144,6 +147,7 @@ class _SlotEditorFormState extends State<_SlotEditorForm> {
   }
 
   Future<void> _pickTime(TextEditingController ctrl) async {
+    ObservatoryHaptics.selection();
     final mins = parseStrictMinutes(ctrl.text);
     final picked = await showTimePicker(
       context: context,
@@ -157,15 +161,31 @@ class _SlotEditorFormState extends State<_SlotEditorForm> {
     );
     if (picked == null || !mounted) return;
     ctrl.text = _fmt(picked.hour * 60 + picked.minute);
+    _markDirty();
     _formKey.currentState?.validate();
+  }
+
+  Future<void> _confirmDiscard() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Discard unsaved changes?'),
+        content: const Text('Your edits to this class slot have not been saved yet.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep editing')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Discard')),
+        ],
+      ),
+    );
+    if (discard == true && mounted) {
+      setState(() => _isDirty = false);
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _submit() async {
     if (_busy) return;
-    setState(() {
-      _validatedOnce = true;
-      _errorMessage = null;
-    });
+    setState(() => _errorMessage = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final startMin = parseStrictMinutes(_startCtrl.text)!;
@@ -191,9 +211,13 @@ class _SlotEditorFormState extends State<_SlotEditorForm> {
     setState(() => _busy = true);
     try {
       await widget.onSave(slot, newCourseName: newName);
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (mounted) setState(() => _errorMessage = 'Could not save class: $e');
+      ObservatoryHaptics.confirm();
+      if (mounted) {
+        _isDirty = false;
+        Navigator.of(context).pop();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _errorMessage = 'Could not save this class. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -208,9 +232,13 @@ class _SlotEditorFormState extends State<_SlotEditorForm> {
     });
     try {
       await widget.onDelete!(ex);
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (mounted) setState(() => _errorMessage = 'Could not delete class: $e');
+      ObservatoryHaptics.destructive();
+      if (mounted) {
+        _isDirty = false;
+        Navigator.of(context).pop();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _errorMessage = 'Could not delete this class. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -224,37 +252,41 @@ class _SlotEditorFormState extends State<_SlotEditorForm> {
     final accent =
         parseHexColor(activeCourse?.colorHex ?? kDefaultCourseColorHex);
 
-    return Form(
-      key: _formKey,
-      autovalidateMode: AutovalidateMode.onUnfocus,
-      child: SlotEditorFields(
-        courses: widget.appState.courses,
-        selectedCourseId: _courseId,
-        creatingCourse: _creatingCourse,
-        orphanedCourse: _orphanedCourse,
-        dayIndex: _dayIndex,
-        slotType: _slotType,
-        slotTypes: _slotTypes,
-        weekParity: _weekParity,
-        newCourseCtrl: _newCourseCtrl,
-        startCtrl: _startCtrl,
-        endCtrl: _endCtrl,
-        roomCtrl: _roomCtrl,
-        accentColor: accent,
-        isEdit: _isEdit,
-        busy: _busy,
-        errorMessage: _errorMessage,
-        onCourseChanged: (v) => setState(() => _courseId = v),
-        onDayChanged: (v) => setState(() => _dayIndex = v),
-        onTypeChanged: (v) => setState(() => _slotType = v),
-        onParityChanged: (v) => setState(() => _weekParity = v),
-        onStartChanged: (_) {
-          if (_validatedOnce) _formKey.currentState?.validate();
-        },
-        onPickTime: _pickTime,
-        onSubmit: _submit,
-        onCancel: () => Navigator.of(context).pop(),
-        onDelete: widget.onDelete == null ? null : _delete,
+    return PopScope(
+      canPop: !_isDirty && !_busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy) _confirmDiscard();
+      },
+      child: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.onUnfocus,
+        child: SlotEditorFields(
+          courses: widget.appState.courses,
+          selectedCourseId: _courseId,
+          creatingCourse: _creatingCourse,
+          orphanedCourse: _orphanedCourse,
+          dayIndex: _dayIndex,
+          slotType: _slotType,
+          slotTypes: _slotTypes,
+          weekParity: _weekParity,
+          newCourseCtrl: _newCourseCtrl,
+          startCtrl: _startCtrl,
+          endCtrl: _endCtrl,
+          roomCtrl: _roomCtrl,
+          accentColor: accent,
+          isEdit: _isEdit,
+          busy: _busy,
+          errorMessage: _errorMessage,
+          onCourseChanged: (v) => setState(() { _courseId = v; _isDirty = true; }),
+          onDayChanged: (v) => setState(() { _dayIndex = v; _isDirty = true; }),
+          onTypeChanged: (v) => setState(() { _slotType = v; _isDirty = true; }),
+          onParityChanged: (v) => setState(() { _weekParity = v; _isDirty = true; }),
+          onStartChanged: (_) {},
+          onPickTime: _pickTime,
+          onSubmit: _submit,
+          onCancel: () => Navigator.of(context).maybePop(),
+          onDelete: widget.onDelete == null ? null : _delete,
+        ),
       ),
     );
   }

@@ -58,24 +58,31 @@ class DayEventsSheet extends StatelessWidget {
 
     final agenda = buildDayAgenda(sessions: sessions, assessments: assessments, customEvents: customEvents);
 
-    Widget buildItem(DayAgendaItem item) => switch (item) {
-      DayAgendaAssessment(:final assessment) => _DayAssessmentTile(
-          assessment: assessment, course: schedule.findCourse(assessment.courseId),
-          onTap: () { Navigator.of(context).pop(); onSelectAssessment(assessment); },
-        ),
-      DayAgendaSession(:final session) => _DaySessionTile(
-          session: session,
-          onTap: (onSelectSlot == null || session.baseSlot == null)
-              ? null
-              : () { Navigator.of(context).pop(); onSelectSlot!(session.baseSlot!); },
-        ),
-      DayAgendaCustomEvent(:final event) => _DayCustomEventTile(
-          event: event,
-          onTap: onSelectCustomEvent == null
-              ? null
-              : () { Navigator.of(context).pop(); onSelectCustomEvent!(event); },
-        ),
-    };
+    Widget buildItem(DayAgendaItem item, int revealIndex) {
+      final tile = switch (item) {
+        DayAgendaAssessment(:final assessment) => _DayAssessmentTile(
+            assessment: assessment, course: schedule.findCourse(assessment.courseId),
+            onTap: () { Navigator.of(context).pop(); onSelectAssessment(assessment); },
+          ),
+        DayAgendaSession(:final session) => _DaySessionTile(
+            session: session,
+            onTap: (onSelectSlot == null || session.baseSlot == null)
+                ? null
+                : () { Navigator.of(context).pop(); onSelectSlot!(session.baseSlot!); },
+          ),
+        DayAgendaCustomEvent(:final event) => _DayCustomEventTile(
+            event: event,
+            onTap: onSelectCustomEvent == null
+                ? null
+                : () { Navigator.of(context).pop(); onSelectCustomEvent!(event); },
+          ),
+      };
+      return revealIndex < 6
+          ? ObservatoryStaggeredReveal(index: revealIndex, child: tile)
+          : tile;
+    }
+
+    var revealIdx = 0;
 
     return ObservatorySheetFrame(
       title: title,
@@ -88,20 +95,37 @@ class DayEventsSheet extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
           children: [
             if (agenda.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Text('No classes, deadlines, or events on this day.', style: TextStyle(fontSize: 13.5, color: c.inkMuted)),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: ObservatoryEmptyState(
+                  emblem: ObservatoryEmptyEmblemKind.scheduleClearDay,
+                  title: 'Clear day',
+                  body: 'No classes, deadlines, or events on this day.',
+                  compact: true,
+                ),
               ),
             if (agenda.allDayAndDeadlines.isNotEmpty) ...[
-              Text('All-day & deadlines (${agenda.allDayAndDeadlines.length})', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'All-day & deadlines (${agenda.allDayAndDeadlines.length})',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.inkMuted),
+              ),
               const SizedBox(height: 10),
-              for (final item in agenda.allDayAndDeadlines) ...[buildItem(item), const SizedBox(height: 8)],
+              for (final item in agenda.allDayAndDeadlines) ...[
+                buildItem(item, revealIdx++),
+                const SizedBox(height: 8),
+              ],
             ],
             if (agenda.timedItems.isNotEmpty) ...[
               if (agenda.allDayAndDeadlines.isNotEmpty) const SizedBox(height: 10),
-              Text('Timeline (${agenda.timedItems.length})', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'Timeline (${agenda.timedItems.length})',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.inkMuted),
+              ),
               const SizedBox(height: 10),
-              for (final item in agenda.timedItems) ...[buildItem(item), const SizedBox(height: 8)],
+              for (final item in agenda.timedItems) ...[
+                buildItem(item, revealIdx++),
+                const SizedBox(height: 8),
+              ],
             ],
           ],
         ),
@@ -146,7 +170,7 @@ class _DayAssessmentTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(assessment.title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink)),
+                Text(assessment.title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: c.ink)),
                 if (subtitle.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(subtitle, style: TextStyle(fontSize: 12, color: c.inkMuted)),
@@ -199,7 +223,7 @@ class _DaySessionTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     color: session.isCancelled ? c.inkMuted : c.ink,
                     decoration: session.isCancelled ? TextDecoration.lineThrough : null,
                   ),
@@ -249,7 +273,7 @@ class _DayCustomEventTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(event.title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink)),
+                Text(event.title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: c.ink)),
                 if (meta.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.inkMuted)),

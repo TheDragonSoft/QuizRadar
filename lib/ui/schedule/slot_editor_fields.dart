@@ -65,35 +65,34 @@ class SlotEditorFields extends StatelessWidget {
 
   Widget _timeInput(
     BuildContext context, {
-    required String label,
-    required String hint,
-    required TextEditingController controller,
-    required String? Function(String?) validator,
-    ValueChanged<String>? onChanged,
-  }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
+    required String label, required String hint, required TextEditingController controller,
+    required String? Function(String?) validator, ValueChanged<String>? onChanged,
+  }) {
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    const minHit = BoxConstraints(minWidth: ObservatoryTouch.mobileMin, minHeight: ObservatoryTouch.mobileMin);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _fieldLabel(context, label),
-      TextFormField(
-        controller: controller,
-        keyboardType: TextInputType.datetime,
-        textInputAction: TextInputAction.next,
-        onChanged: onChanged,
-        style: ObservatoryType.mono(context, size: 13.5, color: context.obs.ink),
-        decoration: InputDecoration(
-          hintText: hint,
-          errorMaxLines: 3,
-          suffixIcon: IconButton(
-            tooltip: 'Pick ${label.toLowerCase()} time',
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            onPressed: () => onPickTime(controller),
-            icon: const Icon(Icons.schedule_rounded, size: 18),
+      Semantics(
+        button: isCompact,
+        label: isCompact ? 'Pick ${label.toLowerCase()} time, current ${controller.text.isEmpty ? "not set" : controller.text}' : null,
+        child: TextFormField(
+          controller: controller, readOnly: isCompact,
+          keyboardType: isCompact ? null : TextInputType.datetime,
+          textInputAction: isCompact ? null : TextInputAction.next,
+          onTap: isCompact ? () => onPickTime(controller) : null, onChanged: onChanged,
+          style: ObservatoryType.mono(context, size: 13.5, color: context.obs.ink),
+          decoration: InputDecoration(
+            hintText: hint, errorMaxLines: 3,
+            suffixIcon: IconButton(
+              tooltip: 'Pick ${label.toLowerCase()} time', constraints: minHit,
+              onPressed: () => onPickTime(controller), icon: const Icon(Icons.schedule_rounded, size: 18),
+            ),
           ),
+          validator: validator,
         ),
-        validator: validator,
       ),
-    ],
-  );
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -267,7 +266,7 @@ class SlotEditorFields extends StatelessWidget {
                   onPressed: busy ? null : onDelete,
                   style: TextButton.styleFrom(
                     foregroundColor: c.critical,
-                    minimumSize: const Size(0, 44),
+                    minimumSize: const Size(0, ObservatoryTouch.mobileMin),
                   ),
                   child: const Text('Delete class'),
                 )
@@ -276,12 +275,12 @@ class SlotEditorFields extends StatelessWidget {
               Wrap(spacing: 8, runSpacing: 8, children: [
                 TextButton(
                   onPressed: busy ? null : onCancel,
-                  style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+                  style: TextButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
                   child: const Text('Cancel'),
                 ),
                 FilledButton(
                   onPressed: busy ? null : onSubmit,
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, ObservatoryTouch.mobileMin)),
                   child: busy ? const BusyLabel('Saving…') : Text(isEdit ? 'Save changes' : 'Add class'),
                 ),
               ]),

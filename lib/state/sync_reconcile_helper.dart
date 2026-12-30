@@ -14,7 +14,7 @@ class SyncReconcileHelper {
 
   /// Reconciles incoming assessments against existing semester assessments,
   /// preserving `AssessmentOverride` (`INV-04`), never resurrecting `dismissed`,
-  /// and applying `cancelledExternalIds` cleanly.
+  /// skipping semantically unchanged DB writes, and applying `cancelledExternalIds`.
   Future<({int upsertedCount, List<ChangeEvent> conflictChanges})>
   reconcileAndPersist({
     required AppStore db,
@@ -30,8 +30,14 @@ class SyncReconcileHelper {
     final overrides = await db.loadOverrides();
     final splitExclusions = await _loadSplitExclusions(db);
 
-    final workingAssessments = List<Assessment>.from(existingAssessments);
-    final workingEvidence = List<AssessmentEvidence>.from(existingEvidence);
+    final baselineAssessments = {
+      for (final a in existingAssessments) a.id: a,
+    };
+    final baselineEvidence = {for (final e in existingEvidence) e.id: e};
+    final index = ReconciliationIndex(
+      assessments: existingAssessments,
+      evidence: existingEvidence,
+    );
     final assessmentsToSave = <String, Assessment>{};
     final evidenceToSave = <String, AssessmentEvidence>{};
     final conflictChanges = <ChangeEvent>[];
@@ -55,22 +61,34 @@ class SyncReconcileHelper {
       final result = _engine.reconcile(
         candidate: candidate,
         incomingEvidence: incomingEv,
-        existingAssessments: workingAssessments,
-        existingEvidence: workingEvidence,
+        existingAssessments: existingAssessments,
+        existingEvidence: existingEvidence,
         overrides: overrides,
         splitExclusions: splitExclusions,
         nowUtc: nowUtc,
+        index: index,
       );
 
       final savedAssessment = result.assessment.copyWith(
         semesterId: semesterId,
       );
-      assessmentsToSave[savedAssessment.id] = savedAssessment;
-      _replaceOrAddAssessment(workingAssessments, savedAssessment);
+      final baseAssessment = baselineAssessments[savedAssessment.id];
+      if (baseAssessment == null ||
+          !_assessmentsSemanticallyEqual(baseAssessment, savedAssessment)) {
+        assessmentsToSave[savedAssessment.id] = savedAssessment;
+        index.upsertAssessment(savedAssessment);
+      } else if (assessmentsToSave.remove(savedAssessment.id) != null) {
+        index.upsertAssessment(baseAssessment);
+      }
 
       for (final ev in result.evidenceToUpsert) {
-        evidenceToSave[ev.id] = ev;
-        _replaceOrAddEvidence(workingEvidence, ev);
+        final baseEv = baselineEvidence[ev.id];
+        if (baseEv == null || !_evidenceSemanticallyEqual(baseEv, ev)) {
+          evidenceToSave[ev.id] = ev;
+          index.upsertEvidence(ev);
+        } else if (evidenceToSave.remove(ev.id) != null) {
+          index.upsertEvidence(baseEv);
+        }
       }
       if (result.changeEvent != null) {
         conflictChanges.add(result.changeEvent!);
@@ -79,19 +97,21 @@ class SyncReconcileHelper {
 
     // Apply external cancellations (e.g. ICS `STATUS:CANCELLED`) unless user overrode date
     if (cancelledExternalIds.isNotEmpty) {
-      final cancelSet = cancelledExternalIds.toSet();
-      for (final a in workingAssessments) {
-        if (!cancelSet.contains(a.id)) continue;
+      for (final cancelId in cancelledExternalIds.toSet()) {
+        final a = index.assessmentById(cancelId);
+        if (a == null) continue;
         final override = overrides[a.id];
         if (override != null && override.hasOverride('dateIso')) continue;
         if (a.effectiveLifecycleState == AssessmentLifecycleState.dismissed) {
           continue;
         }
-        assessmentsToSave[a.id] = a.copyWith(
+        final cancelled = a.copyWith(
           lifecycleState: AssessmentLifecycleState.dismissed,
           provenanceNote: 'Cancelled in calendar feed (.ics).',
           updatedAtIso: nowIso,
         );
+        assessmentsToSave[a.id] = cancelled;
+        index.upsertAssessment(cancelled);
       }
     }
 
@@ -166,7 +186,10 @@ class SyncReconcileHelper {
 
   static Future<Set<String>> _loadSplitExclusions(AppStore db) async {
     final out = <String>{};
-    for (final key in const [kSplitExclusionsConfigKey, kLegacySplitExclusionsConfigKey]) {
+    for (final key in const [
+      kSplitExclusionsConfigKey,
+      kLegacySplitExclusionsConfigKey,
+    ]) {
       final raw = await db.getConfig(key);
       if (raw == null || raw.isEmpty) continue;
       try {
@@ -177,24 +200,62 @@ class SyncReconcileHelper {
     return out;
   }
 
-  static void _replaceOrAddAssessment(List<Assessment> list, Assessment item) {
-    final idx = list.indexWhere((a) => a.id == item.id);
-    if (idx >= 0) {
-      list[idx] = item;
-    } else {
-      list.add(item);
-    }
-  }
+  static bool _assessmentsSemanticallyEqual(Assessment a, Assessment b) =>
+      a.id == b.id &&
+      a.semesterId == b.semesterId &&
+      a.canonicalKey == b.canonicalKey &&
+      a.effectiveLifecycleState == b.effectiveLifecycleState &&
+      a.effectiveConfidence == b.effectiveConfidence &&
+      a.isPinned == b.isPinned &&
+      a.preArchiveState == b.preArchiveState &&
+      a.courseId == b.courseId &&
+      a.courseName == b.courseName &&
+      a.title == b.title &&
+      a.type == b.type &&
+      a.source == b.source &&
+      a.dateIso == b.dateIso &&
+      a.cutoffIso == b.cutoffIso &&
+      a.startTime == b.startTime &&
+      a.endTime == b.endTime &&
+      a.room == b.room &&
+      a.group == b.group &&
+      a.instructor == b.instructor &&
+      a.provenanceNote == b.provenanceNote &&
+      a.sourceUrl == b.sourceUrl &&
+      a.sourceSnippet == b.sourceSnippet &&
+      a.moodleAssignId == b.moodleAssignId &&
+      a.moodleCmid == b.moodleCmid &&
+      a.submissionStatus == b.submissionStatus &&
+      a.gradingStatus == b.gradingStatus &&
+      a.rawScore == b.rawScore &&
+      a.maxScore == b.maxScore &&
+      a.weightPercent == b.weightPercent &&
+      a.feedback == b.feedback &&
+      a.estimatedHours == b.estimatedHours &&
+      _stringListEquals(a.topics, b.topics) &&
+      _stringListEquals(a.warnings, b.warnings);
 
-  static void _replaceOrAddEvidence(
-    List<AssessmentEvidence> list,
-    AssessmentEvidence item,
-  ) {
-    final idx = list.indexWhere((e) => e.id == item.id);
-    if (idx >= 0) {
-      list[idx] = item;
-    } else {
-      list.add(item);
+  static bool _evidenceSemanticallyEqual(
+    AssessmentEvidence a,
+    AssessmentEvidence b,
+  ) =>
+      a.id == b.id &&
+      a.assessmentId == b.assessmentId &&
+      a.source == b.source &&
+      a.externalId == b.externalId &&
+      a.extractedDateIso == b.extractedDateIso &&
+      a.extractedTime == b.extractedTime &&
+      a.extractedRoom == b.extractedRoom &&
+      a.sourceUrl == b.sourceUrl &&
+      a.snippet == b.snippet &&
+      a.isConflicting == b.isConflicting;
+
+  static bool _stringListEquals(List<String> a, List<String> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
     }
+    return true;
   }
 }

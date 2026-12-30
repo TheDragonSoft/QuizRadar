@@ -273,7 +273,7 @@ class MoodleClient {
         courses: courses.isNotEmpty ? courses : existingSchedule.courses,
         slots: existingSchedule.slots,
       );
-      final parsed = _parser.parseBatch(
+      final parsed = await _parser.parseBatchAsync(
         MoodleMappers.forumPostsToRawEmails(forumPosts, fallbackNowUtc: nowUtc),
         schedule: merged, refDate: nowUtc.toLocal(),
       );

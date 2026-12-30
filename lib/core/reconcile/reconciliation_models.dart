@@ -20,10 +20,13 @@ String? normalizeReconcileDate(String? raw) {
   return (t == null || t.isEmpty) ? null : t;
 }
 
+final _reconcileTimeRe = RegExp(r'^(\d{1,2}):(\d{2})$');
+final _reconcileRoomPrefixRe = RegExp(r'^room\s+', caseSensitive: false);
+
 String? normalizeReconcileTime(String? raw) {
   final t = raw?.trim();
   if (t == null || t.isEmpty) return null;
-  final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(t);
+  final m = _reconcileTimeRe.firstMatch(t);
   if (m == null) return t;
   return '${m.group(1)!.padLeft(2, '0')}:${m.group(2)!}';
 }
@@ -31,7 +34,7 @@ String? normalizeReconcileTime(String? raw) {
 String? normalizeReconcileRoom(String? raw) {
   var t = raw?.trim();
   if (t == null || t.isEmpty) return null;
-  t = t.replaceFirst(RegExp(r'^room\s+', caseSensitive: false), '').trim();
+  t = t.replaceFirst(_reconcileRoomPrefixRe, '').trim();
   return t.isEmpty ? null : t.toUpperCase();
 }
 

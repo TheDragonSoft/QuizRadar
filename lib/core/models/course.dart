@@ -97,8 +97,10 @@ class Course {
     return aliases.any((a) => normalizeCourseCode(a) == norm);
   }
 
+  static final _normCodeRe = RegExp(r'[\s\-_]+');
+
   static String normalizeCourseCode(String s) =>
-      s.toUpperCase().replaceAll(RegExp(r'[\s\-_]+'), '');
+      s.toUpperCase().replaceAll(_normCodeRe, '');
 
   Course copyWith({
     String? name,

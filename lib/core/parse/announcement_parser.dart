@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import '../models/models.dart';
 import 'announcement_text_utils.dart';
 import 'assessment_classifier.dart';
@@ -26,6 +28,41 @@ class AnnouncementParser {
   static const _classifier = AssessmentClassifier();
   static const _dateExtractor = DateTimeExtractor();
 
+  /// Threshold above which [parseBatchAsync] offloads work to a background isolate.
+  static const int isolateBatchThreshold = 25;
+
+  /// Asynchronous variant of [parseBatch] that offloads batches of
+  /// [isolateBatchThreshold] or more emails to `Isolate.run` so UI frames stay
+  /// smooth during large Gmail/Moodle forum syncs.
+  Future<ParseBatchResult> parseBatchAsync(
+    List<RawEmail> emails, {
+    required ScheduleData schedule,
+    required DateTime refDate,
+    String? weekAAnchorIso,
+    bool preferDayFirst = true,
+  }) {
+    if (emails.length < isolateBatchThreshold) {
+      return Future.value(
+        parseBatch(
+          emails,
+          schedule: schedule,
+          refDate: refDate,
+          weekAAnchorIso: weekAAnchorIso,
+          preferDayFirst: preferDayFirst,
+        ),
+      );
+    }
+    return Isolate.run(
+      () => const AnnouncementParser().parseBatch(
+        emails,
+        schedule: schedule,
+        refDate: refDate,
+        weekAAnchorIso: weekAAnchorIso,
+        preferDayFirst: preferDayFirst,
+      ),
+    );
+  }
+
   ParseBatchResult parseBatch(
     List<RawEmail> emails, {
     required ScheduleData schedule,
@@ -41,6 +78,7 @@ class AnnouncementParser {
     final proposals = <ScheduleChangeProposal>[];
     final diagnostics = <SectionSuppressionDiagnostic>[];
     final seenKeys = <String>{};
+    final courseIndex = CourseMatcherIndex.fromSchedule(schedule);
 
     for (final email in emails) {
       final sentDate = AnnouncementTextUtils.parseEmailDate(email.date);
@@ -65,6 +103,7 @@ class AnnouncementParser {
         from: email.from,
         schedule: schedule,
         courseIdHint: email.courseIdHint,
+        index: courseIndex,
       );
 
       final secRes = _sectionFilter.evaluate(text: combined, course: match.course);
@@ -84,7 +123,7 @@ class AnnouncementParser {
 
       final effectiveSent = sentDate ?? refDate;
       final courseSlots = match.rawCode != null
-          ? schedule.slotsForCourse(match.rawCode!)
+          ? courseIndex.slotsForCourse(match.rawCode!)
           : const <ScheduleSlot>[];
 
       if (intent == AnnouncementIntent.scheduleCancellation ||

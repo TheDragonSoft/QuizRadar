@@ -56,7 +56,8 @@
      - Respects `AssessmentOverride` (`INV-04`): never overwrites a user-edited field; if incoming evidence is *newer* than the user's override, still marks `conflicted` so the student sees the update!
      - Transitions `lifecycleState = conflicted`, `confidence = conflicted`, and emits a high-priority `ChangeEvent`.
   6. **Match found & assessment is `dismissed`:** Updates evidence silently in background without resurrecting the item to active Radar (`UC-04.8`).
-- **Verification:** `test/corpus/reconciliation_corpus_test.dart` (10+ multi-source scenarios, 100% pass gate).
+  7. **Steady-state dirty-checked persistence (`SyncReconcileHelper` + `ReconciliationIndex`):** Batch sync uses an O(1) lookup & per-course bucket `ReconciliationIndex` and skips SQLite `upsertAssessments` / `upsertEvidence` writes when all semantic fields (excluding timestamps) are unchanged.
+- **Verification:** `test/suites/corpus/reconciliation_corpus_suite.dart` (10+ multi-source scenarios, 100% pass gate) + `test/suites/core/reconcile_and_parse_perf_suite.dart`.
 
 ---
 

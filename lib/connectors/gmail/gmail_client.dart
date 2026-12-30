@@ -200,7 +200,7 @@ class GmailClient {
       }
     }
 
-    final parsed = _parser.parseBatch(
+    final parsed = await _parser.parseBatchAsync(
       fetchedEmails,
       schedule: schedule,
       refDate: nowUtc.toLocal(),

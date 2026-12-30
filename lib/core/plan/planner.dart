@@ -2,11 +2,13 @@ import '../models/models.dart';
 
 export 'conflict_detector.dart';
 
+final _topicWhitespaceRe = RegExp(r'\s+');
+
 /// Content-addressed topic key (`h<fnv1a64>`) so reordering topics never
 /// corrupts user checkmarks.
 String topicKeyFor(String assessmentId, String topicText) {
   final normalized =
-      '$assessmentId::${topicText.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ')}';
+      '$assessmentId::${topicText.trim().toLowerCase().replaceAll(_topicWhitespaceRe, ' ')}';
   var hash = BigInt.parse('cbf29ce484222325', radix: 16);
   final prime = BigInt.parse('100000001b3', radix: 16);
   final mask = (BigInt.one << 64) - BigInt.one;
@@ -18,8 +20,10 @@ String topicKeyFor(String assessmentId, String topicText) {
 }
 
 /// Computes composite priority (0..100) for radar ordering.
-int priorityScore(Assessment a, DateTime refDate) {
-  final d = a.daysUntil(refDate);
+int priorityScore(Assessment a, DateTime refDate) =>
+    _priorityScoreForDays(a, a.daysUntil(refDate));
+
+int _priorityScoreForDays(Assessment a, int? d) {
   final urgencyBase = switch (d) {
     null => 28,
     < 0 => 0,
@@ -52,48 +56,74 @@ int priorityScore(Assessment a, DateTime refDate) {
 /// 3. Upcoming dated items (soonest, highest priority, title)
 /// 4. Undated items (`dateIso == null`)
 /// 5. Past / completed items (most recent first)
+/// Uses a Schwartzian transform so `dateIso` parsing, tier classification, and
+/// priority scoring run O(N) times instead of O(N log N).
 List<Assessment> sortForRadar(List<Assessment> items, DateTime refDate) {
-  int tierOf(Assessment a) {
-    final st = a.effectiveLifecycleState;
-    final isClosed = st == AssessmentLifecycleState.dismissed ||
-        st == AssessmentLifecycleState.submitted ||
-        st == AssessmentLifecycleState.archived ||
-        a.lifecycleState == AssessmentLifecycleState.graded ||
-        a.submissionStatus == SubmissionStatus.submitted ||
-        a.submissionStatus == SubmissionStatus.graded;
-    final d = a.daysUntil(refDate);
-    final isPast = d != null && d < 0;
-    if (isClosed || isPast) return 4;
-    if (st == AssessmentLifecycleState.conflicted) return 0;
-    if (a.isPinned) return 1;
-    if (d != null) return 2;
-    return 3;
-  }
+  if (items.length <= 1) return List<Assessment>.from(items);
 
-  final sorted = List<Assessment>.from(items);
-  sorted.sort((a, b) {
-    final ta = tierOf(a);
-    final tb = tierOf(b);
-    if (ta != tb) return ta.compareTo(tb);
+  final refUtc = DateTime.utc(refDate.year, refDate.month, refDate.day);
+  final decorated = List<({Assessment item, int tier, int? days, int priority})>.generate(
+    items.length,
+    (i) {
+      final a = items[i];
+      int? d;
+      if (a.dateIso != null) {
+        final parsed = DateTime.tryParse(a.dateIso!);
+        if (parsed != null) {
+          d = DateTime.utc(parsed.year, parsed.month, parsed.day)
+              .difference(refUtc)
+              .inDays;
+        }
+      }
+      final st = a.effectiveLifecycleState;
+      final isClosed = st == AssessmentLifecycleState.dismissed ||
+          st == AssessmentLifecycleState.submitted ||
+          st == AssessmentLifecycleState.archived ||
+          a.lifecycleState == AssessmentLifecycleState.graded ||
+          a.submissionStatus == SubmissionStatus.submitted ||
+          a.submissionStatus == SubmissionStatus.graded;
+      final int tier;
+      if (isClosed || (d != null && d < 0)) {
+        tier = 4;
+      } else if (st == AssessmentLifecycleState.conflicted) {
+        tier = 0;
+      } else if (a.isPinned) {
+        tier = 1;
+      } else if (d != null) {
+        tier = 2;
+      } else {
+        tier = 3;
+      }
+      return (
+        item: a,
+        tier: tier,
+        days: d,
+        priority: _priorityScoreForDays(a, d),
+      );
+    },
+    growable: false,
+  );
 
-    final da = a.daysUntil(refDate);
-    final db = b.daysUntil(refDate);
-    if (ta == 4) {
+  decorated.sort((a, b) {
+    if (a.tier != b.tier) return a.tier.compareTo(b.tier);
+
+    final da = a.days;
+    final db = b.days;
+    if (a.tier == 4) {
       if (da != null && db == null) return -1;
       if (da == null && db != null) return 1;
       if (da != null && db != null && da != db) return db.compareTo(da);
-      return a.title.compareTo(b.title);
+      return a.item.title.compareTo(b.item.title);
     }
     if (da != null && db != null && da != db) return da.compareTo(db);
     if (da != null && db == null) return -1;
     if (da == null && db != null) return 1;
 
-    final pa = priorityScore(a, refDate);
-    final pb = priorityScore(b, refDate);
-    if (pa != pb) return pb.compareTo(pa);
-    return a.title.compareTo(b.title);
+    if (a.priority != b.priority) return b.priority.compareTo(a.priority);
+    return a.item.title.compareTo(b.item.title);
   });
-  return sorted;
+
+  return [for (final entry in decorated) entry.item];
 }
 
 class ConflictAlert {

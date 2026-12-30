@@ -30,11 +30,7 @@ void showAssessmentInspectorSheet(BuildContext context, Assessment assessment) {
         decoration: BoxDecoration(
           color: ctx.obs.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(ObservatoryRadius.lg)),
-          border: Border(
-            top: BorderSide(color: ctx.obs.hairlineStrong),
-            left: BorderSide(color: ctx.obs.hairline),
-            right: BorderSide(color: ctx.obs.hairline),
-          ),
+          border: Border.all(color: ctx.obs.hairlineStrong),
         ),
         child: Column(
           children: [
@@ -76,11 +72,7 @@ void showChangeInspectorSheet(BuildContext context, ChangeEvent event) {
       decoration: BoxDecoration(
         color: ctx.obs.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(ObservatoryRadius.lg)),
-        border: Border(
-          top: BorderSide(color: ctx.obs.hairlineStrong),
-          left: BorderSide(color: ctx.obs.hairline),
-          right: BorderSide(color: ctx.obs.hairline),
-        ),
+        border: Border.all(color: ctx.obs.hairlineStrong),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

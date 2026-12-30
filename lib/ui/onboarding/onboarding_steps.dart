@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../settings/settings_theme_preview.dart';
 import '../shared/busy_label.dart';
 import '../shared/inline_error_banner.dart';
 
@@ -71,24 +72,20 @@ class OnboardingTermStep extends StatelessWidget {
           children: [
             Expanded(
               child: _ThemePreviewCard(
+                mode: AppThemeMode.solarDawn,
                 label: 'Dawn',
-                subtitle: 'Solar paper',
+                subtitle: 'Sunlit paper',
                 selected: themeMode == AppThemeMode.solarDawn,
-                previewBg: const Color(0xFFF6F7F4),
-                previewBorder: const Color(0xFFCBD5E1),
-                previewAccent: const Color(0xFF2563EB),
                 onTap: () => onSelectTheme(AppThemeMode.solarDawn),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: _ThemePreviewCard(
+                mode: AppThemeMode.obsidianNight,
                 label: 'Night',
                 subtitle: 'Pure black',
                 selected: themeMode != AppThemeMode.solarDawn,
-                previewBg: const Color(0xFF000000),
-                previewBorder: const Color(0xFF1E293B),
-                previewAccent: const Color(0xFF60A5FA),
                 onTap: () => onSelectTheme(AppThemeMode.obsidianNight),
               ),
             ),
@@ -108,7 +105,7 @@ class OnboardingTermStep extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(0, 44), shape: const StadiumBorder()),
+          style: TextButton.styleFrom(minimumSize: const Size(0, 48), shape: const StadiumBorder()),
           onPressed: savingTerm ? null : onSkip,
           child: const Text('Skip for now'),
         ),
@@ -235,7 +232,7 @@ class _DatePillButton extends StatelessWidget {
     final c = context.obs;
     return OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 44),
+        minimumSize: const Size(0, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         side: BorderSide(color: hasValue ? c.accent : c.hairline),
       ),
@@ -248,50 +245,53 @@ class _DatePillButton extends StatelessWidget {
 
 class _ThemePreviewCard extends StatelessWidget {
   const _ThemePreviewCard({
-    required this.label, required this.subtitle, required this.selected,
-    required this.previewBg, required this.previewBorder, required this.previewAccent, required this.onTap,
+    required this.mode, required this.label, required this.subtitle,
+    required this.selected, required this.onTap,
   });
+
+  final AppThemeMode mode;
   final String label, subtitle;
   final bool selected;
-  final Color previewBg, previewBorder, previewAccent;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
-    return Material(
-      color: selected ? c.accentSoft : c.surfaceElevated,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        onTap: onTap,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label theme, $subtitle',
+      child: Material(
+        color: selected ? c.accentSoft : c.surfaceElevated,
         borderRadius: BorderRadius.circular(15),
-        child: Container(
-          padding: const EdgeInsets.all(11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: selected ? c.accent : c.hairline, width: selected ? 1.5 : 1),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                height: 36,
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(color: previewBg, borderRadius: BorderRadius.circular(9), border: Border.all(color: previewBorder)),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(width: 8, decoration: BoxDecoration(color: previewAccent, borderRadius: BorderRadius.circular(4))),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(15),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: selected ? c.accent : c.hairline, width: selected ? 1.5 : 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ObservatoryThemePreviewThumbnail(mode: mode, height: 64),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: selected ? c.accent : c.ink),
+                      ),
+                    ),
+                    if (selected) Icon(Icons.check_circle_rounded, size: 15, color: c.accent),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: selected ? c.accent : c.ink))),
-                  if (selected) Icon(Icons.check_circle_rounded, size: 15, color: c.accent),
-                ],
-              ),
-              Text(subtitle, style: TextStyle(fontSize: 11, color: c.inkMuted)),
-            ],
+                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: c.inkMuted)),
+              ],
+            ),
           ),
         ),
       ),

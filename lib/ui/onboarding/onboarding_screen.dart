@@ -9,6 +9,7 @@ import '../../theme/tokens.dart';
 import '../import/timetable_import_dialog.dart';
 import '../shared/inline_error_banner.dart';
 import '../shared/moodle_credentials_fields.dart';
+import '../shared/observatory_haptics.dart';
 import 'onboarding_chrome.dart';
 import 'onboarding_steps.dart';
 
@@ -23,6 +24,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _step = 0;
+  int _stepDirection = 1;
   late final TextEditingController _termCtrl = TextEditingController(
     text: _defaultTermName(DateTime.now()),
   )..addListener(() {
@@ -110,7 +112,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           weekAAnchorIso: _startDateIso,
         );
       }
-      if (mounted) setState(() => _step = 1);
+      if (mounted) {
+        ObservatoryHaptics.selection();
+        setState(() {
+          _stepDirection = 1;
+          _step = 1;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _termError = formatUserError(e));
     } finally {
@@ -182,6 +190,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
 
+    final reduced = ObservatoryMotion.isReduced(context);
+
     return OnboardingScaffold(
       step: _step,
       themeMode: appState.themeMode,
@@ -190,6 +200,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         duration: ObservatoryMotion.resolve(context, ObservatoryMotion.standard),
         switchInCurve: ObservatoryMotion.enterCurve,
         switchOutCurve: ObservatoryMotion.exitCurve,
+        transitionBuilder: (child, animation) {
+          if (reduced) return child;
+          final isIncoming = child.key == ValueKey(_step);
+          final begin = Offset((isIncoming ? _stepDirection * 0.07 : -_stepDirection * 0.05), 0);
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(begin: begin, end: Offset.zero).animate(animation),
+              child: child,
+            ),
+          );
+        },
         child: KeyedSubtree(
           key: ValueKey(_step),
           child: switch (_step) {
@@ -202,7 +224,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               savingTerm: _savingTerm,
               onPickStartDate: () => _pickDate(isStart: true),
               onPickEndDate: () => _pickDate(isStart: false),
-              onSelectTheme: (m) => ref.read(settingsNotifierProvider.notifier).setTheme(m),
+              onSelectTheme: (m) {
+                ObservatoryHaptics.selection();
+                ref.read(settingsNotifierProvider.notifier).setTheme(m);
+              },
               onContinue: _saveTermAndNext,
               onSkip: _finish,
             ),
@@ -233,22 +258,36 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               onConnectMoodle: _connectMoodle,
               onConnectGoogle: _connectGoogle,
               onImportTimetable: () => showTimetableImport(context),
-              onBack: () => setState(() {
-                _step = 0;
-                _moodle.clearErrors();
-                _gmailError = null;
-              }),
-              onContinue: () => setState(() {
-                _step = 2;
-                _moodle.clearErrors();
-                _gmailError = null;
-              }),
+              onBack: () {
+                ObservatoryHaptics.selection();
+                setState(() {
+                  _stepDirection = -1;
+                  _step = 0;
+                  _moodle.clearErrors();
+                  _gmailError = null;
+                });
+              },
+              onContinue: () {
+                ObservatoryHaptics.selection();
+                setState(() {
+                  _stepDirection = 1;
+                  _step = 2;
+                  _moodle.clearErrors();
+                  _gmailError = null;
+                });
+              },
             ),
             _ => OnboardingReadyStep(
               termName: _termCtrl.text.trim(),
               appState: appState,
               finishing: _finishing,
-              onBack: () => setState(() => _step = 1),
+              onBack: () {
+                ObservatoryHaptics.selection();
+                setState(() {
+                  _stepDirection = -1;
+                  _step = 1;
+                });
+              },
               onOpenRadar: _finish,
             ),
           },

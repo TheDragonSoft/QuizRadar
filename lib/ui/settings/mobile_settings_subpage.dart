@@ -89,7 +89,12 @@ class _MobileSettingsSubpageState extends ConsumerState<MobileSettingsSubpage> {
             ),
           Expanded(
             child: ListView(
-              padding: EdgeInsets.fromLTRB(16, _statusMessage != null ? 0 : 12, 16, 36),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                _statusMessage != null ? 0 : 12,
+                16,
+                36 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 for (var i = 0; i < cards.length; i++) ...[
                   cards[i],

@@ -7,9 +7,12 @@ import 'package:quizradar/core/models/models.dart';
 import 'package:quizradar/platform/secure_store.dart';
 import 'package:quizradar/state/app_controller.dart';
 import 'package:quizradar/theme/tokens.dart';
+import 'package:quizradar/ui/settings/mobile_settings_view.dart';
+import 'package:quizradar/ui/settings/settings_appearance_card.dart';
 import 'package:quizradar/ui/settings/settings_ics_card.dart';
 import 'package:quizradar/ui/settings/settings_moodle_card.dart';
 import 'package:quizradar/ui/settings/settings_semesters_card.dart';
+import 'package:quizradar/ui/settings/settings_theme_preview.dart';
 
 class _MemSecrets extends SecureSecretStore {
   final _m = <String, String>{};
@@ -190,5 +193,182 @@ void main() {
     // Secret query token is stripped from displayed URL
     expect(find.text('https://cal.uni.edu/feed.ics'), findsOneWidget);
     expect(find.textContaining('SECRET999'), findsNothing);
+  });
+
+  testWidgets('v8.1 Mobile Onboarding: 3-second copy, theme previews, and directional transitions at 360x800 1.3x', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final store = InMemoryStore();
+    addTearDown(store.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          secureStoreProvider.overrideWithValue(_MemSecrets()),
+        ],
+        child: const MediaQuery(
+          data: MediaQueryData(
+            size: Size(360, 800),
+            textScaler: TextScaler.linear(1.3),
+            disableAnimations: true,
+          ),
+          child: QuizRadarApp(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('Every quiz and deadline, in one calm view.'), findsOneWidget);
+    expect(find.text('Syncs Moodle, Gmail, ICS, and your timetable locally on this device.'), findsOneWidget);
+    expect(find.byType(ObservatoryThemePreviewThumbnail), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+
+    // Toggle Dawn theme and advance forward -> Step 2 -> back -> Step 1
+    await tester.ensureVisible(find.text('Dawn'));
+    await tester.tap(find.text('Dawn'));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Step 2 / 3'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Back'));
+    await tester.tap(find.text('Back'));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Step 1 / 3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('v8.1 MobileSettingsHub: Dawn foreground contrast, live status pills, and scroll-to-top at 360x800 1.3x', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var nonce = 0;
+    final recentRun = SyncRun(
+      id: 'run_1',
+      source: 'moodle',
+      status: SyncRunStatus.succeeded,
+      startedAtIso: DateTime.now().subtract(const Duration(minutes: 4)).toIso8601String(),
+      finishedAtIso: DateTime.now().subtract(const Duration(minutes: 4)).toIso8601String(),
+    );
+    final baseState = AppState(
+      themeMode: AppThemeMode.solarDawn,
+      moodleConnected: true,
+      gmailConnected: true,
+      autoSyncMinutes: 30,
+      recentSyncRuns: [recentRun],
+    );
+
+    late StateSetter setOuterState;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildObservatoryTheme(AppThemeMode.solarDawn),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 800),
+              textScaler: TextScaler.linear(1.3),
+              disableAnimations: true,
+            ),
+            child: StatefulBuilder(
+              builder: (_, setState) {
+                setOuterState = setState;
+                return Scaffold(
+                  body: MobileSettingsHub(
+                    appState: baseState,
+                    scrollToTopNonce: nonce,
+                    appearanceCard: SettingsAppearanceCard(
+                      currentMode: AppThemeMode.solarDawn,
+                      onSelect: (_) {},
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Dawn header foreground uses dark ink (>= 12:1 contrast)
+    final settingsTitle = tester.widget<Text>(find.text('Settings').first);
+    expect(settingsTitle.style?.color, ObservatoryColors.solarDawn.ink);
+
+    // Authentic mobile theme previews in SettingsAppearanceCard
+    expect(find.byType(ObservatoryThemePreviewThumbnail), findsNWidgets(2));
+
+    // Honest live status pills
+    expect(find.text('2 connected'), findsOneWidget);
+    expect(find.text('Every 30m'), findsOneWidget);
+    expect(find.textContaining('Synced 4m ago'), findsOneWidget);
+
+    // Scroll down then trigger scrollToTopNonce
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -240));
+    await tester.pumpAndSettle();
+    setOuterState(() => nonce = 1);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('v8.1 MobileSettingsHub shows Reconnect + Not synced yet when connected, and Local-only when disconnected', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Widget buildHub(AppState state) => ProviderScope(
+      child: MaterialApp(
+        theme: buildObservatoryTheme(AppThemeMode.obsidianNight),
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 800),
+            disableAnimations: true,
+          ),
+          child: Scaffold(
+            body: MobileSettingsHub(
+              appState: state,
+              appearanceCard: SettingsAppearanceCard(
+                currentMode: AppThemeMode.obsidianNight,
+                onSelect: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    const expiredState = AppState(
+      themeMode: AppThemeMode.obsidianNight,
+      moodleConnected: true,
+      moodleAuthExpired: true,
+      autoSyncMinutes: 0,
+    );
+    await tester.pumpWidget(buildHub(expiredState));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reconnect'), findsOneWidget);
+    expect(find.text('Manual'), findsOneWidget);
+    expect(find.text('Not synced yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    const localOnlyState = AppState(
+      themeMode: AppThemeMode.obsidianNight,
+      autoSyncMinutes: 0,
+    );
+    await tester.pumpWidget(buildHub(localOnlyState));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not connected'), findsOneWidget);
+    expect(find.text('Local-only'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -9,6 +9,7 @@ import 'package:quizradar/core/ai/timetable_ocr_parser.dart';
 import 'package:quizradar/core/models/models.dart';
 import 'package:quizradar/theme/tokens.dart';
 import 'package:quizradar/ui/import/timetable_import_scaffold.dart';
+import 'package:quizradar/ui/shared/observatory_ui.dart';
 
 Future<void> _loadRealFonts() async {
   Future<void> loadFamily(String family, List<String> paths) async {
@@ -216,5 +217,79 @@ void main() {
     for (final (name, _, _, _) in configs) {
       expect(File('${outDir.path}/$name.png').existsSync(), isTrue);
     }
+  });
+
+  testWidgets('v8.1 Mobile Timetable Import sheet: 3-step bar, OcrPreviewSkeleton, sticky CTA, and 48dp buttons at 360x800 1.3x', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Widget buildSheet({bool extracting = false, bool withResult = false}) => MaterialApp(
+      theme: buildObservatoryTheme(AppThemeMode.solarDawn),
+      home: MediaQuery(
+        data: const MediaQueryData(
+          size: Size(360, 800),
+          textScaler: TextScaler.linear(1.3),
+          disableAnimations: true,
+        ),
+        child: Scaffold(
+          body: Builder(
+            builder: (ctx) => TimetableImportScaffold(
+              isSheet: true,
+              title: 'Import timetable',
+              subtitle: 'On-device import',
+              bodyCopy: 'Runs locally on this device.',
+              isSharedSource: false,
+              picking: false,
+              extracting: extracting,
+              applying: false,
+              showOffReadCta: false,
+              isImageOnlyPicker: true,
+              result: withResult ? sampleResult : null,
+              scoredSlots: withResult ? sampleResult.effectiveScoredSlots : null,
+              onRemoveSlot: (_) {},
+              onEditSlotRoom: (_) {},
+              onReadOnDevice: () {},
+              onPickFile: () {},
+              onRetry: () {},
+              onCancel: () {},
+              onApply: () {},
+              accentColor: ctx.obs.accent,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Step 1: Pick with sticky "Choose timetable image" CTA
+    await tester.pumpWidget(buildSheet());
+    await tester.pumpAndSettle();
+    expect(find.text('1. Pick'), findsOneWidget);
+    expect(find.text('2. Scan'), findsOneWidget);
+    expect(find.text('3. Review'), findsOneWidget);
+    expect(find.text('Choose timetable image'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Step 2: Scan with OcrPreviewSkeleton
+    await tester.pumpWidget(buildSheet(extracting: true));
+    await tester.pump();
+    expect(find.byType(OcrPreviewSkeleton), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Step 3: Review with "Import N classes" summary and >= 48dp edit/remove buttons
+    await tester.pumpWidget(buildSheet(withResult: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Import 3 classes'), findsOneWidget);
+    expect(find.text('Needs review (1)'), findsOneWidget);
+    expect(find.text('Ready to import (2)'), findsOneWidget);
+
+    final editBtnSize = tester.getSize(find.byTooltip('Edit room for Database Systems').first);
+    final removeBtnSize = tester.getSize(find.byTooltip('Remove Database Systems slot').first);
+    expect(editBtnSize.width, greaterThanOrEqualTo(48));
+    expect(editBtnSize.height, greaterThanOrEqualTo(48));
+    expect(removeBtnSize.width, greaterThanOrEqualTo(48));
+    expect(removeBtnSize.height, greaterThanOrEqualTo(48));
+    expect(tester.takeException(), isNull);
   });
 }

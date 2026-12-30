@@ -197,7 +197,7 @@ class OnboardingTabletChrome extends StatelessWidget {
   }
 }
 
-/// Mobile Full-Screen Starry Observatory Onboarding (`< 600px`).
+/// Mobile Full-Screen Celestial Observatory Onboarding (`< 600px`).
 class OnboardingMobileChrome extends StatelessWidget {
   const OnboardingMobileChrome({
     super.key, required this.step, required this.themeMode,
@@ -213,8 +213,10 @@ class OnboardingMobileChrome extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.obs;
     final dark = ObservatoryColors.obsidianNight;
-    final isDark = themeMode != AppThemeMode.solarDawn;
+    final isDawn = themeMode == AppThemeMode.solarDawn;
+    final fg = ObservatorySkyTokens.headerForeground(themeMode);
     final topPad = MediaQuery.paddingOf(context).top;
+    final progressDuration = ObservatoryMotion.resolve(context, ObservatoryMotion.standard);
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(18, topPad + 18, 18, MediaQuery.paddingOf(context).bottom + 28),
@@ -223,46 +225,45 @@ class OnboardingMobileChrome extends StatelessWidget {
         children: [
           Row(
             children: [
-              ObservatoryEmblem(mode: themeMode, size: 34, onDarkSky: true),
+              ObservatoryEmblem(mode: themeMode, size: 34, onDarkSky: !isDawn),
               const SizedBox(width: 10),
-              Expanded(
-                child: Text('QuizRadar', style: ObservatoryType.display(context, size: 23, color: Colors.white)),
-              ),
+              Expanded(child: Text('QuizRadar', style: ObservatoryType.display(context, size: 23, color: fg))),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.22),
+                  color: ObservatorySkyTokens.headerPillFill(themeMode),
                   borderRadius: ObservatoryRadius.pill,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
+                  border: Border.all(color: ObservatorySkyTokens.headerPillBorder(themeMode)),
                 ),
-                child: Text(
-                  'Step ${step + 1} / 3',
-                  style: ObservatoryType.mono(context, size: 11, color: Colors.white, weight: FontWeight.w700),
-                ),
+                child: Text('Step ${step + 1} / 3', style: ObservatoryType.mono(context, size: 11, color: fg, weight: FontWeight.w700)),
               ),
             ],
           ),
           const SizedBox(height: 16),
           Text(
-            'Every exam & class — locked on your radar.',
-            style: ObservatoryType.display(context, size: 22, color: Colors.white).copyWith(height: 1.2),
+            'Every quiz and deadline, in one calm view.',
+            style: ObservatoryType.display(context, size: 22, color: fg).copyWith(height: 1.2),
           ),
           const SizedBox(height: 6),
           Text(
-            'Local-first Moodle, Gmail, ICS, and offline timetable sync.',
-            style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.80)),
+            'Syncs Moodle, Gmail, ICS, and your timetable locally on this device.',
+            style: TextStyle(fontSize: 13, height: 1.4, color: isDawn ? c.inkSecondary : dark.inkSecondary),
           ),
           const SizedBox(height: 16),
           Row(
             children: [
               for (var i = 0; i < 3; i++)
                 Expanded(
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: progressDuration,
+                    curve: ObservatoryMotion.springCurve,
                     height: 4,
                     margin: EdgeInsets.only(right: i < 2 ? 7 : 0),
                     decoration: BoxDecoration(
                       borderRadius: ObservatoryRadius.pill,
-                      color: i <= step ? ObservatorySkyTokens.goldPillFill : Colors.white.withValues(alpha: 0.24),
+                      color: i <= step
+                          ? (isDawn ? c.solarGold : ObservatorySkyTokens.goldPillFill)
+                          : (isDawn ? c.hairlineStrong : Colors.white.withValues(alpha: 0.24)),
                     ),
                   ),
                 ),
@@ -270,16 +271,16 @@ class OnboardingMobileChrome extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Container(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: isDark ? dark.surface.withValues(alpha: 0.92) : c.surface.withValues(alpha: 0.96),
+              color: isDawn ? c.surface : dark.surface.withValues(alpha: 0.94),
               borderRadius: ObservatoryRadius.sheet,
-              border: Border.all(color: isDark ? dark.dockBorder : c.hairline),
+              border: Border.all(color: isDawn ? c.hairline : dark.dockBorder),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.08),
-                  blurRadius: 28,
-                  offset: const Offset(0, 14),
+                  color: Colors.black.withValues(alpha: isDawn ? 0.06 : 0.50),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
                 ),
               ],
             ),

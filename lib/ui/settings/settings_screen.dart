@@ -63,6 +63,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             appState: appState,
             statusBanner: statusBanner,
             appearanceCard: appearanceCard,
+            scrollToTopNonce: widget.scrollToTopNonce,
             onSync: () => ref.read(syncNotifierProvider.notifier).syncAllSources(),
           );
         }

@@ -246,8 +246,11 @@ class TimetableResultPreview extends StatelessWidget {
         ],
         if (reviewSlots.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text('Needs review (${reviewSlots.length})',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.high)),
+          Row(children: [
+            Icon(Icons.warning_amber_rounded, size: 15, color: c.high),
+            const SizedBox(width: 6),
+            Text('Needs review (${reviewSlots.length})', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.high)),
+          ]),
           const SizedBox(height: 6),
           for (final s in reviewSlots.take(10))
             TimetableSlotPreviewRow(
@@ -259,8 +262,11 @@ class TimetableResultPreview extends StatelessWidget {
         ],
         if (verifiedSlots.isNotEmpty && reviewSlots.length < 10) ...[
           const SizedBox(height: 10),
-          Text('Ready to import (${verifiedSlots.length})',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.inkMuted)),
+          Row(children: [
+            Icon(Icons.check_circle_outline_rounded, size: 15, color: c.calm),
+            const SizedBox(width: 6),
+            Text('Ready to import (${verifiedSlots.length})', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.calm)),
+          ]),
           const SizedBox(height: 6),
           for (final s in verifiedSlots.take(10 - reviewSlots.length))
             TimetableSlotPreviewRow(

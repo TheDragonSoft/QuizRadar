@@ -7,6 +7,7 @@ import '../../core/ai/vision_extractor.dart';
 import '../../core/models/models.dart';
 import '../../theme/tokens.dart';
 import '../shared/observatory_ui.dart';
+import 'timetable_import_chrome.dart';
 import 'timetable_import_preview.dart';
 
 /// Pure layout scaffold for the adaptive timetable import dialog/sheet.
@@ -70,6 +71,8 @@ class TimetableImportScaffold extends StatelessWidget {
   final VoidCallback onApply;
   final Color accentColor;
 
+  int get _activeStep => result != null ? 2 : (extracting ? 1 : 0);
+
   @override
   Widget build(BuildContext context) {
     final c = context.obs;
@@ -79,15 +82,10 @@ class TimetableImportScaffold extends StatelessWidget {
               ? 'Reading file…'
               : (activeBytes != null
                     ? 'Choose another image'
-                    : (isImageOnlyPicker
-                          ? 'Choose screenshot'
-                          : 'Choose image or PDF')));
-    final applyLabel = applying
-        ? 'Saving…'
-        : (commitMode == TimetableCommitMode.merge
-              ? 'Merge schedule'
-              : 'Replace schedule');
-    final hasSlots = (scoredSlots ?? result?.effectiveScoredSlots ?? const []).isNotEmpty;
+                    : (isSheet
+                          ? 'Choose timetable image'
+                          : (isImageOnlyPicker ? 'Choose screenshot' : 'Choose image or PDF'))));
+    final slotCount = (scoredSlots ?? result?.effectiveScoredSlots ?? const []).length;
 
     return Column(
       mainAxisSize: isSheet ? MainAxisSize.max : MainAxisSize.min,
@@ -99,57 +97,43 @@ class TimetableImportScaffold extends StatelessWidget {
               width: 36,
               height: 4,
               margin: const EdgeInsets.only(top: 10, bottom: 4),
-              decoration: BoxDecoration(
-                color: c.hairlineStrong,
-                borderRadius: ObservatoryRadius.pill,
-              ),
+              decoration: BoxDecoration(color: c.hairlineStrong, borderRadius: ObservatoryRadius.pill),
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(22, 16, 22, 8),
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 8),
           child: Text(title, style: Theme.of(context).textTheme.titleLarge),
         ),
+        if (isSheet)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 10),
+            child: MobileImportStepBar(activeStep: _activeStep),
+          ),
         if (isSheet)
           Expanded(child: _buildScrollBody(context, c, pickLabel))
         else
           Flexible(child: _buildScrollBody(context, c, pickLabel)),
         Divider(height: 1, color: c.hairline),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: applying ? null : onCancel,
-                child: const Text('Cancel'),
-              ),
-              if (result != null) ...[
-                const SizedBox(width: 8),
-                Flexible(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                    onPressed: (applying || !hasSlots) ? null : onApply,
-                    child: Text(
-                      applyLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
+        TimetableImportFooterBar(
+          isSheet: isSheet,
+          hasResult: result != null,
+          slotCount: slotCount,
+          commitMode: commitMode,
+          showOffReadCta: showOffReadCta,
+          picking: picking,
+          extracting: extracting,
+          applying: applying,
+          pickLabel: pickLabel,
+          onCancel: onCancel,
+          onApply: onApply,
+          onPickFile: onPickFile,
+          onReadOnDevice: onReadOnDevice,
         ),
       ],
     );
   }
 
-  Widget _buildScrollBody(
-    BuildContext context,
-    ObservatoryColors c,
-    String pickLabel,
-  ) {
+  Widget _buildScrollBody(BuildContext context, ObservatoryColors c, String pickLabel) {
     final pickIcon = (picking || extracting)
         ? ObservatorySpinner(size: 16, color: c.accent)
         : const Icon(Icons.upload_file_rounded, size: 18);
@@ -161,14 +145,7 @@ class TimetableImportScaffold extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (result == null) ...[
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: accentColor,
-              ),
-            ),
+            Text(subtitle, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: accentColor)),
             const SizedBox(height: 6),
             Text(bodyCopy, style: Theme.of(context).textTheme.bodySmall),
           ] else
@@ -179,11 +156,7 @@ class TimetableImportScaffold extends StatelessWidget {
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: accentColor,
-                    ),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: accentColor),
                   ),
                 ),
                 TextButton.icon(
@@ -202,13 +175,13 @@ class TimetableImportScaffold extends StatelessWidget {
               isSharedSource: isSharedSource,
             ),
           ],
-          if (result == null) ...[
+          if (result == null && (!isSheet || (error != null && activeBytes != null))) ...[
             const SizedBox(height: 14),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (showOffReadCta)
+                if (!isSheet && showOffReadCta)
                   FilledButton.icon(
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                     onPressed: extracting ? null : onReadOnDevice,
@@ -217,16 +190,12 @@ class TimetableImportScaffold extends StatelessWidget {
                         : const Icon(Icons.document_scanner_outlined, size: 18),
                     label: Text(extracting ? 'Reading…' : 'Read on device'),
                   )
-                else
+                else if (!isSheet)
                   FilledButton.icon(
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                     onPressed: (picking || extracting) ? null : onPickFile,
                     icon: pickIcon,
-                    label: Text(
-                      pickLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    label: Text(pickLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 if (onPastePath != null && !extracting)
                   OutlinedButton.icon(
@@ -253,10 +222,7 @@ class TimetableImportScaffold extends StatelessWidget {
             const SizedBox(height: 12),
             Semantics(
               liveRegion: true,
-              child: Text(
-                error!,
-                style: TextStyle(fontSize: 13, color: c.critical),
-              ),
+              child: Text(error!, style: TextStyle(fontSize: 13, color: c.critical)),
             ),
           ],
           if (result != null) ...[

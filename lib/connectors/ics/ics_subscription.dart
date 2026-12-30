@@ -14,6 +14,9 @@ class IcsFeedSubscription {
     this.lastSyncedIso,
     this.lastItemCount = 0,
     this.lastError,
+    this.etag,
+    this.lastModified,
+    this.contentSha256,
   });
 
   final String id;
@@ -24,6 +27,9 @@ class IcsFeedSubscription {
   final String? lastSyncedIso;
   final int lastItemCount;
   final String? lastError;
+  final String? etag;
+  final String? lastModified;
+  final String? contentSha256;
 
   /// Safe display URL with query strings/tokens stripped (`UC-06.4`).
   String get safeDisplayUrl => stripQueryForDisplay(url);
@@ -48,6 +54,10 @@ class IcsFeedSubscription {
     int? lastItemCount,
     String? lastError,
     bool clearError = false,
+    String? etag,
+    String? lastModified,
+    String? contentSha256,
+    bool clearCache = false,
   }) => IcsFeedSubscription(
     id: id,
     label: label ?? this.label,
@@ -57,6 +67,9 @@ class IcsFeedSubscription {
     lastSyncedIso: lastSyncedIso ?? this.lastSyncedIso,
     lastItemCount: lastItemCount ?? this.lastItemCount,
     lastError: clearError ? null : (lastError ?? this.lastError),
+    etag: clearCache ? null : (etag ?? this.etag),
+    lastModified: clearCache ? null : (lastModified ?? this.lastModified),
+    contentSha256: clearCache ? null : (contentSha256 ?? this.contentSha256),
   );
 
   Map<String, dynamic> toJson() => {
@@ -68,6 +81,9 @@ class IcsFeedSubscription {
     'lastSyncedIso': lastSyncedIso,
     'lastItemCount': lastItemCount,
     'lastError': lastError,
+    if (etag != null) 'etag': etag,
+    if (lastModified != null) 'lastModified': lastModified,
+    if (contentSha256 != null) 'contentSha256': contentSha256,
   };
 
   factory IcsFeedSubscription.fromJson(Map<String, dynamic> json) =>
@@ -80,6 +96,9 @@ class IcsFeedSubscription {
         lastSyncedIso: json['lastSyncedIso'] as String?,
         lastItemCount: (json['lastItemCount'] as num?)?.toInt() ?? 0,
         lastError: json['lastError'] as String?,
+        etag: json['etag'] as String?,
+        lastModified: json['lastModified'] as String?,
+        contentSha256: json['contentSha256'] as String?,
       );
 
   static List<IcsFeedSubscription> decodeList(
@@ -121,9 +140,11 @@ class IcsSubscriptionSyncResult {
     required this.payload,
     required this.updatedSubscriptions,
     this.recurringSlots = const [],
+    this.unchangedFeedCount = 0,
   });
 
   final SyncPayload payload;
   final List<IcsFeedSubscription> updatedSubscriptions;
   final List<ScheduleSlot> recurringSlots;
+  final int unchangedFeedCount;
 }

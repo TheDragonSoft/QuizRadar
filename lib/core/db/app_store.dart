@@ -44,6 +44,7 @@ abstract class AppStore {
 
   Future<List<ScheduleSlot>> loadSlots({String? semesterId});
   Future<void> saveSlot(ScheduleSlot slot);
+  Future<void> saveSlots(List<ScheduleSlot> slots);
   Future<void> replaceAllSlots(List<ScheduleSlot> slots, {String? semesterId});
   Future<void> deleteSlot(String id);
 

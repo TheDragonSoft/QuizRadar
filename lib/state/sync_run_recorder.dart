@@ -123,6 +123,17 @@ class SyncRunRecorder {
 
       final safeErrors = [for (final e in res.payload.errors) SyncRun.sanitizeErrorMessage(e) ?? e];
       errors.addAll(safeErrors);
+      final hasIncomingWork = res.payload.assessments.isNotEmpty ||
+          res.payload.cancelledExternalIds.isNotEmpty ||
+          res.recurringSlots.isNotEmpty;
+      if (!hasIncomingWork) {
+        await recordRun(
+          runId: runId, source: 'ics', startedIso: startedIso,
+          safeErrors: safeErrors, fetched: 0, changes: 0,
+        );
+        return res.updatedSubscriptions;
+      }
+
       final rec = await reconciler.reconcileAndPersist(
         db: db, semesterId: activeSemId, incoming: res.payload.assessments,
         nowUtc: nowUtc, cancelledExternalIds: res.payload.cancelledExternalIds,
@@ -131,9 +142,11 @@ class SyncRunRecorder {
       newChanges.addAll(rec.conflictChanges);
       if (res.recurringSlots.isNotEmpty) {
         final sigs = slots.map((s) => '${s.courseId}|${s.dedupeSignature}').toSet();
-        for (final slot in res.recurringSlots) {
-          if (sigs.add('${slot.courseId}|${slot.dedupeSignature}')) await db.saveSlot(slot);
-        }
+        final newSlots = [
+          for (final slot in res.recurringSlots)
+            if (sigs.add('${slot.courseId}|${slot.dedupeSignature}')) slot,
+        ];
+        if (newSlots.isNotEmpty) await db.saveSlots(newSlots);
       }
       await recordRun(
         runId: runId, source: 'ics', startedIso: startedIso,

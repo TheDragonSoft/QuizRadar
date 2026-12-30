@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../connectors/drive_sync/drive_sync_cache.dart';
 import '../connectors/gmail/gmail_client.dart';
 import '../connectors/moodle/moodle_client.dart';
 import '../core/db/app_store.dart';
@@ -200,8 +201,12 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     }
     String? email;
     try {
+      final prevEmail = await _db.getConfig('gmail_email');
       email = await _gmail.fetchProfileEmail(pair.accessToken);
       if (email != null && email.isNotEmpty) {
+        if (prevEmail != null && prevEmail.isNotEmpty && prevEmail != email) {
+          await _db.deleteConfig(DriveSyncCache.configKey);
+        }
         await _db.setConfig('gmail_email', email);
       }
     } catch (_) {
@@ -228,6 +233,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     await _db.deleteConfig('gmail_last_epoch');
     await _db.deleteConfig('gmail_seen_ids');
     await _db.deleteConfig('gmail_baseline_done');
+    await _db.deleteConfig(DriveSyncCache.configKey);
     await _clearSourceAuthExpired('gmail');
     var removed = 0;
     if (removeGmailOnlyItems) {

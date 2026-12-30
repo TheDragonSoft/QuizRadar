@@ -63,7 +63,7 @@
 - **Main Success Scenario:**
   1. System fetches & parses `.ics` payload (`UC-06.6`) with 15s timeout and validates it contains `BEGIN:VCALENDAR`.
   2. Displays compact preview: `"Found 12 assessments and 4 recurring classes."` Student confirms whether to import assessments only (default) or also recurring class slots.
-  3. For remote URLs: persists feed subscription (`id`, `label`, `url`, `enabled: true`, `lastSyncedIso`) and reconciles events with `isBaseline = true`.
+  3. For remote URLs: persists feed subscription (`id`, `label`, `url`, `enabled: true`, `lastSyncedIso`, plus optional non-secret HTTP cache validators `etag`, `lastModified`, `contentSha256`) and reconciles events with `isBaseline = true`.
   4. For local `.ics` files: runs one-time import & reconciliation cleanly.
 - **Exception / Failure Paths:**
   - **E1 (Not a valid ICS file / HTML login page):** Shows `"This link didn't return a valid .ics calendar file."`
@@ -85,10 +85,12 @@
 - **Actors:** System (Primary)
 - **Trigger / Entry Points:** ICS feed sync or local `.ics` import.
 - **Main Success Scenario:**
-  1. Unfolds RFC 5545 multi-line continuations (`\r\n ` / `\r\n\t`) and decodes escaped commas/newlines (`\,`, `\n`).
-  2. Resolves `DTSTART` / `DTEND` accurately across UTC (`Z`), IANA `TZID`, Windows timezone aliases (e.g., `Egypt Standard Time`, `Eastern Standard Time`), and DST transitions into local date & 24h time.
-  3. **All-Day Event Honesty (`INV-01`):** `VALUE=DATE` sets `dateIso` and strictly keeps `startTime = null`, `endTime = null` (never fabricates `00:00`).
-  4. Expands `RRULE` (`FREQ=WEEKLY`, `BYDAY`, `UNTIL`, `COUNT`, respecting `EXDATE`) bounded strictly to the active `Semester` date window (or next 180 days if semester dates unset).
-  5. Detects `STATUS:CANCELLED` events and flags matching evidence as cancelled/conflicted rather than leaving stale exams active.
-  6. Matches course codes/names in `SUMMARY` / `CATEGORIES` / `DESCRIPTION` and routes assessments into `ReconciliationEngine` (`UC-08.3`) so a Moodle ICS feed + Moodle API never produce duplicate assessments!
-- **Verification:** `test/corpus/ics_corpus_benchmark_test.dart` (10+ Gold Corpus fixtures).
+  1. Sends conditional HTTP headers (`Accept-Encoding: gzip`, `If-None-Match: <etag>`, `If-Modified-Since: <lastModified>`) when cached validators are present. On **HTTP 304 Not Modified**, skips parsing and reconciliation completely, updates `lastSyncedIso`, preserves `lastItemCount`/cache validators, clears `lastError`, and increments `unchangedFeedCount`.
+  2. On HTTP 200, computes SHA-256 of the response body (`contentSha256`). If it matches the stored hash (for servers without ETag/304 support), skips parsing and reconciliation while refreshing `lastSyncedIso` and response `ETag`/`Last-Modified`. When all enabled feeds are unchanged (0 incoming assessments, cancellations, or recurring slots), `SyncRunRecorder` skips `reconcileAndPersist` completely (0 DB assessment/evidence reads & writes) and batches any new recurring slots.
+  3. Unfolds RFC 5545 multi-line continuations (`\r\n ` / `\r\n\t`) and decodes escaped commas/newlines (`\,`, `\n`).
+  4. Resolves `DTSTART` / `DTEND` accurately across UTC (`Z`), IANA `TZID`, Windows timezone aliases (e.g., `Egypt Standard Time`, `Eastern Standard Time`), and DST transitions into local date & 24h time.
+  5. **All-Day Event Honesty (`INV-01`):** `VALUE=DATE` sets `dateIso` and strictly keeps `startTime = null`, `endTime = null` (never fabricates `00:00`).
+  6. Expands `RRULE` (`FREQ=WEEKLY`, `BYDAY`, `UNTIL`, `COUNT`, respecting `EXDATE`) bounded strictly to the active `Semester` date window (or next 180 days if semester dates unset).
+  7. Detects `STATUS:CANCELLED` events and flags matching evidence as cancelled/conflicted rather than leaving stale exams active.
+  8. Matches course codes/names in `SUMMARY` / `CATEGORIES` / `DESCRIPTION` and routes assessments into `ReconciliationEngine` (`UC-08.3`) so a Moodle ICS feed + Moodle API never produce duplicate assessments!
+- **Verification:** `test/suites/corpus/ics_corpus_benchmark_suite.dart` (10+ Gold Corpus fixtures), `test/suites/connectors/ics_drive_caching_perf_suite.dart`.

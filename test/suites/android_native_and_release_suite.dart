@@ -547,4 +547,35 @@ void main() {
       expect(find.text('Download update'), findsOneWidget);
     });
   });
+
+  group('Android release build R8 & ProGuard configuration', () {
+    test('build.gradle.kts enables R8 minification and resource shrinking', () {
+      final gradleFile = File('android/app/build.gradle.kts');
+      expect(gradleFile.existsSync(), isTrue);
+      final contents = gradleFile.readAsStringSync();
+
+      expect(contents, contains('isMinifyEnabled = true'));
+      expect(contents, contains('isShrinkResources = true'));
+      expect(contents, contains('proguard-android-optimize.txt'));
+      expect(contents, contains('"proguard-rules.pro"'));
+    });
+
+    test('proguard-rules.pro exists with critical keep rules', () {
+      final proguardFile = File('android/app/proguard-rules.pro');
+      expect(proguardFile.existsSync(), isTrue);
+      final rules = proguardFile.readAsStringSync();
+
+      expect(rules, contains('-keep class com.quizradar.app.**'));
+      expect(rules, contains('-keep class io.flutter.app.**'));
+      expect(rules, contains('-keep class io.flutter.plugin.**'));
+      expect(rules, contains('-keep class io.flutter.util.**'));
+      expect(rules, contains('-keep class io.flutter.view.**'));
+      expect(rules, contains('-keep class com.google.mlkit.**'));
+      expect(rules, contains('-keep class com.google.android.gms.**'));
+      expect(rules, contains('-keep class com.dexterous.**'));
+      expect(rules, contains('-keep class androidx.security.crypto.**'));
+      expect(rules, contains('-keep class com.google.crypto.tink.**'));
+      expect(rules, contains('-keep class com.tekartik.sqflite.**'));
+    });
+  });
 }

@@ -57,6 +57,16 @@ android {
 
     buildTypes {
         release {
+            // Enable R8 code shrinking, obfuscation, and resource shrinking for smaller, faster APKs.
+            // ABI filtering is controlled by Flutter's --target-platform / --split-per-abi flags
+            // (CI builds arm64-v8a for LiteRT-LM compatibility).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+
             // Uses CI/local release keystore when configured; falls back cleanly to
             // debug signing for local dev builds and forks without secrets.
             signingConfig = if (hasReleaseKeystore) {

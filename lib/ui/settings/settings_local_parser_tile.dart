@@ -3,15 +3,19 @@ import 'package:flutter/material.dart';
 import '../../core/ai/local_parser_service.dart';
 import '../../theme/tokens.dart';
 
-/// Single curated local GGUF parser tier tile with explicit selection pill,
-/// accessible progress indicator, and import/select/delete controls.
+/// Single curated offline GGUF parser tier tile with one-tap download progress,
+/// cancel control, selection pill, and import/delete actions.
 class SettingsLocalParserTile extends StatelessWidget {
   const SettingsLocalParserTile({
     super.key,
     required this.entry,
     required this.isSelected,
     required this.isBusy,
+    required this.isDownloading,
     required this.anyBusy,
+    required this.progressPercent,
+    required this.onDownload,
+    required this.onCancelDownload,
     required this.onSelect,
     required this.onImport,
     required this.onDelete,
@@ -20,7 +24,11 @@ class SettingsLocalParserTile extends StatelessWidget {
   final LocalParserInstallState entry;
   final bool isSelected;
   final bool isBusy;
+  final bool isDownloading;
   final bool anyBusy;
+  final int progressPercent;
+  final VoidCallback onDownload;
+  final VoidCallback onCancelDownload;
   final VoidCallback onSelect;
   final VoidCallback onImport;
   final VoidCallback onDelete;
@@ -30,7 +38,7 @@ class SettingsLocalParserTile extends StatelessWidget {
     final c = context.obs;
     final model = entry.model;
     final badgeText = entry.installed
-        ? (isSelected ? 'Selected · Stored' : 'Stored')
+        ? (isSelected ? 'Ready · Selected' : 'Installed')
         : (isSelected ? 'Selected · ${model.sizeLabel}' : model.sizeLabel);
 
     return Container(
@@ -97,7 +105,38 @@ class SettingsLocalParserTile extends StatelessWidget {
             style: TextStyle(fontSize: 12, color: c.inkMuted, height: 1.3),
           ),
           const SizedBox(height: 8),
-          if (isBusy)
+          if (isDownloading)
+            Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: ObservatoryRadius.pill,
+                    child: LinearProgressIndicator(
+                      value: progressPercent > 0 ? progressPercent / 100 : null,
+                      minHeight: 6,
+                      semanticsLabel: 'Downloading ${model.name}',
+                      semanticsValue: '$progressPercent%',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '$progressPercent%',
+                  style: ObservatoryType.mono(
+                    context,
+                    size: 12,
+                    weight: FontWeight.w600,
+                    color: c.ink,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                TextButton(
+                  onPressed: onCancelDownload,
+                  child: const Text('Cancel'),
+                ),
+              ],
+            )
+          else if (isBusy)
             ClipRRect(
               borderRadius: ObservatoryRadius.pill,
               child: LinearProgressIndicator(
@@ -110,7 +149,13 @@ class SettingsLocalParserTile extends StatelessWidget {
               spacing: 8,
               runSpacing: 6,
               children: [
-                if (!isSelected)
+                if (!entry.installed && model.downloadUrl != null)
+                  FilledButton.tonalIcon(
+                    onPressed: anyBusy ? null : onDownload,
+                    icon: const Icon(Icons.download_rounded, size: 16),
+                    label: Text('Download (${model.sizeLabel})'),
+                  ),
+                if (entry.installed && !isSelected)
                   FilledButton.tonalIcon(
                     onPressed: anyBusy ? null : onSelect,
                     icon: const Icon(Icons.check_circle_outline, size: 16),

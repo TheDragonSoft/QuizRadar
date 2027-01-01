@@ -29,6 +29,9 @@ class ParsedEventPayload {
       assessments.isEmpty &&
       proposals.isEmpty;
 
+  bool get hasActionableItems =>
+      assessments.isNotEmpty || proposals.isNotEmpty || slots.isNotEmpty;
+
   ScheduleData toScheduleData({String? semester}) => ScheduleData(
     semester: semester,
     courses: courses,

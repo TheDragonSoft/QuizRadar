@@ -51,21 +51,26 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Text(
                     'Timetable AI import',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                ),
-                if (appState.aiBackendMode != AiBackendMode.off)
-                  OutlinedButton.icon(
-                    onPressed: () => showTimetableImport(context),
-                    icon: const Icon(Icons.upload_file_outlined, size: 16),
-                    label: const Text('Import'),
-                  ),
-              ],
+                  if (appState.aiBackendMode != AiBackendMode.off)
+                    OutlinedButton.icon(
+                      onPressed: () => showTimetableImport(context),
+                      icon: const Icon(Icons.upload_file_outlined, size: 16),
+                      label: const Text('Import'),
+                    ),
+                ],
+              ),
             ),
             const SizedBox(height: 6),
             Text(
@@ -114,8 +119,12 @@ class _SettingsAiCardState extends ConsumerState<SettingsAiCard> {
                   ),
               ],
             ),
-            if (appState.aiBackendMode == AiBackendMode.onDeviceEdge)
+            if (appState.aiBackendMode == AiBackendMode.onDeviceEdge) ...[
+              SettingsLocalParserPanel(onStatus: widget.onStatus),
+              const SizedBox(height: 8),
+              Divider(color: c.hairline, height: 1),
               SettingsEdgeAiPanel(onStatus: widget.onStatus),
+            ],
             if (appState.aiBackendMode == AiBackendMode.geminiByok) ...[
               const SizedBox(height: 12),
               Row(

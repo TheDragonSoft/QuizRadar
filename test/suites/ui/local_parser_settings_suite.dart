@@ -33,6 +33,7 @@ class _StubParserDriver implements LocalParserDriver {
     'quizradar-event-parser-1.5b-q4_k_m.gguf':
         '/models/quizradar-event-parser-1.5b-q4_k_m.gguf',
   };
+  String? lastDownloadedUrl;
 
   @override
   Future<Map<String, String>> listInstalledFiles() async => Map.of(files);
@@ -43,7 +44,13 @@ class _StubParserDriver implements LocalParserDriver {
     required String downloadUrl,
     void Function(int percent)? onProgress,
     CancelToken? cancelToken,
-  }) async => '/models/${model.filename}';
+  }) async {
+    lastDownloadedUrl = downloadUrl;
+    onProgress?.call(50);
+    onProgress?.call(100);
+    files[model.filename] = '/models/${model.filename}';
+    return files[model.filename]!;
+  }
 
   @override
   Future<String> importLocalFile(
@@ -60,17 +67,32 @@ class _StubParserDriver implements LocalParserDriver {
   }
 
   @override
+  Future<String> generateJsonFromGguf({
+    required String modelPath,
+    required String systemPrompt,
+    required String userPrompt,
+  }) async =>
+      '{"courses":[],"slots":[],"assessments":[{"courseId":"CSE252",'
+      '"title":"Quiz 2","type":"classQuiz","dateIso":"2027-05-18",'
+      '"startTime":"10:30","endTime":null,"room":"Hall 3",'
+      '"timeKind":"timed","provenanceNote":"Extracted offline"}],'
+      '"scheduleExceptions":[]}';
+
+  @override
   Future<String> generateJson({
     required String systemPrompt,
     required String userPrompt,
     required String baseUrl,
     required String modelName,
   }) async => '{"courses":[],"slots":[],"assessments":[],"scheduleExceptions":[]}';
+
+  @override
+  Future<void> dispose() async {}
 }
 
 void main() {
   testWidgets(
-    'SettingsLocalParserPanel renders all 3 GGUF tiers, switches tier, and deletes stored model',
+    'SettingsLocalParserPanel downloads a tier, opens offline parser sheet, and deletes stored model',
     (tester) async {
       final store = InMemoryStore();
       final driver = _StubParserDriver();
@@ -106,35 +128,57 @@ void main() {
       expect(find.text('QuizRadar Parser 0.5B'), findsOneWidget);
       expect(find.text('QuizRadar Parser 1.5B'), findsOneWidget);
       expect(find.text('QuizRadar Parser 3B'), findsOneWidget);
-      expect(find.text('Selected · Stored'), findsOneWidget);
+      expect(find.text('Ready · Selected'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Switch active tier to Pro 3B
-      final useProBtn = find.text('Use tier').last;
-      await tester.ensureVisible(useProBtn);
+      // One-tap Download on Compact 0.5B
+      final downloadBtn = find.text('Download (379 MB)');
+      await tester.ensureVisible(downloadBtn);
       await tester.pumpAndSettle();
-      await tester.tap(useProBtn);
+      await tester.tap(downloadBtn);
       await tester.pumpAndSettle();
-      expect(statuses.last, contains('QuizRadar Parser 3B'));
+      expect(driver.lastDownloadedUrl, contains('QuizRadar-Models/releases/download/v1'));
+      expect(statuses.last, contains('QuizRadar Parser 0.5B downloaded'));
       expect(
         await store.getConfig('local_parser_model_id'),
-        'quizradar-event-parser-3b',
+        'quizradar-event-parser-0.5b',
       );
 
-      // Delete stored 1.5B GGUF — requires confirmation dialog
+      // Open Parse text sheet and run offline sample parse
+      final parseBtn = find.text('Parse text');
+      await tester.ensureVisible(parseBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(parseBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Parse text offline'), findsOneWidget);
+
+      await tester.tap(find.text('Quiz notice (EN/AR)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Parse offline'));
+      await tester.pumpAndSettle();
+      expect(find.text('Quiz 2'), findsOneWidget);
+      expect(find.text('Hall 3'), findsOneWidget);
+
+      await tester.tap(find.text('Add to Radar'));
+      await tester.pumpAndSettle();
+      final saved = await store.loadAssessments();
+      expect(saved.any((a) => a.title == 'Quiz 2'), isTrue);
+
+      // Delete stored 0.5B GGUF — requires confirmation dialog
       final deleteBtn = find.text('Delete').first;
       await tester.ensureVisible(deleteBtn);
       await tester.pumpAndSettle();
       await tester.tap(deleteBtn);
       await tester.pumpAndSettle();
-      expect(find.text('Remove QuizRadar Parser 1.5B?'), findsOneWidget);
-      expect(driver.files, isNotEmpty);
+      expect(find.text('Remove QuizRadar Parser 0.5B?'), findsOneWidget);
 
-      // Confirm deletion inside AlertDialog
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await tester.pumpAndSettle();
-      expect(driver.files, isEmpty);
-      expect(statuses.last, contains('Removed QuizRadar Parser 1.5B'));
+      expect(
+        driver.files.containsKey('quizradar-event-parser-0.5b-q4_k_m.gguf'),
+        isFalse,
+      );
+      expect(statuses.last, contains('Removed QuizRadar Parser 0.5B'));
     },
   );
 

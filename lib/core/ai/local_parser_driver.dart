@@ -3,110 +3,18 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:llamadart/llamadart.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'local_parser_models.dart';
 import 'vision_extractor.dart';
 
-/// Size/accuracy tier of the fine-tuned QuizRadar offline GGUF parser model.
-enum LocalParserTier {
-  compact05b('0.5b', 'Compact (0.5B)'),
-  balanced15b('1.5b', 'Balanced (1.5B)'),
-  pro3b('3b', 'Pro (3B)');
-
-  const LocalParserTier(this.code, this.label);
-  final String code;
-  final String label;
-}
-
-/// Curated GGUF model descriptor for QuizRadar's offline academic event &
-/// timetable parser (`ml/event_parser/train_colab_qlora.ipynb`).
-class LocalParserModel {
-  const LocalParserModel({
-    required this.id,
-    required this.tier,
-    required this.name,
-    required this.filename,
-    required this.ollamaModelTag,
-    required this.sizeLabel,
-    required this.ramHint,
-    required this.tag,
-    required this.summary,
-    this.expectedSha256,
-    this.downloadUrl,
-  });
-
-  final String id;
-  final LocalParserTier tier;
-  final String name;
-  final String filename;
-  final String ollamaModelTag;
-  final String sizeLabel;
-  final String ramHint;
-  final String tag;
-  final String summary;
-
-  /// Optional lowercase hex SHA-256 checksum verified on download/import.
-  final String? expectedSha256;
-
-  /// Optional direct HTTPS URL for one-tap release downloads.
-  final String? downloadUrl;
-}
-
-/// Current local installation status of a curated GGUF parser tier.
-class LocalParserInstallState {
-  const LocalParserInstallState({
-    required this.model,
-    required this.installed,
-    required this.active,
-    this.localPath,
-    this.sizeBytes,
-  });
-
-  final LocalParserModel model;
-  final bool installed;
-  final bool active;
-  final String? localPath;
-  final int? sizeBytes;
-}
-
-/// Exception thrown when a downloaded or imported GGUF fails SHA-256 check.
-class ChecksumMismatchException implements Exception {
-  const ChecksumMismatchException({
-    required this.expected,
-    required this.actual,
-  });
-  final String expected;
-  final String actual;
-  @override
-  String toString() =>
-      'File checksum did not match this model tier. '
-      'Select the matching .gguf file or re-export it.';
-}
-
-/// Abstract runtime & storage bridge so `LocalParserService` can be unit-tested
-/// cleanly without disk I/O, network calls, or a live Ollama/`llama-server`.
-abstract class LocalParserDriver {
-  Future<Map<String, String>> listInstalledFiles();
-  Future<String> downloadModel(
-    LocalParserModel model, {
-    required String downloadUrl,
-    void Function(int percent)? onProgress,
-    CancelToken? cancelToken,
-  });
-  Future<String> importLocalFile(LocalParserModel model, String sourcePath);
-  Future<void> deleteModel(LocalParserModel model);
-  Future<String> generateJson({
-    required String systemPrompt,
-    required String userPrompt,
-    required String baseUrl,
-    required String modelName,
-  });
-}
+export 'local_parser_models.dart';
 
 /// Production driver storing GGUFs under `ApplicationSupport/models/event_parser/`
-/// with streaming SHA-256 verification and loopback OpenAI-compatible inference
-/// (`llama-server` or Ollama).
+/// with streaming SHA-256 verification, serialized in-process on-device
+/// `llama.cpp` inference (`llamadart`), and optional loopback OpenAI fallback.
 class LiveLocalParserDriver implements LocalParserDriver {
   LiveLocalParserDriver({
     Dio? dio,
@@ -123,6 +31,8 @@ class LiveLocalParserDriver implements LocalParserDriver {
   final Dio _dio;
   final Future<Directory> Function()? _modelsDirProvider;
   Future<void> _inferenceLock = Future<void>.value();
+  LlamaEngine? _engine;
+  String? _loadedModelPath;
 
   Future<Directory> _resolveModelsDir() async {
     final dir = _modelsDirProvider != null
@@ -134,10 +44,24 @@ class LiveLocalParserDriver implements LocalParserDriver {
               'event_parser',
             ),
           );
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
+    if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
+  }
+
+  Future<void> _disposeEngineUnlocked() async {
+    final engine = _engine;
+    _engine = null;
+    _loadedModelPath = null;
+    if (engine != null) {
+      try {
+        await engine.dispose();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _unloadIfMatchesUnlocked(String path) async {
+    if (_loadedModelPath != path) return;
+    await _disposeEngineUnlocked();
   }
 
   @override
@@ -177,6 +101,10 @@ class LiveLocalParserDriver implements LocalParserDriver {
         uri.toString(),
         partPath,
         cancelToken: cancelToken,
+        options: Options(
+          receiveTimeout: const Duration(minutes: 30),
+          followRedirects: true,
+        ),
         onReceiveProgress: (received, total) {
           if (onProgress != null && total > 0) {
             onProgress(((received * 100) ~/ total).clamp(0, 100));
@@ -184,9 +112,10 @@ class LiveLocalParserDriver implements LocalParserDriver {
         },
       );
       await _verifyChecksumIfPresent(partFile, model.expectedSha256);
-      final targetFile = File(targetPath);
-      if (await targetFile.exists()) await targetFile.delete();
-      await partFile.rename(targetPath);
+      await _runSerialized(() async {
+        await _unloadIfMatchesUnlocked(targetPath);
+        await partFile.rename(targetPath);
+      });
       return targetPath;
     } catch (_) {
       if (await partFile.exists()) await partFile.delete();
@@ -213,9 +142,10 @@ class LiveLocalParserDriver implements LocalParserDriver {
     final partFile = File(partPath);
     try {
       await src.copy(partPath);
-      final targetFile = File(targetPath);
-      if (await targetFile.exists()) await targetFile.delete();
-      await partFile.rename(targetPath);
+      await _runSerialized(() async {
+        await _unloadIfMatchesUnlocked(targetPath);
+        await partFile.rename(targetPath);
+      });
       return targetPath;
     } catch (_) {
       if (await partFile.exists()) await partFile.delete();
@@ -226,9 +156,26 @@ class LiveLocalParserDriver implements LocalParserDriver {
   @override
   Future<void> deleteModel(LocalParserModel model) async {
     final dir = await _resolveModelsDir();
-    final file = File(p.join(dir.path, model.filename));
-    if (await file.exists()) await file.delete();
+    final targetPath = p.join(dir.path, model.filename);
+    await _runSerialized(() async {
+      await _unloadIfMatchesUnlocked(targetPath);
+      final file = File(targetPath);
+      if (await file.exists()) await file.delete();
+    });
   }
+
+  @override
+  Future<String> generateJsonFromGguf({
+    required String modelPath,
+    required String systemPrompt,
+    required String userPrompt,
+  }) => _runSerialized(
+    () => _runOnDeviceLlama(
+      modelPath: modelPath,
+      systemPrompt: systemPrompt,
+      userPrompt: userPrompt,
+    ),
+  );
 
   @override
   Future<String> generateJson({
@@ -236,17 +183,66 @@ class LiveLocalParserDriver implements LocalParserDriver {
     required String userPrompt,
     required String baseUrl,
     required String modelName,
-  }) {
-    final next = _inferenceLock.then(
-      (_) => _postChatCompletion(
-        systemPrompt: systemPrompt,
-        userPrompt: userPrompt,
-        baseUrl: baseUrl,
-        modelName: modelName,
-      ),
-    );
+  }) => _runSerialized(
+    () => _postChatCompletion(
+      systemPrompt: systemPrompt,
+      userPrompt: userPrompt,
+      baseUrl: baseUrl,
+      modelName: modelName,
+    ),
+  );
+
+  @override
+  Future<void> dispose() => _runSerialized(_disposeEngineUnlocked);
+
+  Future<T> _runSerialized<T>(Future<T> Function() action) {
+    final next = _inferenceLock.then((_) => action());
     _inferenceLock = next.then<void>((_) {}, onError: (_) {});
     return next;
+  }
+
+  Future<String> _runOnDeviceLlama({
+    required String modelPath,
+    required String systemPrompt,
+    required String userPrompt,
+  }) async {
+    if (!await File(modelPath).exists()) {
+      throw StateError('Local GGUF model file not found at $modelPath.');
+    }
+    if (_engine == null || _loadedModelPath != modelPath) {
+      await _disposeEngineUnlocked();
+      _engine = await LlamaEngine.load(
+        LlamaModel(ModelSource.path(modelPath)),
+        params: const ModelParams(
+          contextSize: 2048,
+          device: ComputeDevice.auto,
+        ),
+      );
+      _loadedModelPath = modelPath;
+    }
+    try {
+      final raw = await _engine!
+          .create(
+            [
+              LlamaChatMessage.fromText(
+                role: LlamaChatRole.system,
+                text: systemPrompt,
+              ),
+              LlamaChatMessage.fromText(
+                role: LlamaChatRole.user,
+                text: userPrompt,
+              ),
+            ],
+            params: const GenerationParams(temp: 0.0, maxTokens: 1024),
+          )
+          .text()
+          .timeout(const Duration(seconds: 120));
+      return raw.trim().isEmpty ? '{}' : raw;
+    } on TimeoutException {
+      _engine?.cancelGeneration();
+      await _disposeEngineUnlocked();
+      rethrow;
+    }
   }
 
   Future<String> _postChatCompletion({

@@ -189,14 +189,14 @@ class _TimetableImportContentState extends ConsumerState<_TimetableImportContent
       _error = null; _result = null; _editableSlots = null;
     });
     try {
-      final extractor = VisionExtractor(edgeAi: ref.read(edgeAiServiceProvider), offlineOcr: _ocr);
+      final extractor = VisionExtractor(edgeAi: ref.read(edgeAiServiceProvider), localParser: ref.read(localParserServiceProvider), offlineOcr: _ocr);
       final res = offlineOcrOnly
           ? await extractor.extractOfflineOcrOnly(bytes: bytes, mimeType: mimeType)
           : await extractor.extractTimetable(
               bytes: bytes, mimeType: mimeType, mode: appState.aiBackendMode,
               geminiApiKey: await ref.read(secureStoreProvider).readGeminiApiKey(),
-              edgeModelId: appState.edgeAiModelId,
-              localBaseUrl: appState.localAiUrl, localModel: appState.localAiModel,
+              edgeModelId: appState.edgeAiModelId, localParserModelId: appState.localParserModelId,
+              knownSchedule: appState.schedule, localBaseUrl: appState.localAiUrl, localModel: appState.localAiModel,
             );
       if (mounted) {
         setState(() {

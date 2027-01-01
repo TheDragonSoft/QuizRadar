@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,10 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/ai/local_parser_service.dart';
 import '../../state/app_controller.dart';
 import '../../theme/tokens.dart';
+import '../import/notice_parser_sheet.dart';
 import 'settings_local_parser_tile.dart';
 
-/// 3-tier local QuizRadar Event & Timetable Parser GGUF catalog manager
-/// (`Compact 0.5B`, `Balanced 1.5B`, `Pro 3B`) shown under Settings → Local Server.
+/// 3-tier offline QuizRadar Event & Timetable Parser GGUF catalog manager
+/// (`Compact 0.5B`, `Balanced 1.5B`, `Pro 3B`) with direct on-device downloads,
+/// SHA-256 verification, local import, and an instant offline test sheet.
 class SettingsLocalParserPanel extends ConsumerStatefulWidget {
   const SettingsLocalParserPanel({super.key, required this.onStatus});
   final ValueChanged<String> onStatus;
@@ -32,11 +35,20 @@ class _SettingsLocalParserPanelState
   ];
   bool _loading = true;
   String? _busyId;
+  String? _downloadingId;
+  int _downloadPercent = 0;
+  CancelToken? _cancelToken;
 
   @override
   void initState() {
     super.initState();
     _refresh();
+  }
+
+  @override
+  void dispose() {
+    _cancelToken?.cancel();
+    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -59,33 +71,84 @@ class _SettingsLocalParserPanelState
   }
 
   Future<void> _selectTier(LocalParserModel model) async {
+    if (_busyId != null || _downloadingId != null) return;
     await ref
         .read(appControllerProvider.notifier)
         .setLocalParserModelId(model.id);
     if (!mounted) return;
-    widget.onStatus('Selected ${model.name} (${model.ollamaModelTag}).');
+    widget.onStatus('Selected ${model.name}.');
     await _refresh();
   }
 
-  Future<void> _importGguf(LocalParserModel model) async {
-    if (_busyId != null) return;
-    FilePickerResult? picked;
+  Future<void> _downloadGguf(LocalParserModel model) async {
+    if (_busyId != null || _downloadingId != null) return;
+    final token = CancelToken();
+    setState(() {
+      _downloadingId = model.id;
+      _downloadPercent = 0;
+      _cancelToken = token;
+    });
     try {
-      picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['gguf'],
+      await ref.read(localParserServiceProvider).downloadModel(
+        model,
+        cancelToken: token,
+        onProgress: (pct) {
+          if (mounted) setState(() => _downloadPercent = pct.clamp(0, 100));
+        },
       );
+      if (!mounted) return;
+      await ref
+          .read(appControllerProvider.notifier)
+          .setLocalParserModelId(model.id);
+      if (!mounted) return;
+      widget.onStatus('${model.name} downloaded and ready for offline use.');
+    } on DioException catch (e) {
+      if (!mounted) return;
+      if (e.type == DioExceptionType.cancel) {
+        widget.onStatus('Download cancelled.');
+      } else {
+        widget.onStatus(
+          'Could not download ${model.name}. Check your connection and try again.',
+        );
+      }
+    } on ChecksumMismatchException catch (e) {
+      if (mounted) widget.onStatus(e.toString());
+    } on StateError catch (e) {
+      if (mounted) widget.onStatus(e.message);
     } catch (_) {
       if (mounted) {
-        widget.onStatus('Could not open the file picker. Try again.');
+        widget.onStatus('Could not download ${model.name}. Try again.');
       }
-      return;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _downloadingId = null;
+          _cancelToken = null;
+        });
+        await _refresh();
+      }
     }
-    final path = picked?.files.firstOrNull?.path;
-    if (path == null || !mounted) return;
+  }
 
+  Future<void> _importGguf(LocalParserModel model) async {
+    if (_busyId != null || _downloadingId != null) return;
     setState(() => _busyId = model.id);
     try {
+      FilePickerResult? picked;
+      try {
+        picked = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['gguf'],
+        );
+      } catch (_) {
+        if (mounted) {
+          widget.onStatus('Could not open the file picker. Try again.');
+        }
+        return;
+      }
+      final path = picked?.files.firstOrNull?.path;
+      if (path == null || !mounted) return;
+
       await ref.read(localParserServiceProvider).importLocalGguf(model, path);
       if (!mounted) return;
       await ref
@@ -123,14 +186,14 @@ class _SettingsLocalParserPanelState
   }
 
   Future<void> _deleteGguf(LocalParserModel model) async {
-    if (_busyId != null) return;
+    if (_busyId != null || _downloadingId != null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Remove ${model.name}?'),
         content: Text(
           'This frees ${model.sizeLabel} of local storage. '
-          'You will need to re-import the .gguf file to use it again.',
+          'You can re-download or import the .gguf file anytime.',
         ),
         actions: [
           TextButton(
@@ -173,20 +236,31 @@ class _SettingsLocalParserPanelState
   Widget build(BuildContext context) {
     final appState = ref.watch(appControllerProvider).value ?? const AppState();
     final c = context.obs;
+    final anyBusy = _busyId != null || _downloadingId != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 16),
-        Divider(color: c.hairline, height: 1),
         const SizedBox(height: 14),
-        Text(
-          'Local event & OCR parser models (experimental)',
-          style: Theme.of(context).textTheme.titleSmall,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Offline event & OCR parser models',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: anyBusy ? null : () => showNoticeParserSheet(context),
+              icon: const Icon(Icons.text_snippet_outlined, size: 15),
+              label: const Text('Parse text'),
+            ),
+          ],
         ),
         const SizedBox(height: 4),
         Text(
-          'Optional offline parser models for timetables, announcements, and bilingual EN/AR notices. Stored locally for your Ollama or llama-server endpoint — zero API key needed.',
+          'Runs directly on your device via llama.cpp for OCR repair and messy WhatsApp/Moodle notices — zero API key or external server needed.',
           style: TextStyle(fontSize: 12, color: c.inkMuted, height: 1.35),
         ),
         const SizedBox(height: 10),
@@ -207,7 +281,11 @@ class _SettingsLocalParserPanelState
               entry: entry,
               isSelected: appState.localParserModelId == entry.model.id,
               isBusy: _busyId == entry.model.id,
-              anyBusy: _busyId != null,
+              isDownloading: _downloadingId == entry.model.id,
+              anyBusy: anyBusy,
+              progressPercent: _downloadPercent,
+              onDownload: () => _downloadGguf(entry.model),
+              onCancelDownload: () => _cancelToken?.cancel(),
               onSelect: () => _selectTier(entry.model),
               onImport: () => _importGguf(entry.model),
               onDelete: () => _deleteGguf(entry.model),

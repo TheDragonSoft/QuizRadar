@@ -24,9 +24,11 @@ final edgeAiServiceProvider = Provider<EdgeAiService>(
   (ref) => EdgeAiService(),
 );
 
-final localParserServiceProvider = Provider<LocalParserService>(
-  (ref) => LocalParserService(),
-);
+final localParserServiceProvider = Provider<LocalParserService>((ref) {
+  final service = LocalParserService();
+  ref.onDispose(service.dispose);
+  return service;
+});
 
 final notificationServiceProvider = Provider<NotificationService>(
   (ref) => NotificationService(),

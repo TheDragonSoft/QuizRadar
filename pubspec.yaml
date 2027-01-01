@@ -15,6 +15,7 @@ dependencies:
   file_picker: ^10.1.0
   flutter_edge_ai: ^2.9.5
   flutter_edge_ai_litertlm: ^1.25.1
+  llamadart: ^0.39.0
   flutter_local_notifications: ^23.2.0
   flutter_riverpod: ^2.6.1
   flutter_secure_storage: ^9.2.2
@@ -39,3 +40,9 @@ flutter:
     - family: JetBrainsMono
       fonts:
         - asset: assets/fonts/JetBrainsMono-Variable.ttf
+
+hooks:
+  user_defines:
+    llamadart:
+      llamadart_native_runtimes:
+        - llama_cpp

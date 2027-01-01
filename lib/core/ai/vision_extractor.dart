@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../../platform/offline_ocr.dart';
 import '../models/models.dart';
 import 'edge_ai_service.dart';
+import 'local_parser_service.dart';
 import 'timetable_json_parser.dart';
 import 'timetable_ocr_parser.dart';
 
@@ -39,17 +40,10 @@ class ExtractedTimetableResult {
 /// (2) BYOK Google Gemini, (3) Local OpenAI-compatible server.
 class VisionExtractor {
   VisionExtractor({
-    Dio? dio,
-    EdgeAiService? edgeAi,
-    OfflineOcrService? offlineOcr,
-  }) : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 20),
-                receiveTimeout: const Duration(seconds: 60),
-              ),
-            ),
+    Dio? dio, EdgeAiService? edgeAi, LocalParserService? localParser, OfflineOcrService? offlineOcr,
+  }) : _dio = dio ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 20), receiveTimeout: const Duration(seconds: 60))),
        _edgeAi = edgeAi ?? EdgeAiService(),
+       _localParser = localParser,
        _offlineOcr = offlineOcr ?? const OfflineOcrService();
 
   static const String verbatimDisclosure =
@@ -87,6 +81,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
 
   final Dio _dio;
   final EdgeAiService _edgeAi;
+  final LocalParserService? _localParser;
   final OfflineOcrService _offlineOcr;
 
   Future<ExtractedTimetableResult> extractTimetable({
@@ -95,6 +90,8 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     required AiBackendMode mode,
     String? geminiApiKey,
     String? edgeModelId,
+    String? localParserModelId,
+    ScheduleData? knownSchedule,
     String localBaseUrl = 'http://localhost:11434/v1',
     String localModel = 'qwen2.5vl:3b',
   }) async {
@@ -115,10 +112,13 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
           extension: mimeType.split('/').last,
         );
         if (passes.isNotEmpty) {
-          final parsed = TimetableOcrParser.parseMultiPass(
-            passes,
-            modelLabel: _offlineOcr.platformModelLabel,
-          );
+          final parsed = _localParser != null
+              ? await _localParser.parseOrRepairOcrPasses(
+                  passes, knownSchedule: knownSchedule,
+                  deterministicLabel: _offlineOcr.platformModelLabel,
+                  modelId: localParserModelId, preferOnDevice: true,
+                )
+              : TimetableOcrParser.parseMultiPass(passes, modelLabel: _offlineOcr.platformModelLabel);
           if (parsed.schedule.slots.isNotEmpty) return parsed;
         }
       }
@@ -239,12 +239,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
   static const String _emptyAiMsg =
       'The AI returned an empty response. Try again or switch to On-Device import in Settings.';
 
-  Future<String> _callGemini({
-    required String apiKey,
-    required String model,
-    required String mimeType,
-    required String base64Data,
-  }) async {
+  Future<String> _callGemini({required String apiKey, required String model, required String mimeType, required String base64Data}) async {
     final res = await _dio.post<Map<String, dynamic>>(
       'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
       options: Options(headers: {'x-goog-api-key': apiKey}),
@@ -268,12 +263,7 @@ dayIndex uses 0=Sunday .. 6=Saturday. startTime/endTime use 24-hour HH:MM.
     return (parts.first as Map)['text']?.toString() ?? '{}';
   }
 
-  Future<String> _callLocalOpenAi({
-    required String baseUrl,
-    required String model,
-    required String mimeType,
-    required String base64Data,
-  }) async {
+  Future<String> _callLocalOpenAi({required String baseUrl, required String model, required String mimeType, required String base64Data}) async {
     final clean = validateLocalEndpoint(baseUrl);
     final res = await _dio.post<Map<String, dynamic>>(
       '$clean/chat/completions',

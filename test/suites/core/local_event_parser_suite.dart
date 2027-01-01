@@ -16,9 +16,12 @@ class _FakeLocalParserDriver implements LocalParserDriver {
   final String responseJson;
   final bool shouldThrow;
   int generateCalls = 0;
+  int onDeviceCalls = 0;
   String? lastSystemPrompt;
   String? lastUserPrompt;
   String? lastModelName;
+  String? lastModelPath;
+  bool disposed = false;
 
   @override
   Future<Map<String, String>> listInstalledFiles() async => Map.of(installed);
@@ -52,6 +55,20 @@ class _FakeLocalParserDriver implements LocalParserDriver {
   }
 
   @override
+  Future<String> generateJsonFromGguf({
+    required String modelPath,
+    required String systemPrompt,
+    required String userPrompt,
+  }) async {
+    onDeviceCalls++;
+    lastModelPath = modelPath;
+    lastSystemPrompt = systemPrompt;
+    lastUserPrompt = userPrompt;
+    if (shouldThrow) throw StateError('On-device runtime failed');
+    return responseJson;
+  }
+
+  @override
   Future<String> generateJson({
     required String systemPrompt,
     required String userPrompt,
@@ -64,6 +81,11 @@ class _FakeLocalParserDriver implements LocalParserDriver {
     lastModelName = modelName;
     if (shouldThrow) throw StateError('Local server offline');
     return responseJson;
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
   }
 }
 
@@ -243,13 +265,15 @@ void main() {
       expect(res.schedule.slots.single.room, 'G202 B');
     });
 
-    test('escalates to local parser on noisy OCR and injects known_courses', () async {
+    test('escalates to on-device GGUF parser on noisy OCR and injects known_courses', () async {
       const repairedJson =
           '{"courses":[{"id":"CSE252","name":"Computer Architecture"}],'
           '"slots":[{"courseId":"CSE252","dayIndex":1,"startTime":"14:00",'
           '"endTime":"15:30","room":"D113 O","slotType":"Lecture","group":"A",'
           '"weekParity":"every"}],"assessments":[],"scheduleExceptions":[]}';
       final driver = _FakeLocalParserDriver(responseJson: repairedJson);
+      driver.installed['quizradar-event-parser-3b-q4_k_m.gguf'] =
+          '/models/quizradar-event-parser-3b-q4_k_m.gguf';
       final service = LocalParserService(driver: driver);
 
       final res = await service.parseOrRepairOcrPasses(
@@ -259,13 +283,39 @@ void main() {
         knownSchedule: sampleSchedule,
         modelId: '3b',
       );
-      expect(driver.generateCalls, 1);
-      expect(driver.lastModelName, 'quizradar-parser-3b');
+      expect(driver.onDeviceCalls, 1);
+      expect(driver.generateCalls, 0);
+      expect(driver.lastModelPath, '/models/quizradar-event-parser-3b-q4_k_m.gguf');
       expect(driver.lastUserPrompt, contains('CSE252'));
       expect(res.schedule.slots.length, 1);
       expect(res.schedule.slots.single.courseId, 'CSE252');
       expect(res.schedule.slots.single.room, 'D113 O');
       expect(res.modelUsed, contains('QuizRadar Parser 3B'));
+    });
+
+    test('parseText fails clearly when no GGUF is downloaded in on-device mode', () async {
+      final service = LocalParserService(driver: _FakeLocalParserDriver());
+      await expectLater(
+        () => service.parseText(rawText: 'Quiz 2 on Thursday in Hall 3'),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('LiveLocalParserDriver rejects non-HTTPS or credentialed download URLs', () async {
+      final driver = LiveLocalParserDriver();
+      final model = LocalParserService.curatedModels.first;
+      await expectLater(
+        () => driver.downloadModel(model, downloadUrl: 'http://example.com/a.gguf'),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        () => driver.downloadModel(model, downloadUrl: 'https://user:pass@example.com/a.gguf'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        parseEventParserJson('{"courses":[{"id":"CS101","name":"Intro"}],"slots":[],"assessments":[],"scheduleExceptions":[]}').hasActionableItems,
+        isFalse,
+      );
     });
 
     test('falls back safely to deterministic draft if local server is offline', () async {
@@ -278,6 +328,7 @@ void main() {
             'Monday 09:00 to 10:30 CSE252 Lecture',
           ],
         ],
+        preferOnDevice: false,
       );
       expect(driver.generateCalls, 1);
       expect(res.schedule.slots.length, 1);

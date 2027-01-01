@@ -20,12 +20,14 @@
 | [08-ROADMAP.md](08-ROADMAP.md) | Bounded **Start-to-End Milestones (`M0` → `M8`)** with explicit entry criteria, deliverables, and exit gates. | Choosing the next slice to execute or tracking overall v7.0 progress. |
 | [09-REVIEW-CHECKLIST.md](09-REVIEW-CHECKLIST.md) | Compact specialist review checklist (UX/Flutter, Visual/Copy, Backend/Privacy). | Running routine scoped Round 1/2 reviews without re-reading full skill guides. |
 | [use-cases/UC-00-CATALOG.md](use-cases/UC-00-CATALOG.md) | Master catalog of all **78 atomic Use Cases** grouped into 11 modular subsystem files (`01` through `11`) with exact inputs, flows, exceptions, and tests. | Selecting or implementing any user-facing or background capability. |
+| [../specs/README.md](../specs/README.md) | **4-Layer Feature Contracts** (`agent-kit spec new` / `agent-kit spec check`): `UR -> SR`, Total State Transition Table, 4-part Loop Closure Gate, and V-Model traceability. | Before coding **any Tier 1+ feature, UX interaction, or stateful/domain change**. |
+| [../specs/02-INVARIANTS.md](../specs/02-INVARIANTS.md) | Cross-surface domain & platform invariants (`INV-01`–`INV-12`: untimed/TBA semantics, `slotCount > 0`, sync idempotency, URL/IME errors, R8/OCR, secret isolation). | Locking invariants in any `FEAT-NNN-*.md` contract or auditing cross-screen consistency. |
 
 ---
 
 ## Quick Task-to-Doc Routing for AI Agents
 
-- **Implementing a Use Case (`UC-XX.Y`):** Read `02-PROCESS.md` + owning `use-cases/XX-*.md` + relevant section of `03-DOMAIN-AND-DATA.md` (and `05-DESIGN-AND-BRAND.md` if UI).
+- **Implementing a Tier 1+ Feature / UX Flow / Use Case (`UC-XX.Y`):** Lock a 4-layer contract first (`agent-kit spec new <slug> --title "<Title>"` in `docs/specs/`), check `docs/specs/02-INVARIANTS.md`, and read `02-PROCESS.md` + owning `use-cases/XX-*.md` + relevant section of `03-DOMAIN-AND-DATA.md` (and `05-DESIGN-AND-BRAND.md` if UI).
 - **Fixing a parser / OCR / diff / reconciliation bug:** Read `03-DOMAIN-AND-DATA.md` + `use-cases/07-timetable-ocr-and-intake.md` or `08-resolution-reconciliation-conflicts.md` + inspect `test/fixtures/corpus/`.
 - **Breaking down a v6 god-file (>300 LOC):** Read `04-ARCHITECTURE.md` (Section 3: Refactoring Map) + `02-PROCESS.md`.
 - **Designing UI, icons, themes, or empty states:** Read `05-DESIGN-AND-BRAND.md` + the owning `UC-XX` file.
@@ -41,4 +43,4 @@
 3. **Subject Names First:** Full course/subject names are always the primary label; raw course codes are secondary metadata.
 4. **Local-First Privacy:** SQLite on-device; tokens/secrets strictly in OS secure storage (`flutter_secure_storage`), never in DB, logs, exports, or backups. Zero cloud backend.
 5. **Small, Clean Modules:** Hard target `<= 300 LOC/file`. Every v6 god-file is explicitly scheduled for decomposition in `04-ARCHITECTURE.md`.
-6. **Unanimous Quality Gate:** No non-trivial code ships without TDD tests, Tiered Design Council consensus (for major features/redesigns), real-font golden screenshots (for UI changes), and unanimous `Approve` from scoped fresh specialist reviewers.
+6. **Unanimous Quality Gate & Feature Contracts:** Every Tier 1+ feature/UX change locks a 4-layer Feature Contract (`docs/specs/FEAT-NNN-*.md`, verified via `agent-kit spec check`), ships with boundary/equivalence TDD tests tracing `FR-*`/`INV-*`, real-environment validation, real-font golden screenshots (for UI changes), and unanimous `Approve` from scoped fresh specialist reviewers (including the Spec-Breaker mandate).

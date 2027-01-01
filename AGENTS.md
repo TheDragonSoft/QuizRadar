@@ -8,6 +8,13 @@ QuizRadar v7.0 follows **Spec-Driven XP inside a Bounded RUP-V Lifecycle** docum
 - Pick work from `docs/blueprint/08-ROADMAP.md` (`M0` → `M8`) and read the owning Use Case spec in `docs/blueprint/use-cases/UC-XX-*.md` plus `03-DOMAIN-AND-DATA.md` / `04-ARCHITECTURE.md` / `05-DESIGN-AND-BRAND.md`.
 - **No Spec, No Code:** Update the Use Case spec before implementing new behavior; write failing TDD tests/fixtures first; update `docs/blueprint/07-TRACEABILITY-MATRIX.md` before closing every slice.
 
+## Feature Contracts (Tier 1+ — Mandatory Before Coding)
+For any **Tier 1+** change (new feature, UI/UX interaction, gesture, sync/domain math, or stateful flow — skip only for Tier 0 single-file typos/config tweaks), load the `feature-contract` skill and lock a compact 4-layer contract in `docs/specs/` ([README](docs/specs/README.md), [Invariants](docs/specs/02-INVARIANTS.md)) via `agent-kit spec new <slug> --title "<Title>"` *before* writing code:
+1. **UR → SR Decomposition:** Explicit `FR-*`, `NFR-*` (IME/keyboard type, non-blocking UI, `>= 48dp` targets, timeouts, R8/ProGuard), and cross-surface `INV-*` invariants.
+2. **Total State Transition Table:** Every `(State × Event)` pair filled explicitly — zero blank or `TBD` cells (`No-op (reason)` when inapplicable).
+3. **4-Part Loop Closure Gate:** Verify & check `[x]` all 4 halves (Interaction Loop, CRUD/Sync non-resurrection, Cross-Surface SSOT, Platform/Release Reality).
+4. **V-Model Traceability & Real Validation:** Switch contract to `Status: Active`, reference every `FR-*`/`INV-*` in executable boundary/equivalence tests under `test/suites/` (`agent-kit spec check`), and validate real runtime behavior (Android device/ARTEMIS, Windows build, or live probe — green mocks alone are not validation).
+
 ## Core Rules
 - **Keep it small & clean:** Target <= 300 lines per file. Split by feature, never create god-files.
 - **Honesty Doctrine:** Never fabricate dates, rooms, times, or grades. Unknown values render as `—`. Inferred dates must carry an explicit `provenanceNote`.
@@ -30,7 +37,7 @@ Implement only the agreed plan.
 ## Fresh Review Loop (After Non-Trivial Implementation)
 Never self-approve non-trivial code changes. After `flutter analyze --fatal-infos` and `flutter test --concurrency=4` pass:
 1. **Capture Screenshots (UI changes only):** Render real-font PNG screenshots (`PlusJakartaSans`, `JetBrainsMono`, `MaterialIcons`) covering affected desktop/mobile views and themes (`Solar Dawn`, `Obsidian Night`).
-2. **Round 1 — Scoped Fresh Reviewers:** Launch fresh, unbiased read-only specialist reviewers (`Gemini Neon (Medium)`, zero shared history) **matching the affected domains** (1–3 roles from above), giving them the diff, rendered screenshots (if UI), `docs/blueprint/09-REVIEW-CHECKLIST.md`, and the parent's exact `flutter analyze` / `flutter test` results + commit SHA. **Read-only reviewers must not re-run `flutter test`**, and should use `09-REVIEW-CHECKLIST.md` instead of re-reading full `SKILL.md` guides on routine slices.
+2. **Round 1 — Scoped Fresh Reviewers (with Spec-Breaker Mandate):** Launch fresh, unbiased read-only specialist reviewers (`Gemini Neon (Medium)`, zero shared history) **matching the affected domains** (1–3 roles from above), giving them the **Feature Contract** (if Tier 1+), diff, rendered screenshots (if UI), `docs/blueprint/09-REVIEW-CHECKLIST.md`, and the parent's exact `flutter analyze` / `flutter test` results + commit SHA. For Tier 1+ changes, include the **Spec-Breaker Mandate**: hunt for unhandled `(State × Event)` cells, missing complementary halves, cross-surface invariant drift, and mocked-away device/release gaps. **Read-only reviewers must not re-run `flutter test`**, and should use `09-REVIEW-CHECKLIST.md` instead of re-reading full `SKILL.md` guides on routine slices.
 3. **Round 2+ — Targeted Sign-Off:** Fix every Critical, High, and Medium finding (plus relevant Low polish) and re-render affected screenshots. **Do not spawn 3 brand-new zero-history reviewers to confirm small fixes** — follow up *only* with the reviewer(s) who requested changes (or use 1 lightweight diff verifier on `Low`/`Flash`) until all active reviewers return `Verdict: Approve`.
 
 ## Compute & Context Hygiene

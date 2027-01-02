@@ -86,12 +86,7 @@ Future<CascadeOperationResult> runSemesterDeleteCascade(
       await txn.rawDelete('DELETE FROM slots WHERE course_id IN ($cPh)', cIds);
       await txn.rawDelete('DELETE FROM grade_items WHERE course_id IN ($cPh)', cIds);
       await txn.rawDelete('DELETE FROM forum_posts WHERE course_id IN ($cPh)', cIds);
-      final cSet = cIds.toSet();
-      for (final r in await txn.query('change_events')) {
-        if (cSet.contains((jsonDecode(r['json'] as String) as Map)['courseId'])) {
-          await txn.delete('change_events', where: 'id = ?', whereArgs: [r['id']]);
-        }
-      }
+      await txn.rawDelete('DELETE FROM change_events WHERE course_id IN ($cPh)', cIds);
       await txn.rawDelete('DELETE FROM courses WHERE id IN ($cPh)', cIds);
     }
 

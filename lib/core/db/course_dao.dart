@@ -83,6 +83,19 @@ class CourseDao {
     conflictAlgorithm: ConflictAlgorithm.replace,
   );
 
+  Future<void> saveSlots(List<ScheduleSlot> slots) async {
+    if (slots.isEmpty) return;
+    final batch = _db.batch();
+    for (final s in slots) {
+      batch.insert(
+        'slots',
+        {'id': s.id, 'course_id': s.courseId, 'day_index': s.dayIndex, 'json': jsonEncode(s.toJson())},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<void> replaceAllSlots(List<ScheduleSlot> slots, {String? semesterId}) async {
     await _db.transaction((txn) async {
       if (semesterId == null) {
@@ -99,12 +112,16 @@ class CourseDao {
           [semesterId],
         );
       }
-      for (final s in slots) {
-        await txn.insert(
-          'slots',
-          {'id': s.id, 'course_id': s.courseId, 'day_index': s.dayIndex, 'json': jsonEncode(s.toJson())},
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+      if (slots.isNotEmpty) {
+        final batch = txn.batch();
+        for (final s in slots) {
+          batch.insert(
+            'slots',
+            {'id': s.id, 'course_id': s.courseId, 'day_index': s.dayIndex, 'json': jsonEncode(s.toJson())},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
       }
     });
   }
@@ -114,10 +131,31 @@ class CourseDao {
     await txn.delete('slots', where: 'id = ?', whereArgs: [id]);
   });
 
-  Future<List<ScheduleException>> loadScheduleExceptions({String? slotId}) async {
-    final rows = slotId == null
-        ? await _db.query('schedule_exceptions')
-        : await _db.query('schedule_exceptions', where: 'slot_id = ?', whereArgs: [slotId]);
+  Future<List<ScheduleException>> loadScheduleExceptions({
+    String? slotId,
+    String? semesterId,
+  }) async {
+    final List<Map<String, Object?>> rows;
+    if (semesterId != null) {
+      final slotClause = slotId != null ? ' AND e.slot_id = ?' : '';
+      rows = await _db.rawQuery(
+        'SELECT e.json FROM schedule_exceptions e '
+        'WHERE (e.slot_id IN (SELECT s.id FROM slots s INNER JOIN courses c ON s.course_id = c.id WHERE c.semester_id = ?) '
+        "OR (e.kind = 'extraSession' AND ("
+        "e.slot_id IN (SELECT 'extra:' || id FROM courses WHERE semester_id = ?) "
+        'OR e.slot_id IN (SELECT id FROM courses WHERE semester_id = ?))))'
+        '$slotClause',
+        [semesterId, semesterId, semesterId, if (slotId != null) slotId],
+      );
+    } else if (slotId != null) {
+      rows = await _db.query(
+        'schedule_exceptions',
+        where: 'slot_id = ?',
+        whereArgs: [slotId],
+      );
+    } else {
+      rows = await _db.query('schedule_exceptions');
+    }
     return rows.map((r) => ScheduleException.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>)).toList();
   }
 

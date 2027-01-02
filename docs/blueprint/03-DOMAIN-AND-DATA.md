@@ -168,10 +168,17 @@ stateDiagram-v2
 
 ---
 
-## 3. SQLite Schema v2 & Migration Contract
+## 3. SQLite Schema v2 / v3 & Migration Contract
 
 - **Database file:** Keep the existing path (`quizradar_v6.db` or cleanly migrate on first open to `quizradar.db` with automatic backup copy `quizradar_v6.bak.db` before running DDL).
-- **Schema version:** Bump `_schemaVersion` from `1` → `2`.
+- **Schema version:** `kSchemaVersion = 3` (upgraded cleanly via `1 -> 2 -> 3` or `2 -> 3`).
+- **Performance PRAGMAs (`LocalStore.open` `onConfigure`):**
+  - `PRAGMA journal_mode = WAL;` (disk DBs only; in-memory DBs remain `MEMORY`), executed via `rawQuery` for Android `sqflite` compatibility.
+  - `PRAGMA synchronous = NORMAL;` (safe under WAL, eliminates per-write fsync stalls).
+  - `PRAGMA foreign_keys = ON;`
+  - `PRAGMA busy_timeout = 5000;`
+  - `PRAGMA temp_store = MEMORY;`
+  - `PRAGMA cache_size = -16000;` (16 MB page cache).
 - **New tables in v2:** `semesters`, `schedule_exceptions`, `assessment_evidence`, `assessment_overrides`, `checklist_items`, `sync_runs`.
 - **Indexes required in v2:**
   - `idx_assessments_semester_date ON assessments(semester_id, date_iso)`
@@ -180,12 +187,28 @@ stateDiagram-v2
   - `idx_exceptions_slot_date ON schedule_exceptions(slot_id, date_iso)`
   - `idx_changes_seen_detected ON change_events(seen, detected_at DESC)`
   - `idx_sync_runs_source_started ON sync_runs(source, started_at_iso DESC)`
-- **Lossless v1 → v2 Migration Invariants:**
-  1. Wrap entire `onUpgrade(1 -> 2)` in a single SQLite transaction.
+- **Schema v3 Additions (`lib/core/db/migration_v2_to_v3.dart`):**
+  - Denormalized `course_id TEXT` column on `change_events` (backfilled from existing JSON rows during `migrateV2ToV3`) so course/semester cascades and merges query `WHERE course_id = ?` without full-table JSON scans.
+  - Additional covering/foreign-key indexes:
+    - `idx_courses_semester ON courses(semester_id)`
+    - `idx_assessments_course ON assessments(course_id)`
+    - `idx_grade_items_course ON grade_items(course_id)`
+    - `idx_forum_posts_course_mod ON forum_posts(course_id, modified_epoch DESC)`
+    - `idx_checklist_assessment_order ON checklist_items(assessment_id, sort_order)`
+    - `idx_checklist_topic ON checklist_items(topic_key)`
+    - `idx_checklist_done ON checklist_items(is_done)`
+    - `idx_changes_detected ON change_events(detected_at DESC)`
+    - `idx_changes_course ON change_events(course_id)`
+- **Scoped Queries & Batched Transactions:**
+  - `loadEvidence`, `loadOverrides`, `loadChecklistItems`, and `loadScheduleExceptions` accept optional `semesterId` for SQL-level scoping (with `InMemoryStore` parity).
+  - Batch `saveSlots(List<ScheduleSlot>)` and `getConfigs(List<String>)` eliminate N+1 round-trips; multi-row mutations (`applyBackupRestoreSqlite`, `replaceAllSlots`, `archiveSemester`, `unarchiveSemester`, `runCourseMerge`, `setTopicDone`) commit via `txn.batch()`.
+- **Lossless v1 → v2 → v3 Migration Invariants:**
+  1. Wrap entire `onUpgrade` (`1 -> 2` and `2 -> 3`) in sqflite's single SQLite transaction.
   2. Create a default active `Semester` (`id = 'sem_default'`) and attach all existing v1 `courses` and `assessments` to it.
   3. Backfill one `AssessmentEvidence` row per existing v1 `Assessment` preserving `source`, `sourceUrl`, and `sourceSnippet`.
   4. Migrate `completed_topics` keys cleanly into `checklist_items` without losing a single user checkmark.
-  5. Verified by a dedicated unit test opening a real frozen `v6.0.0` SQLite fixture DB (`test/fixtures/db/v6_baseline.db`).
+  5. Backfill `change_events.course_id` from JSON rows and create all v3 indexes idempotently.
+  6. Verified by dedicated unit tests opening the real frozen `v6.0.0` SQLite fixture DB (`test/fixtures/db/v6_baseline.db`) and a synthetic v2 DB.
 
 ---
 

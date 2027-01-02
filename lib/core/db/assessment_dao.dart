@@ -14,19 +14,12 @@ class AssessmentDao {
   Future<List<Assessment>> loadAssessments({String? semesterId}) async {
     final rows = semesterId == null
         ? await _db.query('assessments')
-        : await _db.query(
-            'assessments',
-            where: 'semester_id = ?',
-            whereArgs: [semesterId],
-          );
-    return rows
-        .map(
-          (r) => Assessment.fromJson(
-            jsonDecode(r['json'] as String) as Map<String, dynamic>,
-          ),
-        )
-        .toList();
+        : await _db.query('assessments', where: 'semester_id = ?', whereArgs: [semesterId]);
+    return rows.map((r) => Assessment.fromJson(_decodeRow(r))).toList();
   }
+
+  static Map<String, dynamic> _decodeRow(Map<String, Object?> r) =>
+      jsonDecode(r['json'] as String) as Map<String, dynamic>;
 
   Future<void> upsertAssessments(List<Assessment> list) async {
     if (list.isEmpty) return;
@@ -68,21 +61,35 @@ class AssessmentDao {
   });
 
   // --- Evidence ---
-  Future<List<AssessmentEvidence>> loadEvidence({String? assessmentId}) async {
-    final rows = assessmentId == null
-        ? await _db.query('assessment_evidence')
-        : await _db.query(
-            'assessment_evidence',
-            where: 'assessment_id = ?',
-            whereArgs: [assessmentId],
-          );
-    return rows
-        .map(
-          (r) => AssessmentEvidence.fromJson(
-            jsonDecode(r['json'] as String) as Map<String, dynamic>,
-          ),
-        )
-        .toList();
+  Future<List<AssessmentEvidence>> loadEvidence({
+    String? assessmentId,
+    String? semesterId,
+  }) async {
+    final List<Map<String, Object?>> rows;
+    if (semesterId != null && assessmentId != null) {
+      rows = await _db.rawQuery(
+        'SELECT e.json FROM assessment_evidence e '
+        'INNER JOIN assessments a ON e.assessment_id = a.id '
+        'WHERE e.assessment_id = ? AND a.semester_id = ?',
+        [assessmentId, semesterId],
+      );
+    } else if (semesterId != null) {
+      rows = await _db.rawQuery(
+        'SELECT e.json FROM assessment_evidence e '
+        'INNER JOIN assessments a ON e.assessment_id = a.id '
+        'WHERE a.semester_id = ?',
+        [semesterId],
+      );
+    } else if (assessmentId != null) {
+      rows = await _db.query(
+        'assessment_evidence',
+        where: 'assessment_id = ?',
+        whereArgs: [assessmentId],
+      );
+    } else {
+      rows = await _db.query('assessment_evidence');
+    }
+    return rows.map((r) => AssessmentEvidence.fromJson(_decodeRow(r))).toList();
   }
 
   Future<void> upsertEvidence(List<AssessmentEvidence> items) async {
@@ -106,8 +113,17 @@ class AssessmentDao {
   }
 
   // --- User Overrides ---
-  Future<Map<String, AssessmentOverride>> loadOverrides() async {
-    final rows = await _db.query('assessment_overrides');
+  Future<Map<String, AssessmentOverride>> loadOverrides({
+    String? semesterId,
+  }) async {
+    final rows = semesterId == null
+        ? await _db.query('assessment_overrides')
+        : await _db.rawQuery(
+            'SELECT o.assessment_id, o.json FROM assessment_overrides o '
+            'INNER JOIN assessments a ON o.assessment_id = a.id '
+            'WHERE a.semester_id = ?',
+            [semesterId],
+          );
     return {
       for (final r in rows)
         r['assessment_id'] as String: AssessmentOverride.fromJson(
@@ -133,22 +149,38 @@ class AssessmentDao {
   );
 
   // --- Checklist Items ---
-  Future<List<ChecklistItem>> loadChecklistItems({String? assessmentId}) async {
-    final rows = assessmentId == null
-        ? await _db.query('checklist_items', orderBy: 'sort_order ASC')
-        : await _db.query(
-            'checklist_items',
-            where: 'assessment_id = ?',
-            whereArgs: [assessmentId],
-            orderBy: 'sort_order ASC',
-          );
-    return rows
-        .map(
-          (r) => ChecklistItem.fromJson(
-            jsonDecode(r['json'] as String) as Map<String, dynamic>,
-          ),
-        )
-        .toList();
+  Future<List<ChecklistItem>> loadChecklistItems({
+    String? assessmentId,
+    String? semesterId,
+  }) async {
+    final List<Map<String, Object?>> rows;
+    if (semesterId != null && assessmentId != null) {
+      rows = await _db.rawQuery(
+        'SELECT ci.json FROM checklist_items ci '
+        'LEFT JOIN assessments a ON ci.assessment_id = a.id '
+        "WHERE ci.assessment_id = ? AND (ci.assessment_id = '' OR a.semester_id = ?) "
+        'ORDER BY ci.sort_order ASC',
+        [assessmentId, semesterId],
+      );
+    } else if (semesterId != null) {
+      rows = await _db.rawQuery(
+        'SELECT ci.json FROM checklist_items ci '
+        'LEFT JOIN assessments a ON ci.assessment_id = a.id '
+        "WHERE ci.assessment_id = '' OR a.semester_id = ? "
+        'ORDER BY ci.sort_order ASC',
+        [semesterId],
+      );
+    } else if (assessmentId != null) {
+      rows = await _db.query(
+        'checklist_items',
+        where: 'assessment_id = ?',
+        whereArgs: [assessmentId],
+        orderBy: 'sort_order ASC',
+      );
+    } else {
+      rows = await _db.query('checklist_items', orderBy: 'sort_order ASC');
+    }
+    return rows.map((r) => ChecklistItem.fromJson(_decodeRow(r))).toList();
   }
 
   Future<void> upsertChecklistItem(ChecklistItem item) => _db.insert(
@@ -175,13 +207,7 @@ class AssessmentDao {
             'SELECT g.json FROM grade_items g INNER JOIN courses c ON g.course_id = c.id WHERE c.semester_id = ?',
             [semesterId],
           );
-    return rows
-        .map(
-          (r) => GradeItem.fromJson(
-            jsonDecode(r['json'] as String) as Map<String, dynamic>,
-          ),
-        )
-        .toList();
+    return rows.map((r) => GradeItem.fromJson(_decodeRow(r))).toList();
   }
 
   Future<void> upsertGradeItems(List<GradeItem> items) async {
@@ -204,13 +230,7 @@ class AssessmentDao {
             'SELECT f.json FROM forum_posts f INNER JOIN courses c ON f.course_id = c.id WHERE c.semester_id = ? ORDER BY f.modified_epoch DESC',
             [semesterId],
           );
-    return rows
-        .map(
-          (r) => ForumPost.fromJson(
-            jsonDecode(r['json'] as String) as Map<String, dynamic>,
-          ),
-        )
-        .toList();
+    return rows.map((r) => ForumPost.fromJson(_decodeRow(r))).toList();
   }
 
   Future<void> upsertForumPosts(List<ForumPost> posts) async {
@@ -234,13 +254,7 @@ class AssessmentDao {
   // --- Custom Calendar Events ---
   Future<List<CustomCalendarEvent>> loadCustomEvents() async {
     final rows = await _db.query('custom_events');
-    return rows
-        .map(
-          (r) => CustomCalendarEvent.fromJson(
-            jsonDecode(r['json'] as String) as Map<String, dynamic>,
-          ),
-        )
-        .toList();
+    return rows.map((r) => CustomCalendarEvent.fromJson(_decodeRow(r))).toList();
   }
 
   Future<void> saveCustomEvent(CustomCalendarEvent event) => _db.insert(

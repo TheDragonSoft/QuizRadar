@@ -23,6 +23,7 @@ import 'suites/core/schedule_resolver_and_url_guard_suite.dart'
     as schedule_resolver_and_url_guard;
 import 'suites/core/semester_crud_suite.dart' as semester_crud;
 import 'suites/core/semester_parity_suite.dart' as semester_parity;
+import 'suites/core/sqlite_storage_perf_suite.dart' as sqlite_storage_perf;
 import 'suites/core/syllabus_weights_validation_suite.dart'
     as syllabus_weights_validation;
 import 'suites/core/v71_date_and_lane_suite.dart' as v71_date_and_lane;
@@ -46,6 +47,7 @@ void main() {
   group('core/schedule_resolver_and_url_guard', schedule_resolver_and_url_guard.main);
   group('core/semester_crud', semester_crud.main);
   group('core/semester_parity', semester_parity.main);
+  group('core/sqlite_storage_perf', sqlite_storage_perf.main);
   group('core/syllabus_weights_validation', syllabus_weights_validation.main);
   group('core/v71_date_and_lane', v71_date_and_lane.main);
   group('diff_and_planner', diff_and_planner.main);

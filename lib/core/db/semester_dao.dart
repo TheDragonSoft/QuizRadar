@@ -38,15 +38,17 @@ class SemesterDao {
       if (target.isArchived) {
         throw const ReadOnlyArchivedTermError();
       }
+      final batch = txn.batch();
       for (final r in rows) {
         final sem = Semester.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
-        await txn.update(
+        batch.update(
           'semesters',
           semesterToRow(sem.copyWith(isActive: sem.id == semesterId)),
           where: 'id = ?',
           whereArgs: [sem.id],
         );
       }
+      await batch.commit(noResult: true);
     });
   }
 
@@ -92,13 +94,17 @@ class SemesterDao {
       );
       final rows = await txn.query('assessments', where: 'semester_id = ?', whereArgs: [semesterId]);
       final affected = <String>[];
+      final batch = txn.batch();
       for (final r in rows) {
         final a = Assessment.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
         final st = a.effectiveLifecycleState;
         if (st == AssessmentLifecycleState.dismissed) continue;
         affected.add(a.id);
         final updated = a.copyWith(preArchiveState: st, lifecycleState: AssessmentLifecycleState.archived);
-        await txn.update('assessments', {'json': jsonEncode(updated.toJson())}, where: 'id = ?', whereArgs: [a.id]);
+        batch.update('assessments', {'json': jsonEncode(updated.toJson())}, where: 'id = ?', whereArgs: [a.id]);
+      }
+      if (affected.isNotEmpty) {
+        await batch.commit(noResult: true);
       }
       return CascadeOperationResult(
         affectedAssessmentIds: affected,
@@ -112,13 +118,19 @@ class SemesterDao {
       final sem = await requireSemesterRow(txn, semesterId);
       await txn.update('semesters', semesterToRow(sem.copyWith(isArchived: false)), where: 'id = ?', whereArgs: [semesterId]);
       final rows = await txn.query('assessments', where: 'semester_id = ?', whereArgs: [semesterId]);
+      final batch = txn.batch();
+      var pending = 0;
       for (final r in rows) {
         final a = Assessment.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
         if (a.lifecycleState != AssessmentLifecycleState.archived) continue;
         final prev = a.preArchiveState ??
             (a.dateIso == null ? AssessmentLifecycleState.undated : AssessmentLifecycleState.scheduled);
         final restored = a.copyWith(lifecycleState: prev, clearPreArchiveState: true);
-        await txn.update('assessments', {'json': jsonEncode(restored.toJson())}, where: 'id = ?', whereArgs: [a.id]);
+        batch.update('assessments', {'json': jsonEncode(restored.toJson())}, where: 'id = ?', whereArgs: [a.id]);
+        pending++;
+      }
+      if (pending > 0) {
+        await batch.commit(noResult: true);
       }
     });
   }

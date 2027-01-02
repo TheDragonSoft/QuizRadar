@@ -10,6 +10,7 @@ abstract class AppStore {
 
   // --- Key-Value Config ---
   Future<String?> getConfig(String key);
+  Future<Map<String, String>> getConfigs(List<String> keys);
   Future<void> setConfig(String key, String value);
   Future<void> deleteConfig(String key);
 
@@ -44,10 +45,14 @@ abstract class AppStore {
 
   Future<List<ScheduleSlot>> loadSlots({String? semesterId});
   Future<void> saveSlot(ScheduleSlot slot);
+  Future<void> saveSlots(List<ScheduleSlot> slots);
   Future<void> replaceAllSlots(List<ScheduleSlot> slots, {String? semesterId});
   Future<void> deleteSlot(String id);
 
-  Future<List<ScheduleException>> loadScheduleExceptions({String? slotId});
+  Future<List<ScheduleException>> loadScheduleExceptions({
+    String? slotId,
+    String? semesterId,
+  });
   Future<void> saveScheduleException(ScheduleException exception);
   Future<void> deleteScheduleException(String id);
 
@@ -56,14 +61,20 @@ abstract class AppStore {
   Future<void> upsertAssessments(List<Assessment> list);
   Future<void> deleteAssessment(String id);
 
-  Future<List<AssessmentEvidence>> loadEvidence({String? assessmentId});
+  Future<List<AssessmentEvidence>> loadEvidence({
+    String? assessmentId,
+    String? semesterId,
+  });
   Future<void> upsertEvidence(List<AssessmentEvidence> items);
 
-  Future<Map<String, AssessmentOverride>> loadOverrides();
+  Future<Map<String, AssessmentOverride>> loadOverrides({String? semesterId});
   Future<void> saveOverride(AssessmentOverride override);
   Future<void> deleteOverride(String assessmentId);
 
-  Future<List<ChecklistItem>> loadChecklistItems({String? assessmentId});
+  Future<List<ChecklistItem>> loadChecklistItems({
+    String? assessmentId,
+    String? semesterId,
+  });
   Future<void> upsertChecklistItem(ChecklistItem item);
   Future<void> deleteChecklistItem(String id);
 

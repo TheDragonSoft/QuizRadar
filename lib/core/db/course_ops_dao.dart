@@ -19,8 +19,9 @@ Future<CourseDeletePreview> buildCourseDeletePreview(
     final ph = List.filled(sIds.length, '?').join(',');
     exCount = sqlCount(await db.rawQuery('SELECT COUNT(*) FROM schedule_exceptions WHERE slot_id IN ($ph)', sIds));
   }
-  final changes = await db.query('change_events');
-  final chCount = changes.where((r) => (jsonDecode(r['json'] as String) as Map)['courseId'] == courseId).length;
+  final chCount = sqlCount(
+    await db.rawQuery('SELECT COUNT(*) FROM change_events WHERE course_id = ?', [courseId]),
+  );
   return CourseDeletePreview(
     course: course,
     slotCount: sIds.length,
@@ -63,11 +64,7 @@ Future<CascadeOperationResult> runCourseDeleteCascade(
     await txn.delete('slots', where: 'course_id = ?', whereArgs: [courseId]);
     await txn.delete('grade_items', where: 'course_id = ?', whereArgs: [courseId]);
     await txn.delete('forum_posts', where: 'course_id = ?', whereArgs: [courseId]);
-    for (final r in await txn.query('change_events')) {
-      if ((jsonDecode(r['json'] as String) as Map)['courseId'] == courseId) {
-        await txn.delete('change_events', where: 'id = ?', whereArgs: [r['id']]);
-      }
-    }
+    await txn.delete('change_events', where: 'course_id = ?', whereArgs: [courseId]);
     await txn.delete('courses', where: 'id = ?', whereArgs: [courseId]);
 
     if (suppressMoodleResync && course?.moodleId != null) {
@@ -143,10 +140,21 @@ Future<Course> runCourseMerge(
       instructorEmail: p.instructorEmail ?? d.instructorEmail,
       syllabusWeights: p.syllabusWeights.isNotEmpty ? p.syllabusWeights : d.syllabusWeights,
     );
-    await txn.update('courses', {'semester_id': merged.semesterId, 'json': jsonEncode(merged.toJson())}, where: 'id = ?', whereArgs: [p.id]);
-
     final pSlots = await _slotsFor(txn, p.id);
     final dSlots = await _slotsFor(txn, d.id);
+    final assessmentRows = await txn.query('assessments', where: 'course_id = ?', whereArgs: [d.id]);
+    final gradeRows = await txn.query('grade_items', where: 'course_id = ?', whereArgs: [d.id]);
+    final forumRows = await txn.query('forum_posts', where: 'course_id = ?', whereArgs: [d.id]);
+    final changeRows = await txn.query('change_events', where: 'course_id = ?', whereArgs: [d.id]);
+
+    final batch = txn.batch();
+    batch.update(
+      'courses',
+      {'semester_id': merged.semesterId, 'json': jsonEncode(merged.toJson())},
+      where: 'id = ?',
+      whereArgs: [p.id],
+    );
+
     final sigToSurvivingId = {for (final s in pSlots) s.dedupeSignature: s.id};
     for (final s in dSlots) {
       final survivingId = sigToSurvivingId[s.dedupeSignature];
@@ -154,35 +162,39 @@ Future<Course> runCourseMerge(
         for (final r in await txn.query('schedule_exceptions', where: 'slot_id = ?', whereArgs: [s.id])) {
           final ex = ScheduleException.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
           final reparented = ex.copyWith(slotId: survivingId);
-          await txn.update('schedule_exceptions', {'slot_id': survivingId, 'json': jsonEncode(reparented.toJson())}, where: 'id = ?', whereArgs: [ex.id]);
+          batch.update('schedule_exceptions', {'slot_id': survivingId, 'json': jsonEncode(reparented.toJson())}, where: 'id = ?', whereArgs: [ex.id]);
         }
-        await txn.delete('slots', where: 'id = ?', whereArgs: [s.id]);
+        batch.delete('slots', where: 'id = ?', whereArgs: [s.id]);
       } else {
         sigToSurvivingId[s.dedupeSignature] = s.id;
         final moved = s.copyWith(courseId: p.id);
-        await txn.update('slots', {'course_id': p.id, 'day_index': moved.dayIndex, 'json': jsonEncode(moved.toJson())}, where: 'id = ?', whereArgs: [s.id]);
+        batch.update('slots', {'course_id': p.id, 'day_index': moved.dayIndex, 'json': jsonEncode(moved.toJson())}, where: 'id = ?', whereArgs: [s.id]);
       }
     }
 
-    for (final r in await txn.query('assessments', where: 'course_id = ?', whereArgs: [d.id])) {
+    for (final r in assessmentRows) {
       final a = Assessment.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>).copyWith(courseId: p.id, courseName: merged.displayName);
-      await txn.update('assessments', {'course_id': p.id, 'json': jsonEncode(a.toJson())}, where: 'id = ?', whereArgs: [a.id]);
+      batch.update('assessments', {'course_id': p.id, 'json': jsonEncode(a.toJson())}, where: 'id = ?', whereArgs: [a.id]);
     }
-    for (final r in await txn.query('grade_items', where: 'course_id = ?', whereArgs: [d.id])) {
+    for (final r in gradeRows) {
       final g = GradeItem.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>).copyWith(courseId: p.id);
-      await txn.update('grade_items', {'course_id': p.id, 'json': jsonEncode(g.toJson())}, where: 'id = ?', whereArgs: [g.id]);
+      batch.update('grade_items', {'course_id': p.id, 'json': jsonEncode(g.toJson())}, where: 'id = ?', whereArgs: [g.id]);
     }
-    for (final r in await txn.query('forum_posts', where: 'course_id = ?', whereArgs: [d.id])) {
+    for (final r in forumRows) {
       final f = ForumPost.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>).copyWith(courseId: p.id);
-      await txn.update('forum_posts', {'course_id': p.id, 'json': jsonEncode(f.toJson())}, where: 'id = ?', whereArgs: [f.id]);
+      batch.update('forum_posts', {'course_id': p.id, 'json': jsonEncode(f.toJson())}, where: 'id = ?', whereArgs: [f.id]);
     }
-    for (final r in await txn.query('change_events')) {
+    for (final r in changeRows) {
       final ch = ChangeEvent.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>, seenOverride: (r['seen'] as int) == 1);
-      if (ch.courseId == d.id) {
-        await txn.update('change_events', {'json': jsonEncode(ch.copyWith(courseId: p.id).toJson())}, where: 'id = ?', whereArgs: [ch.id]);
-      }
+      batch.update(
+        'change_events',
+        {'course_id': p.id, 'json': jsonEncode(ch.copyWith(courseId: p.id).toJson())},
+        where: 'id = ?',
+        whereArgs: [ch.id],
+      );
     }
-    await txn.delete('courses', where: 'id = ?', whereArgs: [d.id]);
+    batch.delete('courses', where: 'id = ?', whereArgs: [d.id]);
+    await batch.commit(noResult: true);
     return merged;
   });
 }

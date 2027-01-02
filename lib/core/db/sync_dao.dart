@@ -18,6 +18,28 @@ class SyncDao {
     return rows.isEmpty ? null : rows.first['v'] as String;
   }
 
+  Future<Map<String, String>> getConfigs(List<String> keys) async {
+    final unique = keys.toSet().toList();
+    if (unique.isEmpty) return const {};
+    final out = <String, String>{};
+    const chunkSize = 500;
+    for (var i = 0; i < unique.length; i += chunkSize) {
+      final chunk = unique.sublist(
+        i,
+        i + chunkSize > unique.length ? unique.length : i + chunkSize,
+      );
+      final ph = List.filled(chunk.length, '?').join(',');
+      final rows = await _db.rawQuery(
+        'SELECT k, v FROM kv WHERE k IN ($ph)',
+        chunk,
+      );
+      for (final r in rows) {
+        out[r['k'] as String] = r['v'] as String;
+      }
+    }
+    return out;
+  }
+
   Future<void> setConfig(String key, String value) => _db.insert(
     'kv',
     {'k': key, 'v': value},
@@ -50,6 +72,7 @@ class SyncDao {
           'id': e.id,
           'detected_at': e.detectedAtIso,
           'seen': e.seen ? 1 : 0,
+          'course_id': e.courseId,
           'json': jsonEncode(e.toJson()),
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -167,16 +190,20 @@ class SyncDao {
         where: 'topic_key = ?',
         whereArgs: [key],
       );
-      for (final r in rows) {
-        final item = ChecklistItem.fromJson(
-          jsonDecode(r['json'] as String) as Map<String, dynamic>,
-        ).copyWith(isDone: done);
-        await txn.update(
-          'checklist_items',
-          {'is_done': done ? 1 : 0, 'json': jsonEncode(item.toJson())},
-          where: 'id = ?',
-          whereArgs: [item.id],
-        );
+      if (rows.isNotEmpty) {
+        final batch = txn.batch();
+        for (final r in rows) {
+          final item = ChecklistItem.fromJson(
+            jsonDecode(r['json'] as String) as Map<String, dynamic>,
+          ).copyWith(isDone: done);
+          batch.update(
+            'checklist_items',
+            {'is_done': done ? 1 : 0, 'json': jsonEncode(item.toJson())},
+            where: 'id = ?',
+            whereArgs: [item.id],
+          );
+        }
+        await batch.commit(noResult: true);
       }
     });
   }

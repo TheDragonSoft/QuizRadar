@@ -41,16 +41,40 @@ class SyncBackupOps {
     return pullDriveBackup(token, isDisposed: isDisposed);
   }
 
-  Future<void> pushDriveBackup(String googleAccessToken) async {
+  Future<void> pushDriveBackup(String googleAccessToken, {bool force = false}) async {
     final payload = await _backup.buildPayload(_db, secrets: _secrets);
-    await _drive.pushV2(accessToken: googleAccessToken, payload: payload);
+    final cache = DriveSyncCache.decodeJson(await _db.getConfig(DriveSyncCache.configKey));
+    final res = await _drive.pushV2(
+      accessToken: googleAccessToken,
+      payload: payload,
+      cache: cache,
+      force: force,
+    );
+    if (res.cache.isEmpty) {
+      if (!cache.isEmpty) await _db.deleteConfig(DriveSyncCache.configKey);
+    } else {
+      await _db.setConfig(DriveSyncCache.configKey, res.cache.encodeJson());
+    }
   }
 
   Future<bool> pullDriveBackup(
     String googleAccessToken, {
     required bool Function() isDisposed,
+    bool force = false,
   }) async {
-    final remote = await _drive.pullV2(accessToken: googleAccessToken);
+    final cache = DriveSyncCache.decodeJson(await _db.getConfig(DriveSyncCache.configKey));
+    final res = await _drive.pullV2Cached(
+      accessToken: googleAccessToken,
+      cache: cache,
+      force: force,
+    );
+    if (res.cache.isEmpty) {
+      if (!cache.isEmpty) await _db.deleteConfig(DriveSyncCache.configKey);
+    } else {
+      await _db.setConfig(DriveSyncCache.configKey, res.cache.encodeJson());
+    }
+    if (res.unchanged) return true;
+    final remote = res.payload;
     if (remote == null) return false;
     final local = await _backup.buildPayload(_db, secrets: _secrets);
     final plan = DriveBackupMerger.analyze(local: local, remote: remote);
@@ -64,7 +88,8 @@ class SyncBackupOps {
 
   Future<DriveMergePlan?> inspectDriveConflict() async {
     final token = await ref.read(authNotifierProvider.notifier).requireGoogleAccessToken();
-    final remote = await _drive.pullV2(accessToken: token);
+    final cache = DriveSyncCache.decodeJson(await _db.getConfig(DriveSyncCache.configKey));
+    final remote = await _drive.pullV2(accessToken: token, cache: cache, force: true);
     if (remote == null) return null;
     final local = await _backup.buildPayload(_db, secrets: _secrets);
     return DriveBackupMerger.analyze(local: local, remote: remote);

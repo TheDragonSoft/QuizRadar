@@ -152,6 +152,8 @@ class LocalStore implements AppStore {
   @override
   Future<void> saveSlot(ScheduleSlot slot) => _courses.saveSlot(slot);
   @override
+  Future<void> saveSlots(List<ScheduleSlot> slots) => _courses.saveSlots(slots);
+  @override
   Future<void> replaceAllSlots(
     List<ScheduleSlot> slots, {
     String? semesterId,

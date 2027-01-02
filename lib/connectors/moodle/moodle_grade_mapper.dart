@@ -94,21 +94,27 @@ class MoodleGradeMapper {
     return grades;
   }
 
+  static final RegExp _brRe = RegExp(r'<br\s*/?>', caseSensitive: false);
+  static final RegExp _closePRe = RegExp(r'</p>', caseSensitive: false);
+  static final RegExp _tagRe = RegExp(r'<[^>]+>');
+  static final RegExp _spaceRe = RegExp(r'[ \t]+');
+  static final RegExp _newlinesRe = RegExp(r'\n{3,}');
+
   static bool _isHidden(dynamic raw) =>
       raw == true || raw == 1 || raw == '1';
 
   static String stripHtml(String input) => input
-      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'<[^>]+>'), ' ')
+      .replaceAll(_brRe, '\n')
+      .replaceAll(_closePRe, '\n')
+      .replaceAll(_tagRe, ' ')
       .replaceAll('&nbsp;', ' ')
       .replaceAll('&amp;', '&')
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
       .replaceAll('&quot;', '"')
       .replaceAll('&#39;', "'")
-      .replaceAll(RegExp(r'[ \t]+'), ' ')
-      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .replaceAll(_spaceRe, ' ')
+      .replaceAll(_newlinesRe, '\n\n')
       .trim();
 
   static String truncate(String s, int max) =>

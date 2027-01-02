@@ -85,6 +85,7 @@ class SyncSourceRunners {
           .toList();
       final prevGrades = await db.loadGradeItems(semesterId: activeSemId);
       final prevPosts = await db.loadForumPosts(semesterId: activeSemId);
+      final prevCache = MoodleSyncCache.decode(await db.getConfig(MoodleSyncCache.configKey));
 
       final payload = await _moodle.syncAll(
         baseUrl: moodleUrl,
@@ -93,6 +94,9 @@ class SyncSourceRunners {
         nowUtc: nowUtc,
         cachedUserId: int.tryParse(uidStr ?? ''),
         previousSubmissionStatuses: {for (final a in prevAssess) a.id: a.submissionStatus},
+        previousForumPosts: prevPosts,
+        previousCache: prevCache,
+        manual: manual,
         ignoredMoodleCourseIds: ignoredIds,
         parseForumAnnouncements: true,
         cancelToken: cancelToken,
@@ -151,6 +155,9 @@ class SyncSourceRunners {
       newChanges..addAll(diffs)..addAll(rec.conflictChanges);
       await db.upsertGradeItems(scopedGrades);
       await db.upsertForumPosts(scopedPosts);
+      if (payload.syncCacheJson != null) {
+        await db.setConfig(MoodleSyncCache.configKey, payload.syncCacheJson!);
+      }
 
       if (filteredCourses.isNotEmpty) {
         await _health.clearAuthExpired('moodle');
@@ -202,19 +209,16 @@ class SyncSourceRunners {
       if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
       final isBaseline = (await db.getConfig('gmail_baseline_done')) != '1';
       final lastEpoch = int.tryParse(await db.getConfig('gmail_last_epoch') ?? '');
+      final lastHistoryId = await db.getConfig('gmail_history_id');
       final seenIds = SyncReconcileHelper.safeStringList(await db.getConfig('gmail_seen_ids'));
       final courses = await db.loadCourses(semesterId: activeSemId);
       final slots = await db.loadSlots(semesterId: activeSemId);
 
       final res = await _gmail.syncAcademic(
-        accessToken: token,
-        schedule: ScheduleData(courses: courses, slots: slots),
-        nowUtc: nowUtc,
-        studentEmail: auth.gmailEmail,
-        lastCheckedEpoch: lastEpoch,
-        previousSeenIds: seenIds,
-        isBaseline: isBaseline,
-        cancelToken: cancelToken,
+        accessToken: token, schedule: ScheduleData(courses: courses, slots: slots),
+        nowUtc: nowUtc, studentEmail: auth.gmailEmail,
+        lastCheckedEpoch: lastEpoch, lastHistoryId: lastHistoryId,
+        previousSeenIds: seenIds, isBaseline: isBaseline, cancelToken: cancelToken,
       );
       if (!_canCommit(cancelToken, epochAtStart, isStillConnected)) return;
 
@@ -244,6 +248,9 @@ class SyncSourceRunners {
 
       if (res.advanceCursor) {
         await db.setConfig('gmail_last_epoch', res.checkedEpoch.toString());
+        if (res.historyId != null && res.historyId!.isNotEmpty) {
+          await db.setConfig('gmail_history_id', res.historyId!);
+        }
         await db.setConfig('gmail_baseline_done', '1');
         await _health.clearAuthExpired('gmail');
       } else if (safeErrors.isNotEmpty) {

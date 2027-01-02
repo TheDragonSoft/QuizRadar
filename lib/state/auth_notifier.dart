@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../connectors/drive_sync/drive_sync_cache.dart';
 import '../connectors/gmail/gmail_client.dart';
 import '../connectors/moodle/moodle_client.dart';
 import '../core/db/app_store.dart';
@@ -32,19 +33,12 @@ class AuthState {
   final bool gmailConnected;
 
   AuthState copyWith({
-    String? moodleUrl,
-    String? moodleSiteName,
-    bool clearMoodleMeta = false,
-    bool? moodleConnected,
-    String? googleClientId,
-    String? gmailEmail,
-    bool clearGoogleMeta = false,
-    bool? gmailConnected,
+    String? moodleUrl, String? moodleSiteName, bool clearMoodleMeta = false,
+    bool? moodleConnected, String? googleClientId, String? gmailEmail,
+    bool clearGoogleMeta = false, bool? gmailConnected,
   }) => AuthState(
     moodleUrl: clearMoodleMeta ? null : (moodleUrl ?? this.moodleUrl),
-    moodleSiteName: clearMoodleMeta
-        ? null
-        : (moodleSiteName ?? this.moodleSiteName),
+    moodleSiteName: clearMoodleMeta ? null : (moodleSiteName ?? this.moodleSiteName),
     moodleConnected: moodleConnected ?? this.moodleConnected,
     googleClientId: googleClientId ?? this.googleClientId,
     gmailEmail: clearGoogleMeta ? null : (gmailEmail ?? this.gmailEmail),
@@ -123,6 +117,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     if (prevUrl != cleanUrl || prevUserId != info.userId.toString()) {
       await _db.deleteConfig('moodle_baseline_done');
     }
+    await _db.deleteConfig(MoodleSyncCache.configKey);
     await _secrets.writeMoodleToken(cleanToken);
     await _db.setConfig('moodle_url', cleanUrl);
     await _db.setConfig('moodle_site_name', info.siteName);
@@ -151,6 +146,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     await _db.deleteConfig('moodle_site_name');
     await _db.deleteConfig('moodle_user_id');
     await _db.deleteConfig('moodle_baseline_done');
+    await _db.deleteConfig(MoodleSyncCache.configKey);
     await _clearSourceAuthExpired('moodle');
     var removed = 0;
     if (removeMoodleOnlyItems) {
@@ -200,8 +196,13 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     }
     String? email;
     try {
+      final prevEmail = await _db.getConfig('gmail_email');
       email = await _gmail.fetchProfileEmail(pair.accessToken);
       if (email != null && email.isNotEmpty) {
+        if (prevEmail != null && prevEmail.isNotEmpty && prevEmail != email) {
+          await _db.deleteConfig('gmail_history_id');
+          await _db.deleteConfig(DriveSyncCache.configKey);
+        }
         await _db.setConfig('gmail_email', email);
       }
     } catch (_) {
@@ -226,8 +227,10 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     await _secrets.clearGmailTokens();
     await _db.deleteConfig('gmail_email');
     await _db.deleteConfig('gmail_last_epoch');
+    await _db.deleteConfig('gmail_history_id');
     await _db.deleteConfig('gmail_seen_ids');
     await _db.deleteConfig('gmail_baseline_done');
+    await _db.deleteConfig(DriveSyncCache.configKey);
     await _clearSourceAuthExpired('gmail');
     var removed = 0;
     if (removeGmailOnlyItems) {

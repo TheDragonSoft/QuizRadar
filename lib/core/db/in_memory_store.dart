@@ -103,6 +103,10 @@ class InMemoryStore implements AppStore {
   @override
   Future<void> saveSlot(ScheduleSlot slot) async => _t.slots[slot.id] = slot;
   @override
+  Future<void> saveSlots(List<ScheduleSlot> slots) async {
+    for (final s in slots) { _t.slots[s.id] = s; }
+  }
+  @override
   Future<void> replaceAllSlots(List<ScheduleSlot> slots, {String? semesterId}) async {
     if (semesterId == null) {
       _t.exceptions.clear();

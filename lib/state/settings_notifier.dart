@@ -216,14 +216,21 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
   Future<void> updateIcsSubscription(IcsFeedSubscription updated) async {
     final cur = state.valueOrNull ?? const SettingsState();
     final next = [
-      for (final s in cur.icsSubscriptions) s.id == updated.id ? updated : s,
+      for (final s in cur.icsSubscriptions)
+        s.id == updated.id
+            ? (s.url != updated.url ||
+                      s.importRecurringSlots != updated.importRecurringSlots
+                  ? updated.copyWith(clearCache: true)
+                  : updated)
+            : s,
     ];
     await _persistSubscriptions(next);
   }
 
-  /// Merges sync-owned metadata (`lastSyncedIso`, `lastItemCount`, `lastError`)
-  /// by subscription `id` into the live subscriptions list so feeds added,
-  /// edited, or removed during a non-blocking sync are never lost or resurrected.
+  /// Merges sync-owned metadata (`lastSyncedIso`, `lastItemCount`, `lastError`,
+  /// `etag`, `lastModified`, `contentSha256`) by subscription `id` into the
+  /// live subscriptions list so feeds added, edited, or removed during a
+  /// non-blocking sync are never lost or resurrected.
   Future<void> saveIcsSubscriptionsMetadata(
     List<IcsFeedSubscription> updated,
   ) {
@@ -232,12 +239,20 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     final merged = [
       for (final cur in live)
         if (byId[cur.id] case final meta?)
-          cur.copyWith(
-            lastSyncedIso: meta.lastSyncedIso,
-            lastItemCount: meta.lastItemCount,
-            lastError: meta.lastError,
-            clearError: meta.lastError == null,
-          )
+          () {
+            final sameConfig =
+                cur.url == meta.url &&
+                cur.importRecurringSlots == meta.importRecurringSlots;
+            return cur.copyWith(
+              lastSyncedIso: meta.lastSyncedIso,
+              lastItemCount: meta.lastItemCount,
+              lastError: meta.lastError,
+              clearError: meta.lastError == null,
+              etag: sameConfig ? meta.etag : cur.etag,
+              lastModified: sameConfig ? meta.lastModified : cur.lastModified,
+              contentSha256: sameConfig ? meta.contentSha256 : cur.contentSha256,
+            );
+          }()
         else
           cur,
     ];

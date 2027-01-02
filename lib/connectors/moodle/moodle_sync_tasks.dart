@@ -4,9 +4,11 @@ import 'package:dio/dio.dart';
 
 import '../../core/models/models.dart';
 import '../connector.dart';
+import 'moodle_assignment_discovery.dart';
 import 'moodle_errors.dart';
 import 'moodle_grade_mapper.dart';
 import 'moodle_mappers.dart';
+import 'moodle_sync_cache.dart';
 
 typedef MoodleWsCaller = Future<dynamic> Function({
   required String baseUrl,
@@ -16,8 +18,8 @@ typedef MoodleWsCaller = Future<dynamic> Function({
   CancelToken? cancelToken,
 });
 
-/// Concurrency, bounded transient retry, per-course discovery, gradebook
-/// pre-flight, and submission-status pruning helpers for `MoodleClient`.
+/// Concurrency, bounded transient retry, batched assignment discovery with
+/// per-course fallback, gradebook pre-flight, and submission-status pruning.
 class MoodleSyncTasks {
   static const int maxConcurrent = 8;
   static const Duration submissionLookback = Duration(days: 60);
@@ -35,22 +37,16 @@ class MoodleSyncTasks {
   }) async {
     try {
       return await callWs(
-        baseUrl: baseUrl,
-        token: token,
-        function: function,
-        params: params,
-        cancelToken: cancelToken,
+        baseUrl: baseUrl, token: token, function: function,
+        params: params, cancelToken: cancelToken,
       );
     } on MoodleException catch (e) {
       if (!e.isRetryableTransient || (cancelToken?.isCancelled ?? false)) rethrow;
       await Future<void>.delayed(transientRetryDelay);
       throwIfCancelled(cancelToken, baseUrl);
       return callWs(
-        baseUrl: baseUrl,
-        token: token,
-        function: function,
-        params: params,
-        cancelToken: cancelToken,
+        baseUrl: baseUrl, token: token, function: function,
+        params: params, cancelToken: cancelToken,
       );
     }
   }
@@ -69,15 +65,17 @@ class MoodleSyncTasks {
       assessment.moodleAssignId != null &&
       isWithinSubmissionLookback(assessment.dateIso, nowUtc);
 
-  /// Wave 1: fetches per-course assignments, quizzes, forums, and per-course
-  /// gradebooks concurrently (so `brokenGradebookCourses` is known BEFORE Wave 2
-  /// queues `mod_assign_get_submission_status` calls).
+  /// Wave 1: fetches batched assignments (with per-course isolation fallback on
+  /// server error/timeout), quizzes, forums list, and per-course gradebooks
+  /// concurrently so `brokenGradebookCourses` and `grades` are ready before Wave 2.
   static Future<({
     List<Assessment> baseAssignments,
     List<Assessment> quizzes,
     List<Map<String, dynamic>> rawForums,
     List<GradeItem> grades,
     Set<int> brokenGradebookCourses,
+    Map<int, AssignmentCacheEntry> assignWatermarks,
+    Map<int, QuizCacheEntry> quizWatermarks,
     MoodleException? authEx,
   })> fetchDiscoveryAndGradesWave({
     required MoodleWsCaller callWs,
@@ -89,59 +87,50 @@ class MoodleSyncTasks {
     required String nowIso,
     required List<String> errors,
     required List<String> notes,
+    Set<int> knownBrokenCourseIds = const {},
     CancelToken? cancelToken,
   }) async {
     MoodleException? authEx;
+    final idxByCid = {for (var i = 0; i < courseIds.length; i++) courseIds[i]: i};
     final assignsByCourse = List<List<Assessment>>.generate(courseIds.length, (_) => const []);
     final gradesByCourse = List<List<GradeItem>>.generate(courseIds.length, (_) => const []);
     final quizzes = <Assessment>[];
     final rawForums = <Map<String, dynamic>>[];
     final brokenGradebookCourses = <int>{};
+    final assignWatermarks = <int, AssignmentCacheEntry>{};
+    final quizWatermarks = <int, QuizCacheEntry>{};
     final cParams = {for (var i = 0; i < courseIds.length; i++) 'courseids[$i]': courseIds[i]};
 
+    final healthyCids = [for (final c in courseIds) if (!knownBrokenCourseIds.contains(c)) c];
+    final isolatedCids = [for (final c in courseIds) if (knownBrokenCourseIds.contains(c)) c];
+
+    var needsAssignFallback = false;
+    Future<void> runSingleAssign(int cid) async {
+      final ex = await MoodleAssignmentDiscovery.fetchSingleCourse(
+        callWs: callWs, cleanBase: cleanBase, token: token, cid: cid,
+        byMoodleId: byMoodleId, idxByCid: idxByCid, nowIso: nowIso,
+        assignsByCourse: assignsByCourse, assignWatermarks: assignWatermarks,
+        errors: errors, notes: notes, cancelToken: cancelToken,
+      );
+      if (ex != null) authEx ??= ex;
+    }
+
     final tasks = <Future<void> Function()>[
-      for (var i = 0; i < courseIds.length; i++)
+      if (healthyCids.length > 1)
         () async {
-          final idx = i;
-          final cid = courseIds[i];
-          final course = byMoodleId[cid]!;
-          try {
-            final rawAssign = await callReadOnlyWithRetry(
-              callWs: callWs, baseUrl: cleanBase, token: token,
-              function: 'mod_assign_get_assignments',
-              params: {'courseids[0]': cid},
-              cancelToken: cancelToken,
-            );
-            if (rawAssign is Map<String, dynamic>) {
-              final list = <Assessment>[];
-              for (final cObj in (rawAssign['courses'] as List<dynamic>? ?? const [])
-                  .whereType<Map<String, dynamic>>()) {
-                final respCid = (cObj['id'] as num?)?.toInt();
-                if (respCid != cid) continue;
-                for (final a in (cObj['assignments'] as List<dynamic>? ?? const [])
-                    .whereType<Map<String, dynamic>>()) {
-                  final m = MoodleMappers.mapAssignment(
-                    raw: a, course: course, cleanBase: cleanBase, nowIso: nowIso,
-                  );
-                  if (m != null) list.add(m);
-                }
-              }
-              assignsByCourse[idx] = list;
-            }
-          } on MoodleException catch (e) {
-            if (e.isAuthExpired) { authEx ??= e; }
-            else if (e.isModuleDisabled) { addUnique(notes, e.message); }
-            else if (e.isServerError) {
-              addUnique(notes, 'Moodle returned a server error for ${course.displayName} assignments.');
-            } else {
-              addUnique(errors, e.message);
-            }
-          } catch (e) {
-            if (!isCancelled(e, cancelToken)) {
-              addUnique(errors, 'Could not sync assignments for ${course.displayName}. Try syncing again.');
-            }
-          }
-        },
+          final res = await MoodleAssignmentDiscovery.tryBatch(
+            callWs: callWs, cleanBase: cleanBase, token: token,
+            healthyCids: healthyCids, byMoodleId: byMoodleId, idxByCid: idxByCid,
+            nowIso: nowIso, assignsByCourse: assignsByCourse,
+            assignWatermarks: assignWatermarks, errors: errors, notes: notes,
+            cancelToken: cancelToken,
+          );
+          if (res.authEx != null) authEx ??= res.authEx;
+          if (res.needsFallback) needsAssignFallback = true;
+        }
+      else if (healthyCids.length == 1)
+        () => runSingleAssign(healthyCids.first),
+      for (final cid in isolatedCids) () => runSingleAssign(cid),
       () async {
         try {
           final rawQuizzes = await callReadOnlyWithRetry(
@@ -150,6 +139,16 @@ class MoodleSyncTasks {
             cancelToken: cancelToken,
           );
           if (rawQuizzes is Map<String, dynamic>) {
+            for (final q in (rawQuizzes['quizzes'] as List<dynamic>? ?? const [])
+                .whereType<Map<String, dynamic>>()) {
+              final qid = (q['id'] as num?)?.toInt();
+              if (qid != null) {
+                quizWatermarks[qid] = QuizCacheEntry(
+                  timeModified: (q['timemodified'] as num?)?.toInt() ?? 0,
+                  closeEpoch: (q['timeclose'] as num?)?.toInt() ?? 0,
+                );
+              }
+            }
             quizzes.addAll(MoodleMappers.mapQuizzes(
               rawQuizzes: rawQuizzes, byMoodleId: byMoodleId, cleanBase: cleanBase, nowIso: nowIso,
             ));
@@ -158,11 +157,8 @@ class MoodleSyncTasks {
           if (e.isAuthExpired) { authEx ??= e; }
           else if (e.isModuleDisabled) {
             addUnique(notes, 'Moodle quizzes are disabled on this server; assignments and grades synced.');
-          } else if (e.isServerError) {
-            addUnique(notes, e.message);
-          } else {
-            addUnique(errors, e.message);
-          }
+          } else if (e.isServerError) { addUnique(notes, e.message); }
+          else { addUnique(errors, e.message); }
         } catch (e) {
           if (!isCancelled(e, cancelToken)) addUnique(errors, 'Could not sync Moodle quizzes. Try syncing again.');
         }
@@ -188,6 +184,12 @@ class MoodleSyncTasks {
           final idx = i;
           final cid = courseIds[i];
           final course = byMoodleId[cid]!;
+          if (knownBrokenCourseIds.contains(cid)) {
+            if (brokenGradebookCourses.add(cid)) {
+              addUnique(notes, brokenGradebookNote(course.displayName));
+            }
+            return;
+          }
           try {
             final rawGrades = await callReadOnlyWithRetry(
               callWs: callWs, baseUrl: cleanBase, token: token,
@@ -220,7 +222,16 @@ class MoodleSyncTasks {
 
     await runTaskPool(tasks, cancelToken: cancelToken, shouldAbort: () => authEx != null);
 
-    // Deduplicate assignments by ID preserving deterministic course order.
+    // Run per-course fallback in a separate non-nested pool so total in-flight
+    // HTTP requests never exceed maxConcurrent (8).
+    if (needsAssignFallback && authEx == null && !(cancelToken?.isCancelled ?? false)) {
+      await runTaskPool(
+        [for (final cid in healthyCids) () => runSingleAssign(cid)],
+        cancelToken: cancelToken,
+        shouldAbort: () => authEx != null,
+      );
+    }
+
     final seenAssign = <String>{};
     final baseAssignments = <Assessment>[];
     for (final list in assignsByCourse) {
@@ -235,6 +246,8 @@ class MoodleSyncTasks {
       rawForums: rawForums,
       grades: [for (final list in gradesByCourse) ...list],
       brokenGradebookCourses: brokenGradebookCourses,
+      assignWatermarks: assignWatermarks,
+      quizWatermarks: quizWatermarks,
       authEx: authEx,
     );
   }
@@ -248,7 +261,6 @@ class MoodleSyncTasks {
     if (tasks.isEmpty) return;
     var nextIndex = 0;
     final workers = math.min(concurrency, tasks.length);
-
     Future<void> worker() async {
       while (true) {
         if ((cancelToken?.isCancelled ?? false) || (shouldAbort?.call() ?? false)) return;
@@ -257,7 +269,6 @@ class MoodleSyncTasks {
         await tasks[idx]();
       }
     }
-
     await Future.wait([for (var i = 0; i < workers; i++) worker()]);
   }
 

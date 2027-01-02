@@ -9,6 +9,9 @@ import 'moodle_sync_tasks.dart';
 /// Assignment submission enrichment, quiz attempt enrichment, gradebook-to-
 /// assessment score/status linking, and same-source forum deduplication (`UC-05.4`).
 class MoodleEnrichment {
+  static final RegExp _nonWordRe = RegExp(r'[^a-z\u0600-\u06FF\s]+');
+  static final RegExp _wsRe = RegExp(r'\s+');
+
   static Future<Assessment> enrichSubmission({
     required MoodleWsCaller callWs,
     required String baseUrl,
@@ -17,6 +20,7 @@ class MoodleEnrichment {
     required Assessment assessment,
     required SubmissionStatus? previousStatus,
     required List<String> errors,
+    void Function(int extensionEpoch)? onExtensionEpoch,
     CancelToken? cancelToken,
   }) async {
     if (assessment.moodleAssignId == null) return assessment;
@@ -31,6 +35,7 @@ class MoodleEnrichment {
       if (raw is! Map<String, dynamic>) {
         return _preservePrevious(assessment, previousStatus);
       }
+      onExtensionEpoch?.call(MoodleMappers.extractExtensionEpoch(raw));
       return MoodleMappers.applySubmissionStatus(assessment, raw);
     } on MoodleException {
       rethrow;
@@ -183,27 +188,32 @@ class MoodleEnrichment {
     required List<Assessment> authoritative,
   }) {
     if (forumAssessments.isEmpty || authoritative.isEmpty) return forumAssessments;
+    final indexed = <String, List<Assessment>>{};
+    for (final auth in authoritative) {
+      final cid = auth.courseId;
+      if (cid == null) continue;
+      final key = '${Course.normalizeCourseCode(cid)}|${auth.type.name}';
+      (indexed[key] ??= []).add(auth);
+    }
+    if (indexed.isEmpty) return forumAssessments;
     return [
       for (final f in forumAssessments)
-        if (!_matchesAnyAuthoritative(f, authoritative)) f,
+        if (!_matchesAnyAuthoritative(f, indexed)) f,
     ];
   }
 
   static bool _matchesAnyAuthoritative(
     Assessment forumItem,
-    List<Assessment> authoritative,
+    Map<String, List<Assessment>> indexed,
   ) {
     final fCourse = forumItem.courseId;
     if (fCourse == null) return false;
-    final normFCourse = Course.normalizeCourseCode(fCourse);
+    final candidates =
+        indexed['${Course.normalizeCourseCode(fCourse)}|${forumItem.type.name}'];
+    if (candidates == null) return false;
     final fSeq = ReconciliationMatcher.extractSequenceNumber(forumItem.title);
 
-    for (final auth in authoritative) {
-      if (auth.courseId == null) continue;
-      if (Course.normalizeCourseCode(auth.courseId!) != normFCourse) continue;
-      // Strict type match prevents dropping an in-person Class Quiz against an
-      // authoritative Moodle Online Quiz (mod_quiz).
-      if (auth.type != forumItem.type) continue;
+    for (final auth in candidates) {
       if (!_withinDays(auth.dateIso, forumItem.dateIso, 14)) continue;
 
       final aSeq = ReconciliationMatcher.extractSequenceNumber(auth.title);
@@ -222,8 +232,8 @@ class MoodleEnrichment {
     const stop = {'the', 'of', 'in', 'on', 'for', 'and', 'to', 'a', 'an', 'course', 'class', 'online', 'upload'};
     Set<String> words(String s) => s
         .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z\u0600-\u06FF\s]+'), ' ')
-        .split(RegExp(r'\s+'))
+        .replaceAll(_nonWordRe, ' ')
+        .split(_wsRe)
         .where((w) => w.length >= 2 && !stop.contains(w))
         .toSet();
     return words(a).intersection(words(b)).isNotEmpty;

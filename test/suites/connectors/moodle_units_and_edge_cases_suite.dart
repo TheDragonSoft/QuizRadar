@@ -281,8 +281,12 @@ void main() {
                 {'id': 3, 'shortname': 'CS103', 'fullname': 'Operating Systems'},
               ]);
             case 'mod_assign_get_assignments':
-              final cid = (body['courseids[0]'] as num).toInt();
-              if (cid == 2) {
+              final cids = <int>{};
+              for (var i = 0; body.containsKey('courseids[$i]'); i++) {
+                final cid = (body['courseids[$i]'] as num?)?.toInt();
+                if (cid != null) cids.add(cid);
+              }
+              if (cids.contains(2)) {
                 return _jsonResp({'error': 'Bad gateway'}, status: 502);
               }
               // Intentionally return BOTH course 1 & 3 on every call to prove filtering/dedupe!
@@ -348,10 +352,14 @@ void main() {
                 {'id': 20, 'shortname': 'DB102', 'fullname': 'Database Systems'},
               ]);
             case 'mod_assign_get_assignments':
-              final cid = (body['courseids[0]'] as num).toInt();
-              if (cid == 10) {
-                return _jsonResp({
-                  'courses': [
+              final cids = <int>{};
+              for (var i = 0; body.containsKey('courseids[$i]'); i++) {
+                final cid = (body['courseids[$i]'] as num?)?.toInt();
+                if (cid != null) cids.add(cid);
+              }
+              return _jsonResp({
+                'courses': [
+                  if (cids.contains(10))
                     {
                       'id': 10,
                       'assignments': [
@@ -359,17 +367,13 @@ void main() {
                           {'id': 1000 + i, 'cmid': 5000 + i, 'name': 'SE HW $i', 'duedate': dueEpoch},
                       ],
                     },
-                  ],
-                });
-              }
-              return _jsonResp({
-                'courses': [
-                  {
-                    'id': 20,
-                    'assignments': [
-                      {'id': 2001, 'cmid': 6001, 'name': 'DB HW 1', 'duedate': dueEpoch},
-                    ],
-                  },
+                  if (cids.contains(20))
+                    {
+                      'id': 20,
+                      'assignments': [
+                        {'id': 2001, 'cmid': 6001, 'name': 'DB HW 1', 'duedate': dueEpoch},
+                      ],
+                    },
                 ],
               });
             case 'gradereport_user_get_grade_items':

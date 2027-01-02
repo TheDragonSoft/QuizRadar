@@ -122,10 +122,14 @@ class _Moodle5FixtureServer implements HttpClientAdapter {
         ]);
 
       case 'mod_assign_get_assignments':
-        final cid = (body['courseids[0]'] as num).toInt();
+        final cids = <int>{};
+        for (var i = 0; body.containsKey('courseids[$i]'); i++) {
+          final cid = (body['courseids[$i]'] as num?)?.toInt();
+          if (cid != null) cids.add(cid);
+        }
         return ok({
           'courses': [
-            if (cid == 201)
+            if (cids.contains(201))
               {
                 'id': 201,
                 'assignments': [
@@ -133,7 +137,7 @@ class _Moodle5FixtureServer implements HttpClientAdapter {
                   {'id': 12, 'cmid': 1102, 'name': 'Old Assignment 1', 'duedate': oldDue},
                 ],
               },
-            if (cid == 203)
+            if (cids.contains(203))
               {
                 'id': 203,
                 'assignments': [
@@ -141,7 +145,7 @@ class _Moodle5FixtureServer implements HttpClientAdapter {
                   {'id': 32, 'cmid': 1302, 'name': 'E-Portfolio (Quizzes)', 'duedate': dueSoon},
                 ],
               },
-            if (cid == 204)
+            if (cids.contains(204))
               {
                 'id': 204,
                 'assignments': [

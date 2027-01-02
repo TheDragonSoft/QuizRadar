@@ -153,6 +153,34 @@ class MoodleMappers {
     return posts;
   }
 
+  static Assessment applyExtensionEpoch(Assessment assessment, int extDue) {
+    if (extDue <= 0) return assessment;
+    var clearStaleCutoff = false;
+    if (assessment.cutoffIso != null) {
+      final existingCutoff = DateTime.tryParse(assessment.cutoffIso!);
+      final extUtc =
+          DateTime.fromMillisecondsSinceEpoch(extDue * 1000, isUtc: true);
+      if (existingCutoff != null && !existingCutoff.toUtc().isAfter(extUtc)) {
+        clearStaleCutoff = true;
+      }
+    }
+    return assessment.copyWith(
+      dateIso: _epochToDateIso(extDue),
+      startTime: _epochToLocalHm(extDue),
+      clearCutoffIso: clearStaleCutoff,
+      provenanceNote: 'Synced directly from Moodle assignment (deadline extended).',
+      lifecycleState:
+          assessment.lifecycleState == AssessmentLifecycleState.undated
+              ? AssessmentLifecycleState.scheduled
+              : null,
+    );
+  }
+
+  static int extractExtensionEpoch(Map<String, dynamic> raw) {
+    final lastAttempt = raw['lastattempt'] as Map<String, dynamic>?;
+    return (lastAttempt?['extensionduedate'] as num?)?.toInt() ?? 0;
+  }
+
   static Assessment applySubmissionStatus(
     Assessment assessment,
     Map<String, dynamic> raw,
@@ -162,28 +190,9 @@ class MoodleMappers {
         (lastAttempt?['teamsubmission'] as Map<String, dynamic>?);
     final subStatusRaw = submission?['status']?.toString();
     final gradingStatus = lastAttempt?['gradingstatus']?.toString();
-    final extDue = (lastAttempt?['extensionduedate'] as num?)?.toInt() ?? 0;
+    final extDue = extractExtensionEpoch(raw);
 
-    var clearStaleCutoff = false;
-    if (extDue > 0 && assessment.cutoffIso != null) {
-      final existingCutoff = DateTime.tryParse(assessment.cutoffIso!);
-      final extUtc = DateTime.fromMillisecondsSinceEpoch(extDue * 1000, isUtc: true);
-      if (existingCutoff != null && !existingCutoff.toUtc().isAfter(extUtc)) {
-        clearStaleCutoff = true;
-      }
-    }
-
-    return assessment.copyWith(
-      dateIso: extDue > 0 ? _epochToDateIso(extDue) : null,
-      startTime: extDue > 0 ? _epochToLocalHm(extDue) : null,
-      clearCutoffIso: clearStaleCutoff,
-      provenanceNote: extDue > 0
-          ? 'Synced directly from Moodle assignment (deadline extended).'
-          : null,
-      lifecycleState: (extDue > 0 &&
-              assessment.lifecycleState == AssessmentLifecycleState.undated)
-          ? AssessmentLifecycleState.scheduled
-          : null,
+    return applyExtensionEpoch(assessment, extDue).copyWith(
       submissionStatus: SubmissionStatus.fromMoodle(
         subStatusRaw,
         gradingStatus: gradingStatus,

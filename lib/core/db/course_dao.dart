@@ -83,6 +83,19 @@ class CourseDao {
     conflictAlgorithm: ConflictAlgorithm.replace,
   );
 
+  Future<void> saveSlots(List<ScheduleSlot> slots) async {
+    if (slots.isEmpty) return;
+    final batch = _db.batch();
+    for (final s in slots) {
+      batch.insert(
+        'slots',
+        {'id': s.id, 'course_id': s.courseId, 'day_index': s.dayIndex, 'json': jsonEncode(s.toJson())},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<void> replaceAllSlots(List<ScheduleSlot> slots, {String? semesterId}) async {
     await _db.transaction((txn) async {
       if (semesterId == null) {

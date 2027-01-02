@@ -158,11 +158,24 @@ void main() {
                 {'id': 1743, 'shortname': 'CSE452', 'fullname': 'Software Engineering (CSE452/CSE532/CSE262)'},
               ]);
             case 'mod_assign_get_assignments':
-              final cid = (body['courseids[0]'] as num?)?.toInt();
-              if (cid != null) assignCallsByCourse.add(cid);
-              if (cid == 1743) {
-                return _json({
-                  'courses': [
+              final cids = <int>{};
+              for (var i = 0; body.containsKey('courseids[$i]'); i++) {
+                final cid = (body['courseids[$i]'] as num?)?.toInt();
+                if (cid != null) {
+                  cids.add(cid);
+                  assignCallsByCourse.add(cid);
+                }
+              }
+              return _json({
+                'courses': [
+                  if (cids.contains(1686))
+                    {
+                      'id': 1686,
+                      'assignments': [
+                        {'id': 101, 'cmid': 201, 'name': 'Upload Assignment 1', 'duedate': dueEpoch},
+                      ],
+                    },
+                  if (cids.contains(1743))
                     {
                       'id': 1743,
                       'assignments': [
@@ -170,17 +183,6 @@ void main() {
                           {'id': 500 + i, 'cmid': 900 + i, 'name': 'SE Task $i', 'duedate': dueEpoch},
                       ],
                     },
-                  ],
-                });
-              }
-              return _json({
-                'courses': [
-                  {
-                    'id': 1686,
-                    'assignments': [
-                      {'id': 101, 'cmid': 201, 'name': 'Upload Assignment 1', 'duedate': dueEpoch},
-                    ],
-                  },
                 ],
               });
             case 'gradereport_user_get_grade_items':
@@ -253,10 +255,11 @@ void main() {
 
       await container.read(syncNotifierProvider.notifier).syncAllSources(manual: true);
 
-      // Per-course assignment discovery ran separately for both courses.
+      // Batched assignment discovery covered both courses.
       expect(assignCallsByCourse.toSet(), {1686, 1743});
-      // Course 1743's 5 assignments were short-circuited after its gradebook server error!
-      expect(subStatusCalls, [101]);
+      // Course 1743's 5 assignments were short-circuited after its gradebook server error,
+      // and Assignment 101 was short-circuited by gradebook-first pre-enrichment!
+      expect(subStatusCalls, isEmpty);
 
       // Zero raw PHP error messages in errors, exactly 1 calm note in SyncRun, no backoff, baseline done!
       final run = (await db.loadSyncRuns(source: 'moodle')).first;

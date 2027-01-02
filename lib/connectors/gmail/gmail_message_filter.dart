@@ -29,6 +29,12 @@ class GmailMessageFilter {
     r'^(From|Sent|To|Subject|Date|من|تاريخ|إلى|الموضوع):\s+.+$',
     caseSensitive: false,
   );
+  static final _outlookFromRe = RegExp(
+    r'^(From|من):\s+.+$',
+    caseSensitive: false,
+  );
+  static final _courseCodeRe = RegExp(r'^[A-Za-z]{2,5}\d{3,4}[A-Za-z]?$');
+  static final _horizontalSpaceRe = RegExp(r'[ \t]+');
 
   static final _promoNoiseRe = RegExp(
     r'\b(unsubscribe|view in browser|black friday|promo code|limited time offer|newsletter|linkedin job alert)\b',
@@ -56,7 +62,7 @@ class GmailMessageFilter {
         extraTerms.add('from:$email');
       }
       final code = c.id.trim();
-      if (RegExp(r'^[A-Za-z]{2,5}\d{3,4}[A-Za-z]?$').hasMatch(code)) {
+      if (_courseCodeRe.hasMatch(code)) {
         extraTerms.add(code);
       }
     }
@@ -80,7 +86,7 @@ class GmailMessageFilter {
       }
       // Outlook-style reply header block: "From: ..." followed closely by "Sent:/Date:/To:"
       if (out.isNotEmpty &&
-          RegExp(r'^(From|من):\s+.+$', caseSensitive: false).hasMatch(trimmed) &&
+          _outlookFromRe.hasMatch(trimmed) &&
           i + 1 < lines.length &&
           _outlookHeaderRe.hasMatch(lines[i + 1].trim())) {
         break;
@@ -112,7 +118,7 @@ class GmailMessageFilter {
         .replaceAll('&apos;', "'");
     return stripped
         .split('\n')
-        .map((l) => l.replaceAll(RegExp(r'[ \t]+'), ' ').trim())
+        .map((l) => l.replaceAll(_horizontalSpaceRe, ' ').trim())
         .where((l) => l.isNotEmpty)
         .join('\n');
   }

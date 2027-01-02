@@ -49,6 +49,8 @@ Never self-approve non-trivial code changes. After `flutter analyze --fatal-info
 ## Verification & Windows Test Staging
 ```bash
 ./tool/fast_check.sh   # parallel quality gates + analyze + sharded `flutter test --no-pub --concurrency=4`
+agent-kit perf run     # base-vs-head core benchmarks (parser, reconciliation, conflicts)
 ```
+- **Performance Gate (`perf-gate`):** Thresholds live in `performance/thresholds.json` and `main` baselines in `performance/history.jsonl`; CI blocks PRs on median (`p50`) regression and posts a sticky report.
 - Release binaries (`build-windows`, `build-android`) run in parallel with `test` on `v*` tags (with `publish-release` gated on all three) and on demand via `gh workflow run ci-release.yml`.
 - Whenever a Windows CI build finishes for user testing, stage `quizradar-windows-x64` onto `DESKTOP-4OSJ6UT` at `C:\Users\ANXOMXR\Downloads\quizradar-windows-x64` (stop any running `quizradar.exe`, swap atomically, **do not launch**), then notify the user.

@@ -1,0 +1,25 @@
+{
+  "name": "QuizRadar",
+  "forgejo": {
+    "remote": "origin",
+    "host": "forgejo",
+    "owner": "GordyTheKat",
+    "ciRunner": "devbox-host"
+  },
+  "docs": {
+    "enforce": false
+  },
+  "specs": {
+    "enforce": true,
+    "dir": "docs/specs",
+    "traceTests": true,
+    "testDirs": ["test"]
+  },
+  "performance": {
+    "command": "node tool/perf_bench.mjs --out {{out}}",
+    "surface": "core",
+    "thresholds": "performance/thresholds.json",
+    "historyFile": "performance/history.jsonl",
+    "maxHistory": 200
+  }
+}

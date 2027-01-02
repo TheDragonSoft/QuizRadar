@@ -39,3 +39,6 @@ linux/flutter/ephemeral/
 # Python caches
 __pycache__/
 *.pyc
+
+# Performance run scratch artifacts (thresholds.json & history.jsonl stay tracked)
+performance/results/

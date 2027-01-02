@@ -93,85 +93,134 @@ class OcrGridDetector {
     return false;
   }
 
+  static final _legendRe = RegExp(r'^([A-Za-z]{2,5}\s?\d{2,4}[A-Za-z]?)\s+(.{3,})$');
+  static final _timeInLegendRe = RegExp(r'\d{1,2}[:.]\d{2}');
+  static final _arDiacriticsRe = RegExp(r'[\u064B-\u065F\u0670]');
+  static final _nonArRe = RegExp(r'[^\u0621-\u064A]');
+
   static Course? parseCourseLegendRow(String row) {
-    final m = RegExp(
-      r'^([A-Za-z]{2,5}\s?\d{2,4}[A-Za-z]?)\s+(.{3,})$',
-    ).firstMatch(row);
+    final m = _legendRe.firstMatch(row);
     if (m == null) return null;
     final id = m.group(1)!.replaceAll(' ', '').toUpperCase();
     final name = m.group(2)!.trim();
-    if (RegExp(r'\d{1,2}[:.]\d{2}').hasMatch(name)) return null;
+    if (_timeInLegendRe.hasMatch(name)) return null;
     if (name.split(' ').length < 2 && name.length < 6) return null;
     return Course(id: id, name: name);
   }
 
+  static bool _isSep(int c) =>
+      c <= 0x20 || c == 0x2C /* , */ || c == 0x7C /* | */;
+
   /// Detects a weekday index (`0=Sunday..6=Saturday`) in EN or AR at the start
   /// of an OCR row, handling common OCR garbles (`Mon&y`, `rsday`).
   static int? detectDay(String row) {
-    final words = row.split(RegExp(r'[\s,|]+'));
-    for (final raw in words.take(3)) {
-      final normAr = _normalizeArabic(raw);
-      if (_arabicDayMap.containsKey(normAr)) return _arabicDayMap[normAr];
+    final len = row.length;
+    var pos = 0;
+    var wordsChecked = 0;
+    while (pos < len && wordsChecked < 3) {
+      while (pos < len && _isSep(row.codeUnitAt(pos))) {
+        pos++;
+      }
+      if (pos >= len) break;
+      final start = pos;
+      var hasNonAscii = false;
+      while (pos < len && !_isSep(row.codeUnitAt(pos))) {
+        if (row.codeUnitAt(pos) >= 0x0600) hasNonAscii = true;
+        pos++;
+      }
+      wordsChecked++;
 
-      final clean = raw.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
-      if (clean.isEmpty) continue;
+      if (hasNonAscii) {
+        final normAr = _normalizeArabic(row.substring(start, pos));
+        if (normAr.isNotEmpty) {
+          final arDay = _arabicDayMap[normAr];
+          if (arDay != null) return arDay;
+        }
+      }
+
+      final wordLen = pos - start;
+      final letters = List<int>.filled(wordLen, 0);
+      var k = 0;
+      for (var i = start; i < pos; i++) {
+        final c = row.codeUnitAt(i);
+        if (c >= 0x41 && c <= 0x5A) {
+          letters[k++] = c + 32;
+        } else if (c >= 0x61 && c <= 0x7A) {
+          letters[k++] = c;
+        }
+      }
+      if (k == 0) continue;
+      final clean = String.fromCharCodes(letters, 0, k);
       final exact = _dayMap[clean];
       if (exact != null) return exact;
-      if (clean.startsWith('sun') && clean.length <= 7) return 0;
-      if ((clean.startsWith('mon') && clean.length <= 7) ||
+      if (clean.startsWith('sun') && k <= 7) return 0;
+      if ((clean.startsWith('mon') && k <= 7) ||
           clean == 'mony' ||
           clean == 'mnday') {
         return 1;
       }
-      if (clean.startsWith('tue') && clean.length <= 8) return 2;
-      if (clean.startsWith('wed') && clean.length <= 10) return 3;
-      if ((clean.startsWith('thu') && clean.length <= 9) || clean == 'rsday') {
+      if (clean.startsWith('tue') && k <= 8) return 2;
+      if (clean.startsWith('wed') && k <= 10) return 3;
+      if ((clean.startsWith('thu') && k <= 9) || clean == 'rsday') {
         return 4;
       }
-      if (clean.startsWith('fri') && clean.length <= 7) return 5;
-      if (clean.startsWith('sat') && clean.length <= 9) return 6;
+      if (clean.startsWith('fri') && k <= 7) return 5;
+      if (clean.startsWith('sat') && k <= 9) return 6;
     }
     return null;
   }
 
-  /// Propagates day indices across grouped rows and marks `dayInferred = true`
-  /// on any row whose day came from an adjacent block rather than explicit text.
+  /// Propagates day indices across grouped rows in O(R) via a single reverse
+  /// pass and marks `dayInferred = true` on inferred rows.
   static void propagateDays(List<OcrRowCandidate> rows) {
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i].dayIndex != null) continue;
-      final prevDay = i > 0 ? rows[i - 1].dayIndex : null;
-      final prevStart = i > 0 ? rows[i - 1].startTime : null;
+    final n = rows.length;
+    if (n == 0) return;
+
+    // Single O(R) reverse pass to capture the next explicit day after each row.
+    final nextExplicit = List<int?>.filled(n, null);
+    int? upcoming;
+    for (var i = n - 1; i >= 0; i--) {
+      nextExplicit[i] = upcoming;
+      if (rows[i].dayIndex != null) upcoming = rows[i].dayIndex;
+    }
+
+    int? prevMin;
+    for (var i = 0; i < n; i++) {
       final curStart = rows[i].startTime;
-
-      final nextDay = _nextExplicitDay(rows, i + 1);
-      final prevMin = prevStart != null ? OcrConfidenceScorer.toMinutes(prevStart) : null;
       final curMin = curStart != null ? OcrConfidenceScorer.toMinutes(curStart) : null;
-      final isClockReset = prevMin != null && curMin != null && curMin < prevMin;
+      if (rows[i].dayIndex == null) {
+        final prevDay = i > 0 ? rows[i - 1].dayIndex : null;
+        final nextDay = nextExplicit[i];
+        final isClockReset = prevMin != null && curMin != null && curMin < prevMin;
+        if (isClockReset && nextDay != null) {
+          rows[i].dayIndex = nextDay;
+          rows[i].dayInferred = true;
+        } else if (prevDay != null) {
+          rows[i].dayIndex = prevDay;
+          rows[i].dayInferred = true;
+        } else if (nextDay != null) {
+          rows[i].dayIndex = nextDay;
+          rows[i].dayInferred = true;
+        }
+      }
+      prevMin = curMin;
+    }
+  }
 
-      if (isClockReset && nextDay != null) {
-        rows[i].dayIndex = nextDay;
-        rows[i].dayInferred = true;
-      } else if (prevDay != null) {
-        rows[i].dayIndex = prevDay;
-        rows[i].dayInferred = true;
-      } else if (nextDay != null) {
-        rows[i].dayIndex = nextDay;
-        rows[i].dayInferred = true;
+  static String _normalizeArabic(String raw) {
+    var hasNonAscii = false;
+    for (var i = 0; i < raw.length; i++) {
+      if (raw.codeUnitAt(i) >= 0x0600) {
+        hasNonAscii = true;
+        break;
       }
     }
+    if (!hasNonAscii) return '';
+    return raw
+        .replaceAll(_arDiacriticsRe, '')
+        .replaceAll('أ', 'ا')
+        .replaceAll('إ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll(_nonArRe, '');
   }
-
-  static int? _nextExplicitDay(List<OcrRowCandidate> rows, int startIdx) {
-    for (var i = startIdx; i < rows.length; i++) {
-      if (rows[i].dayIndex != null) return rows[i].dayIndex;
-    }
-    return null;
-  }
-
-  static String _normalizeArabic(String raw) => raw
-      .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
-      .replaceAll('أ', 'ا')
-      .replaceAll('إ', 'ا')
-      .replaceAll('آ', 'ا')
-      .replaceAll(RegExp(r'[^\u0621-\u064A]'), '');
 }

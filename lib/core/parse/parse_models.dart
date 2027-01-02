@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import '../util/iso_date_fast.dart';
 
 class RawEmail {
   const RawEmail({
@@ -60,15 +61,17 @@ class SectionSuppressionDiagnostic {
   final String note;
 }
 
+final RegExp _roomPrefixRe = RegExp(
+  r'^(?:room|hall|lab|building|auditorium|theater|theatre)\b',
+  caseSensitive: false,
+);
+
 /// Formats a room/hall/lab label cleanly without duplicating prefixes like
 /// `"Room Hall 3"` or `"Room Lab 2"`.
 String? formatRoomLabel(String? rawRoom) {
   final t = rawRoom?.trim();
   if (t == null || t.isEmpty || t == kUnknownDisplay) return null;
-  if (RegExp(r'^(?:room|hall|lab|building|auditorium|theater|theatre)\b', caseSensitive: false)
-      .hasMatch(t)) {
-    return t;
-  }
+  if (_roomPrefixRe.hasMatch(t)) return t;
   return 'Room $t';
 }
 
@@ -182,31 +185,49 @@ class ParseBatchResult {
 
 /// Normalizes Eastern Arabic numerals (`٠–٩`), Arabic diacritics, alef/taa
 /// variants, and whitespace for bilingual EN/AR matching.
+/// Uses a zero-allocation ASCII fast-path and integer code-unit math.
 String normalizeBilingualText(String input) {
-  const eastern = '٠١٢٣٤٥٦٧٨٩';
-  final buf = StringBuffer();
-  for (final rune in input.runes) {
-    final ch = String.fromCharCode(rune);
-    final idx = eastern.indexOf(ch);
-    if (idx >= 0) {
-      buf.write(idx);
-    } else if (rune >= 0x064B && rune <= 0x065F) {
-      continue;
-    } else if (ch == 'أ' || ch == 'إ' || ch == 'آ') {
-      buf.write('ا');
-    } else if (ch == 'ة') {
-      buf.write('ه');
-    } else if (ch == 'ى') {
-      buf.write('ي');
-    } else {
-      buf.write(ch);
+  final len = input.length;
+  var needsNorm = false;
+  for (var i = 0; i < len; i++) {
+    final c = input.codeUnitAt(i);
+    if (c >= 0x0600 && c <= 0x06FF) {
+      if ((c >= 0x0660 && c <= 0x0669) ||
+          (c >= 0x064B && c <= 0x065F) ||
+          c == 0x0623 ||
+          c == 0x0625 ||
+          c == 0x0622 ||
+          c == 0x0629 ||
+          c == 0x0649) {
+        needsNorm = true;
+        break;
+      }
     }
   }
-  return buf.toString();
+  if (!needsNorm) return input;
+  final out = List<int>.filled(len, 0);
+  var j = 0;
+  for (var i = 0; i < len; i++) {
+    final c = input.codeUnitAt(i);
+    if (c >= 0x0660 && c <= 0x0669) {
+      out[j++] = 0x30 + (c - 0x0660);
+    } else if (c >= 0x064B && c <= 0x065F) {
+      continue;
+    } else if (c == 0x0623 || c == 0x0625 || c == 0x0622) {
+      out[j++] = 0x0627;
+    } else if (c == 0x0629) {
+      out[j++] = 0x0647;
+    } else if (c == 0x0649) {
+      out[j++] = 0x064A;
+    } else {
+      out[j++] = c;
+    }
+  }
+  return String.fromCharCodes(out, 0, j);
 }
 
 String _shortHumanDate(String iso) {
-  final dt = DateTime.tryParse(iso);
+  final dt = parseStrictIsoDateUtc(iso) ?? DateTime.tryParse(iso);
   if (dt == null) return iso;
   const wds = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const mos = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

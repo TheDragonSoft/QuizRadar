@@ -7,6 +7,8 @@ import 'suites/core/backup_and_security_scrub_suite.dart'
 import 'suites/core/conflict_and_backend_bugfixes_suite.dart'
     as conflict_and_backend_bugfixes;
 import 'suites/core/conflict_detector_suite.dart' as conflict_detector;
+import 'suites/core/core_perf_optimizations_suite.dart'
+    as core_perf_optimizations;
 import 'suites/core/course_crud_suite.dart' as course_crud;
 import 'suites/core/course_delete_cascade_suite.dart'
     as course_delete_cascade;
@@ -18,6 +20,8 @@ import 'suites/core/m1_review_hardening_suite.dart' as m1_review_hardening;
 import 'suites/core/m2_review_hardening_suite.dart' as m2_review_hardening;
 import 'suites/core/migration_v1_to_v2_suite.dart' as migration_v1_to_v2;
 import 'suites/core/planner_sort_suite.dart' as planner_sort;
+import 'suites/core/reconcile_and_parse_perf_suite.dart'
+    as reconcile_and_parse_perf;
 import 'suites/core/reconciliation_split_suite.dart' as reconciliation_split;
 import 'suites/core/schedule_resolver_and_url_guard_suite.dart'
     as schedule_resolver_and_url_guard;
@@ -34,6 +38,7 @@ void main() {
   group('core/backup_and_security_scrub', backup_and_security_scrub.main);
   group('core/conflict_and_backend_bugfixes', conflict_and_backend_bugfixes.main);
   group('core/conflict_detector', conflict_detector.main);
+  group('core/core_perf_optimizations', core_perf_optimizations.main);
   group('core/course_crud', course_crud.main);
   group('core/course_delete_cascade', course_delete_cascade.main);
   group('core/course_matching_and_merge', course_matching_and_merge.main);
@@ -42,6 +47,7 @@ void main() {
   group('core/m2_review_hardening', m2_review_hardening.main);
   group('core/migration_v1_to_v2', migration_v1_to_v2.main);
   group('core/planner_sort', planner_sort.main);
+  group('core/reconcile_and_parse_perf', reconcile_and_parse_perf.main);
   group('core/reconciliation_split', reconciliation_split.main);
   group('core/schedule_resolver_and_url_guard', schedule_resolver_and_url_guard.main);
   group('core/semester_crud', semester_crud.main);

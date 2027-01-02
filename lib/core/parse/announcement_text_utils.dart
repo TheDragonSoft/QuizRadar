@@ -3,6 +3,62 @@
 class AnnouncementTextUtils {
   static const int maxTopics = 32;
 
+  static final _inlineTopicRe = RegExp(
+    r'^(?:topics?\s*(?:covered|included)?|.*covers)\s*:\s*(.+)$',
+    caseSensitive: false,
+  );
+  static final _topicSplitRe = RegExp(
+    r'\s*,\s*and\s+|\s*,\s*|\s+and\s+',
+    caseSensitive: false,
+  );
+  static final _topicHeaderRe = RegExp(r'^topics?\b.*:?$', caseSensitive: false);
+  static final _bulletRe = RegExp(r'^[-•*]\s+');
+  static final _topicDecorRe = RegExp(r'\*\*|__|`|✨|🚀|📝|📌|✅');
+  static final _wsRe = RegExp(r'\s+');
+  static final _nonTopicPrefixRe = RegExp(
+    r'^(please\s+|you are allowed|bring your|no calculators|late students|make sure)',
+    caseSensitive: false,
+  );
+  static final _warningTemplateRe = RegExp(
+    r'\b(print|printed).{0,25}template\b',
+    caseSensitive: false,
+  );
+  static final _lmsHrefRe = RegExp(
+    r'''href=["'](https?://[^"'\s]+(?:quiz|assign|moodle|lms|e-learning)[^"'\s]*)["']''',
+    caseSensitive: false,
+  );
+  static final _lmsUrlRe = RegExp(
+    r'https?://[^\s<>"]+(?:mod/quiz|mod/assign|e-learning|lms)[^\s<>"]*',
+    caseSensitive: false,
+  );
+  static final _subjectPrefixRe = RegExp(
+    r'^(?:re|fwd?)\s*:\s*',
+    caseSensitive: false,
+  );
+  static final _fwdHeaderRe = RegExp(
+    r'^(From|Date|Subject|To|Cc)\s*:',
+    caseSensitive: false,
+  );
+  static final _liBetweenRe = RegExp(r'</li>\s*<li[^>]*>', caseSensitive: false);
+  static final _liOpenRe = RegExp(r'<li[^>]*>', caseSensitive: false);
+  static final _blockBreakRe = RegExp(
+    r'<(?:br\s*/?|/p|/div|/li)>',
+    caseSensitive: false,
+  );
+  static final _htmlTagRe = RegExp(r'<[^>]+>');
+  static final _entityRe = RegExp(
+    r'&(?:rsquo|lsquo|ndash|mdash|amp|nbsp|lt|gt|quot|#39);',
+  );
+  static final _trailingSpaceNewlineRe = RegExp(r'[ \t]+\n');
+  static final _multiNewlineRe = RegExp(r'\n{3,}');
+  static final _emailDateRe = RegExp(r'(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})');
+
+  static const _entities = <String, String>{
+    '&rsquo;': "'", '&lsquo;': "'", '&ndash;': '-', '&mdash;': '-',
+    '&amp;': '&', '&nbsp;': ' ', '&lt;': '<', '&gt;': '>',
+    '&quot;': '"', '&#39;': "'",
+  };
+
   static final _months = <String, int>{
     'jan': 1, 'january': 1, 'feb': 2, 'february': 2, 'mar': 3, 'march': 3,
     'apr': 4, 'april': 4, 'may': 5, 'jun': 6, 'june': 6, 'jul': 7, 'july': 7,
@@ -20,26 +76,21 @@ class AnnouncementTextUtils {
         if (topics.isNotEmpty) inBlock = false;
         continue;
       }
-      final inline = RegExp(
-        r'^(?:topics?\s*(?:covered|included)?|.*covers)\s*:\s*(.+)$',
-        caseSensitive: false,
-      ).firstMatch(raw);
+      final inline = _inlineTopicRe.firstMatch(raw);
       if (inline != null) {
-        for (final part in inline.group(1)!.trim().split(
-          RegExp(r'\s*,\s*and\s+|\s*,\s*|\s+and\s+', caseSensitive: false),
-        )) {
+        for (final part in inline.group(1)!.trim().split(_topicSplitRe)) {
           final c = _sanitizeTopic(part);
           if (c != null) topics.add(c);
         }
         inBlock = true;
         continue;
       }
-      if (RegExp(r'^topics?\b.*:?$', caseSensitive: false).hasMatch(raw)) {
+      if (_topicHeaderRe.hasMatch(raw)) {
         inBlock = true;
         continue;
       }
-      if (inBlock && RegExp(r'^[-•*]\s+').hasMatch(raw)) {
-        var text = raw.replaceFirst(RegExp(r'^[-•*]\s+'), '');
+      if (inBlock && _bulletRe.hasMatch(raw)) {
+        var text = raw.replaceFirst(_bulletRe, '');
         while (i + 1 < lines.length &&
             lines[i + 1].startsWith('  ') &&
             !lines[i + 1].trim().startsWith('-')) {
@@ -55,33 +106,24 @@ class AnnouncementTextUtils {
 
   static String? _sanitizeTopic(String raw) {
     final cleaned = raw
-        .replaceAll(RegExp(r'\*\*|__|`|✨|🚀|📝|📌|✅'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(_topicDecorRe, '')
+        .replaceAll(_wsRe, ' ')
         .trim();
     if (cleaned.length < 2) return null;
-    if (RegExp(
-      r'^(please\s+|you are allowed|bring your|no calculators|late students|make sure)',
-      caseSensitive: false,
-    ).hasMatch(cleaned)) {
-      return null;
-    }
+    if (_nonTopicPrefixRe.hasMatch(cleaned)) return null;
     return cleaned;
   }
 
   static List<String> extractWarnings(String text) =>
-      RegExp(r'\b(print|printed).{0,25}template\b', caseSensitive: false).hasMatch(text)
+      _warningTemplateRe.hasMatch(text)
           ? ['Bring printed quiz template']
           : const [];
 
-  static String? extractLmsUrl(String raw) =>
-      RegExp(r'''href=["'](https?://[^"'\s]+(?:quiz|assign|moodle|lms|e-learning)[^"'\s]*)["']''',
-              caseSensitive: false)
-          .firstMatch(raw)
-          ?.group(1) ??
-      RegExp(r'https?://[^\s<>"]+(?:mod/quiz|mod/assign|e-learning|lms)[^\s<>"]*',
-              caseSensitive: false)
-          .firstMatch(raw)
-          ?.group(0);
+  static String? extractLmsUrl(String raw) {
+    if (!raw.contains('http') && !raw.contains('HTTP')) return null;
+    return _lmsHrefRe.firstMatch(raw)?.group(1) ??
+        _lmsUrlRe.firstMatch(raw)?.group(0);
+  }
 
   static String? extractInstructor(String from) {
     final trimmed = from.trim();
@@ -95,9 +137,12 @@ class AnnouncementTextUtils {
   }
 
   static String cleanSubject(String s) =>
-      s.replaceFirst(RegExp(r'^(?:re|fwd?)\s*:\s*', caseSensitive: false), '').trim();
+      s.replaceFirst(_subjectPrefixRe, '').trim();
 
   static String stripForwardedHeaders(String text) {
+    if (!text.contains('Forwarded message') && !text.contains('----------')) {
+      return text;
+    }
     final out = <String>[];
     var skip = false;
     for (final line in text.split('\n')) {
@@ -107,9 +152,7 @@ class AnnouncementTextUtils {
         continue;
       }
       if (skip) {
-        if (RegExp(r'^(From|Date|Subject|To|Cc)\s*:', caseSensitive: false).hasMatch(t)) {
-          continue;
-        }
+        if (_fwdHeaderRe.hasMatch(t)) continue;
         if (t.isEmpty) {
           skip = false;
           continue;
@@ -120,20 +163,26 @@ class AnnouncementTextUtils {
     return out.join('\n');
   }
 
-  static String stripHtmlAndDecode(String input) => input
-      .replaceAll(RegExp(r'</li>\s*<li[^>]*>', caseSensitive: false), '\n- ')
-      .replaceAll(RegExp(r'<li[^>]*>', caseSensitive: false), '\n- ')
-      .replaceAll(RegExp(r'<(?:br\s*/?|/p|/div|/li)>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'<[^>]+>'), ' ')
-      .replaceAll('&rsquo;', "'").replaceAll('&lsquo;', "'").replaceAll('&ndash;', '-')
-      .replaceAll('&mdash;', '-').replaceAll('&amp;', '&').replaceAll('&nbsp;', ' ')
-      .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'")
-      .replaceAll(RegExp(r'[ \t]+\n'), '\n')
-      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-      .trim();
+  static String stripHtmlAndDecode(String input) {
+    var out = input;
+    if (out.contains('<')) {
+      out = out
+          .replaceAll(_liBetweenRe, '\n- ')
+          .replaceAll(_liOpenRe, '\n- ')
+          .replaceAll(_blockBreakRe, '\n')
+          .replaceAll(_htmlTagRe, ' ');
+    }
+    if (out.contains('&')) {
+      out = out.replaceAllMapped(_entityRe, (m) => _entities[m.group(0)!]!);
+    }
+    return out
+        .replaceAll(_trailingSpaceNewlineRe, '\n')
+        .replaceAll(_multiNewlineRe, '\n\n')
+        .trim();
+  }
 
   static DateTime? parseEmailDate(String raw) {
-    final m = RegExp(r'(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})').firstMatch(raw);
+    final m = _emailDateRe.firstMatch(raw);
     if (m != null) {
       final month = _months[m.group(2)!.toLowerCase()];
       if (month != null) {

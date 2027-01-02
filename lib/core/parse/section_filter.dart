@@ -30,6 +30,16 @@ class SectionFilter {
   static final _arSectionRe = RegExp(
     r'(?:مجموعه|مجموعات|سكشن|فوج|شعبه|معمل)\s*([أابجدهوز]|\d{1,2}|[A-Za-z])',
   );
+  static final _singleDigitRe = RegExp(r'^[1-9]$');
+  static final _labPrefixRe = RegExp(r'\b(for|only|section|group)\s*$');
+  static final _arTokenRe = RegExp(
+    r'(?:مجموعه|مجموعات|سكشن|فوج|شعبه|معمل)\s*([ابجدهوز]|\d+|[A-Za-z])',
+  );
+  static final _enPrefixStripRe = RegExp(
+    r'^(?:group|grp|section|sec|lab|tutorial|tut|class)\s*#?\s*',
+    caseSensitive: false,
+  );
+  static final _digitsOnlyRe = RegExp(r'^\d+$');
 
   static const _arabicLetterMap = <String, String>{
     'ا': 'A',
@@ -45,13 +55,17 @@ class SectionFilter {
   SectionFilterResult evaluate({
     required String text,
     required Course? course,
+    bool alreadyNormalized = false,
   }) {
     final studentSec = course?.studentSection?.trim();
     if (studentSec == null || studentSec.isEmpty) {
       return const SectionFilterResult(suppressed: false);
     }
 
-    final mentioned = extractMentionedSections(text);
+    final mentioned = extractMentionedSections(
+      text,
+      alreadyNormalized: alreadyNormalized,
+    );
     if (mentioned.isEmpty) {
       return const SectionFilterResult(suppressed: false);
     }
@@ -77,8 +91,11 @@ class SectionFilter {
   }
 
   /// Extracts readable section labels mentioned in [rawText].
-  List<String> extractMentionedSections(String rawText) {
-    final norm = normalizeBilingualText(rawText);
+  List<String> extractMentionedSections(
+    String rawText, {
+    bool alreadyNormalized = false,
+  }) {
+    final norm = alreadyNormalized ? rawText : normalizeBilingualText(rawText);
     final found = <String>[];
     final seenTokens = <String>{};
 
@@ -99,10 +116,10 @@ class SectionFilter {
       // Ignore "Lab 1", "Lab 2", "Lab 3" when it clearly means an assignment/lab number
       // unless preceded by "for" / "only" or matching section-style letter/0-padded code.
       final val = m.group(1)!;
-      if (lowerFull.startsWith('lab') && RegExp(r'^[1-9]$').hasMatch(val)) {
+      if (lowerFull.startsWith('lab') && _singleDigitRe.hasMatch(val)) {
         final start = m.start;
         final prefix = norm.substring(start > 16 ? start - 16 : 0, start).toLowerCase();
-        if (!RegExp(r'\b(for|only|section|group)\s*$').hasMatch(prefix)) {
+        if (!_labPrefixRe.hasMatch(prefix)) {
           continue;
         }
       }
@@ -119,26 +136,21 @@ class SectionFilter {
   /// Normalizes `"Group B"`, `"Sec B"`, `"Lab 02"`, `"مجموعة ب"` -> `"B"` / `"2"`.
   static String normalizeSectionToken(String raw) {
     final norm = normalizeBilingualText(raw).trim();
-    final ar = RegExp(r'(?:مجموعه|مجموعات|سكشن|فوج|شعبه|معمل)\s*([ابجدهوز]|\d+|[A-Za-z])')
-        .firstMatch(norm);
+    final ar = _arTokenRe.firstMatch(norm);
     if (ar != null) {
       final v = ar.group(1)!;
       final mapped = _arabicLetterMap[v] ?? v;
       return _stripLeadingZeros(mapped.toUpperCase());
     }
     final stripped = norm
-        .replaceFirst(
-          RegExp(r'^(?:group|grp|section|sec|lab|tutorial|tut|class)\s*#?\s*',
-              caseSensitive: false),
-          '',
-        )
+        .replaceFirst(_enPrefixStripRe, '')
         .trim()
         .toUpperCase();
     return _stripLeadingZeros(stripped);
   }
 
   static String _stripLeadingZeros(String s) {
-    if (RegExp(r'^\d+$').hasMatch(s)) return int.parse(s).toString();
+    if (_digitsOnlyRe.hasMatch(s)) return int.parse(s).toString();
     return s;
   }
 }

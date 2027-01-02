@@ -1,3 +1,4 @@
+import '../util/iso_date_fast.dart';
 import 'domain_operations.dart';
 import 'semester.dart';
 import 'subject_palette.dart';
@@ -97,8 +98,7 @@ class Course {
     return aliases.any((a) => normalizeCourseCode(a) == norm);
   }
 
-  static String normalizeCourseCode(String s) =>
-      s.toUpperCase().replaceAll(RegExp(r'[\s\-_]+'), '');
+  static String normalizeCourseCode(String s) => normalizeCourseCodeFast(s);
 
   Course copyWith({
     String? name,

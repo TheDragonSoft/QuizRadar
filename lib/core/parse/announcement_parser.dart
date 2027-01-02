@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import '../models/models.dart';
 import 'announcement_text_utils.dart';
 import 'assessment_classifier.dart';
@@ -21,10 +23,33 @@ class AnnouncementParser {
   static const int maxEmailAgeDays = 60;
   static const int maxTopics = AnnouncementTextUtils.maxTopics;
 
+  /// Threshold above which [parseBatchAsync] offloads work to a background isolate.
+  static const int isolateBatchThreshold = 25;
+
   static const _matcher = CourseMatcher();
   static const _sectionFilter = SectionFilter();
   static const _classifier = AssessmentClassifier();
   static const _dateExtractor = DateTimeExtractor();
+
+  /// Offloads batches of [isolateBatchThreshold]+ emails to `Isolate.run`.
+  Future<ParseBatchResult> parseBatchAsync(
+    List<RawEmail> emails, {
+    required ScheduleData schedule,
+    required DateTime refDate,
+    String? weekAAnchorIso,
+    bool preferDayFirst = true,
+  }) {
+    if (emails.length < isolateBatchThreshold) {
+      return Future.value(parseBatch(
+        emails, schedule: schedule, refDate: refDate,
+        weekAAnchorIso: weekAAnchorIso, preferDayFirst: preferDayFirst,
+      ));
+    }
+    return Isolate.run(() => const AnnouncementParser().parseBatch(
+      emails, schedule: schedule, refDate: refDate,
+      weekAAnchorIso: weekAAnchorIso, preferDayFirst: preferDayFirst,
+    ));
+  }
 
   ParseBatchResult parseBatch(
     List<RawEmail> emails, {
@@ -41,6 +66,7 @@ class AnnouncementParser {
     final proposals = <ScheduleChangeProposal>[];
     final diagnostics = <SectionSuppressionDiagnostic>[];
     final seenKeys = <String>{};
+    final courseIndex = CourseMatcher.indexFor(schedule);
 
     for (final email in emails) {
       final sentDate = AnnouncementTextUtils.parseEmailDate(email.date);
@@ -52,22 +78,27 @@ class AnnouncementParser {
       final strippedBody = AnnouncementTextUtils.stripHtmlAndDecode(email.body);
       final cleanBody = AnnouncementTextUtils.stripForwardedHeaders(strippedBody);
       final subject = AnnouncementTextUtils.cleanSubject(email.subject);
+      final normSubj = normalizeBilingualText(subject);
+      final normBody = normalizeBilingualText(cleanBody);
       final intent = _classifier.classifyIntent(
-        subject: subject,
-        body: cleanBody,
-        from: email.from,
+        subject: subject, body: cleanBody, from: email.from,
+        normSubject: normSubj, normBody: normBody,
       );
       if (intent == AnnouncementIntent.ignore) continue;
 
       final combined = '$subject\n$cleanBody';
+      final normCombined =
+          identical(normSubj, subject) && identical(normBody, cleanBody)
+              ? combined
+              : '$normSubj\n$normBody';
       final match = _matcher.match(
-        text: combined,
-        from: email.from,
-        schedule: schedule,
-        courseIdHint: email.courseIdHint,
+        text: combined, from: email.from, schedule: schedule,
+        courseIdHint: email.courseIdHint, index: courseIndex,
       );
 
-      final secRes = _sectionFilter.evaluate(text: combined, course: match.course);
+      final secRes = _sectionFilter.evaluate(
+        text: normCombined, course: match.course, alreadyNormalized: true,
+      );
       if (secRes.suppressed) {
         skippedOtherSection++;
         diagnostics.add(
@@ -84,7 +115,7 @@ class AnnouncementParser {
 
       final effectiveSent = sentDate ?? refDate;
       final courseSlots = match.rawCode != null
-          ? schedule.slotsForCourse(match.rawCode!)
+          ? courseIndex.slotsForCourse(match.rawCode!)
           : const <ScheduleSlot>[];
 
       if (intent == AnnouncementIntent.scheduleCancellation ||
@@ -94,6 +125,9 @@ class AnnouncementParser {
           intent: intent,
           subject: subject,
           cleanBody: cleanBody,
+          normSubj: normSubj,
+          normBody: normBody,
+          normCombined: normCombined,
           sentDate: effectiveSent,
           course: match.course,
           courseSlots: courseSlots,
@@ -109,6 +143,9 @@ class AnnouncementParser {
         email: email,
         subject: subject,
         cleanBody: cleanBody,
+        combined: combined,
+        normSubj: normSubj,
+        normBody: normBody,
         sentDate: effectiveSent,
         course: match.course,
         rawCode: match.rawCode,
@@ -146,6 +183,9 @@ class AnnouncementParser {
     required RawEmail email,
     required String subject,
     required String cleanBody,
+    required String combined,
+    required String normSubj,
+    required String normBody,
     required DateTime sentDate,
     required Course? course,
     required String? rawCode,
@@ -153,10 +193,13 @@ class AnnouncementParser {
     required String? weekAAnchorIso,
     required bool preferDayFirst,
   }) {
-    final combined = '$subject\n$cleanBody';
     final url = AnnouncementTextUtils.extractLmsUrl(email.body) ?? email.sourceUrl;
-    final type = _classifier.classifyType(subject, cleanBody, url);
-    final title = _classifier.buildTitle(subject, cleanBody, rawCode, type);
+    final type = _classifier.classifyType(
+      subject, cleanBody, url, normSubject: normSubj, normBody: normBody,
+    );
+    final title = _classifier.buildTitle(
+      subject, cleanBody, rawCode, type, normSubject: normSubj, normBody: normBody,
+    );
     final instructor = AnnouncementTextUtils.extractInstructor(email.from);
     final topics = AnnouncementTextUtils.extractTopics(cleanBody, title);
     final dtRes = _dateExtractor.resolve(
@@ -167,6 +210,8 @@ class AnnouncementParser {
       courseSlots: courseSlots,
       weekAAnchorIso: weekAAnchorIso,
       preferDayFirst: preferDayFirst,
+      normSubject: normSubj,
+      normBody: normBody,
     );
     final warnings = [...AnnouncementTextUtils.extractWarnings(combined), ...dtRes.warnings];
 
@@ -200,6 +245,9 @@ class AnnouncementParser {
     required AnnouncementIntent intent,
     required String subject,
     required String cleanBody,
+    required String normSubj,
+    required String normBody,
+    required String normCombined,
     required DateTime sentDate,
     required Course? course,
     required List<ScheduleSlot> courseSlots,
@@ -215,11 +263,15 @@ class AnnouncementParser {
       courseSlots: courseSlots,
       weekAAnchorIso: weekAAnchorIso,
       preferDayFirst: preferDayFirst,
+      normSubject: normSubj,
+      normBody: normBody,
     );
     if (dtRes.dateIso == null || dtRes.matchedSlot == null) return null;
     final slot = dtRes.matchedSlot!;
     final isCancel = intent == AnnouncementIntent.scheduleCancellation;
-    final newRoom = isCancel ? null : _classifier.extractMovedRoom('$subject\n$cleanBody');
+    final newRoom = isCancel
+        ? null
+        : _classifier.extractMovedRoom(normCombined, alreadyNormalized: true);
     if (!isCancel && (newRoom == null || newRoom.isEmpty)) return null;
 
     final kind = isCancel ? ScheduleExceptionKind.cancelled : ScheduleExceptionKind.roomChanged;

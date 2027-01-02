@@ -1,3 +1,4 @@
+import '../util/iso_date_fast.dart';
 import 'domain_operations.dart';
 import 'schedule_slot.dart';
 
@@ -145,15 +146,38 @@ void validateSemesterInput({
   }
 }
 
-DateTime? _parseStrictIsoDate(String raw) {
-  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(raw);
-  if (m == null) return null;
-  final y = int.parse(m.group(1)!);
-  final mo = int.parse(m.group(2)!);
-  final d = int.parse(m.group(3)!);
-  final dt = DateTime.utc(y, mo, d);
-  if (dt.year != y || dt.month != mo || dt.day != d) return null;
-  return dt;
+DateTime? _parseStrictIsoDate(String raw) => parseStrictIsoDateUtc(raw);
+
+/// Parses [weekAAnchorIso] into the Unix epoch day of that anchor week's
+/// Monday (for O(1) reuse across batch parity calculations), or `null`.
+int? parseWeekAAnchorMonday(String? weekAAnchorIso) {
+  final anchorRaw = weekAAnchorIso?.trim();
+  if (anchorRaw == null || anchorRaw.isEmpty) return null;
+  var anchorDay = parseIsoDateDays(anchorRaw);
+  if (anchorDay == null) {
+    final anchorDt = DateTime.tryParse(anchorRaw);
+    if (anchorDt == null) return null;
+    anchorDay = daysFromCivil(anchorDt.year, anchorDt.month, anchorDt.day);
+  }
+  return anchorDay - ((anchorDay + 3) % 7);
+}
+
+/// Computes Week A/B parity directly from a Unix epoch day and optional
+/// pre-parsed [anchorMondayDay] (zero allocations when anchor is provided).
+WeekParity weekParityForEpochDay(int targetEpochDay, {int? anchorMondayDay}) {
+  if (anchorMondayDay != null) {
+    final targetMonday = targetEpochDay - ((targetEpochDay + 3) % 7);
+    final weekOffset = (targetMonday - anchorMondayDay) ~/ 7;
+    return weekOffset.isEven ? WeekParity.weekA : WeekParity.weekB;
+  }
+  final targetUtc = DateTime.fromMillisecondsSinceEpoch(
+    targetEpochDay * Duration.millisecondsPerDay,
+    isUtc: true,
+  );
+  final thursday = targetUtc.add(Duration(days: DateTime.thursday - targetUtc.weekday));
+  final jan1 = DateTime.utc(thursday.year, 1, 1);
+  final isoWeek = (thursday.difference(jan1).inDays ~/ 7) + 1;
+  return isoWeek.isOdd ? WeekParity.weekA : WeekParity.weekB;
 }
 
 /// Computes Week A/B parity using DST-safe UTC Monday calendar math.
@@ -167,23 +191,7 @@ WeekParity weekParityForSemesterDate(
   DateTime date, {
   String? weekAAnchorIso,
 }) {
-  final targetUtc = DateTime.utc(date.year, date.month, date.day);
-  final anchorRaw = weekAAnchorIso?.trim();
-  if (anchorRaw != null && anchorRaw.isNotEmpty) {
-    final anchorDt = _parseStrictIsoDate(anchorRaw) ?? DateTime.tryParse(anchorRaw);
-    if (anchorDt != null) {
-      final anchorUtc = DateTime.utc(anchorDt.year, anchorDt.month, anchorDt.day);
-      final targetMonday = targetUtc.subtract(Duration(days: targetUtc.weekday - 1));
-      final anchorMonday = anchorUtc.subtract(Duration(days: anchorUtc.weekday - 1));
-      final dayDiff = targetMonday.difference(anchorMonday).inDays;
-      final weekOffset = (dayDiff / 7).floor();
-      return weekOffset.isEven ? WeekParity.weekA : WeekParity.weekB;
-    }
-  }
-
-  // ISO-8601 week number: Thursday of target week determines ISO week-year.
-  final thursday = targetUtc.add(Duration(days: DateTime.thursday - targetUtc.weekday));
-  final jan1 = DateTime.utc(thursday.year, 1, 1);
-  final isoWeek = ((thursday.difference(jan1).inDays) ~/ 7) + 1;
-  return isoWeek.isOdd ? WeekParity.weekA : WeekParity.weekB;
+  final targetDay = daysFromCivil(date.year, date.month, date.day);
+  final anchorMonday = parseWeekAAnchorMonday(weekAAnchorIso);
+  return weekParityForEpochDay(targetDay, anchorMondayDay: anchorMonday);
 }

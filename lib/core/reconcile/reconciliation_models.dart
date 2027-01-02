@@ -15,23 +15,57 @@ const String kSplitExclusionsConfigKey = 'split_exclusions_v1';
 /// Legacy `kv` key read alongside [kSplitExclusionsConfigKey] for upgrades.
 const String kLegacySplitExclusionsConfigKey = 'split_exclusions';
 
+final _reconcileRoomPrefixRe = RegExp(r'^room\s+', caseSensitive: false);
+
 String? normalizeReconcileDate(String? raw) {
   final t = raw?.trim();
   return (t == null || t.isEmpty) ? null : t;
 }
 
 String? normalizeReconcileTime(String? raw) {
-  final t = raw?.trim();
-  if (t == null || t.isEmpty) return null;
-  final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(t);
-  if (m == null) return t;
-  return '${m.group(1)!.padLeft(2, '0')}:${m.group(2)!}';
+  if (raw == null || raw.isEmpty) return null;
+  final t = raw.trim();
+  if (t.isEmpty) return null;
+  final len = t.length;
+  if (len == 5 && t.codeUnitAt(2) == 0x3A) {
+    final c0 = t.codeUnitAt(0);
+    final c1 = t.codeUnitAt(1);
+    final c3 = t.codeUnitAt(3);
+    final c4 = t.codeUnitAt(4);
+    if (c0 >= 0x30 && c0 <= 0x39 && c1 >= 0x30 && c1 <= 0x39 &&
+        c3 >= 0x30 && c3 <= 0x39 && c4 >= 0x30 && c4 <= 0x39) {
+      return t;
+    }
+  } else if (len == 4 && t.codeUnitAt(1) == 0x3A) {
+    final c0 = t.codeUnitAt(0);
+    final c2 = t.codeUnitAt(2);
+    final c3 = t.codeUnitAt(3);
+    if (c0 >= 0x30 && c0 <= 0x39 &&
+        c2 >= 0x30 && c2 <= 0x39 && c3 >= 0x30 && c3 <= 0x39) {
+      return '0$t';
+    }
+  }
+  return t;
 }
 
 String? normalizeReconcileRoom(String? raw) {
-  var t = raw?.trim();
-  if (t == null || t.isEmpty) return null;
-  t = t.replaceFirst(RegExp(r'^room\s+', caseSensitive: false), '').trim();
+  if (raw == null || raw.isEmpty) return null;
+  var t = raw.trim();
+  if (t.isEmpty) return null;
+  if (t.length >= 5) {
+    final c0 = t.codeUnitAt(0) | 0x20;
+    final c1 = t.codeUnitAt(1) | 0x20;
+    final c2 = t.codeUnitAt(2) | 0x20;
+    final c3 = t.codeUnitAt(3) | 0x20;
+    if (c0 == 0x72 && c1 == 0x6F && c2 == 0x6F && c3 == 0x6D) {
+      final c4 = t.codeUnitAt(4);
+      if (c4 == 0x20 || (c4 >= 0x09 && c4 <= 0x0D)) {
+        t = t.substring(5).trim();
+      } else if (c4 > 0x7F) {
+        t = t.replaceFirst(_reconcileRoomPrefixRe, '').trim();
+      }
+    }
+  }
   return t.isEmpty ? null : t.toUpperCase();
 }
 

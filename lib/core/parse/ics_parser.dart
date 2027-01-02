@@ -84,21 +84,27 @@ class IcsParser {
       final props = parsedProps.single;
 
       final summary = IcsFormatUtils.unescape(props['SUMMARY']?.value ?? '').trim();
+      if (summary.isEmpty) continue;
       final description = IcsFormatUtils.unescape(props['DESCRIPTION']?.value ?? '').trim();
+      final isCancelled = (props['STATUS']?.value ?? '').trim().toUpperCase() == 'CANCELLED';
+      final rrule = props['RRULE']?.value.trim();
+
+      final combined = description.isEmpty ? summary : '$summary $description';
+      final isAcademic = _academicKeywords.hasMatch(combined);
+      if (!isAcademic && !isCancelled && (!importRecurringSlots || rrule == null || rrule.isEmpty)) {
+        continue;
+      }
+
       final location = IcsFormatUtils.unescape(props['LOCATION']?.value ?? '').trim();
       final rawUid = props['UID']?.value.trim() ?? '';
       final uid = rawUid.isNotEmpty
           ? rawUid
           : _stableFallbackUid(summary, props['DTSTART']?.value ?? '', location);
       final url = (props['URL']?.value ?? '').trim();
-      final isCancelled = (props['STATUS']?.value ?? '').trim().toUpperCase() == 'CANCELLED';
-      final rrule = props['RRULE']?.value.trim();
-      if (summary.isEmpty) continue;
 
-      final combined = '$summary $description';
-      final isAcademic = _academicKeywords.hasMatch(combined);
-      final matchedCourse = _matchCourse(combined, schedule);
-      final courseId = matchedCourse?.id ?? _extractRawCode(combined);
+      final resolvedCourse = _resolveCourseAndCode(combined, schedule);
+      final matchedCourse = resolvedCourse.course;
+      final courseId = resolvedCourse.courseId;
 
       final start = IcsTimezoneRrule.parseDateTime(
         props['DTSTART']?.value,
@@ -168,6 +174,7 @@ class IcsParser {
               windowStart: windowStart,
               windowEnd: effectiveEnd,
               excludedDateIsos: exDates,
+              wallClockUtc: true,
             )
           : <DateTime>[start.localDt];
 
@@ -175,14 +182,24 @@ class IcsParser {
       final note = isCancelled
           ? 'Cancelled in calendar feed (.ics).'
           : 'Imported from calendar feed (.ics).';
+      final startHm = start.isDateOnly ? null : IcsFormatUtils.hm(start.localDt);
+      final endHm = (start.isDateOnly || duration == null || duration.isNegative)
+          ? null
+          : IcsFormatUtils.hm(
+              DateTime.utc(2000, 1, 1, start.localDt.hour, start.localDt.minute, start.localDt.second)
+                  .add(duration),
+            );
+      final singleOcc = occurrences.length == 1;
+      final roomOrNull = location.isNotEmpty ? location : null;
+      final urlOrNull = url.isNotEmpty ? url : fallbackUrl;
+      final snippetOrNull = description.isNotEmpty ? description : null;
+      final lifecycle = isCancelled
+          ? AssessmentLifecycleState.dismissed
+          : AssessmentLifecycleState.scheduled;
 
       for (final occStart in occurrences) {
-        final occEnd = (duration != null && !duration.isNegative)
-            ? occStart.add(duration)
-            : null;
-        final occId = occurrences.length == 1
-            ? baseId
-            : '$baseId#${IcsFormatUtils.isoDate(occStart)}';
+        final dateIso = IcsFormatUtils.isoDate(occStart);
+        final occId = singleOcc ? baseId : '$baseId#$dateIso';
         results.add(
           Assessment(
             id: occId,
@@ -192,17 +209,13 @@ class IcsParser {
             type: type,
             source: source,
             confidence: ConfidenceTier.verified,
-            lifecycleState: isCancelled
-                ? AssessmentLifecycleState.dismissed
-                : AssessmentLifecycleState.scheduled,
-            dateIso: IcsFormatUtils.isoDate(occStart),
-            startTime: start.isDateOnly ? null : IcsFormatUtils.hm(occStart),
-            endTime: (occEnd == null || start.isDateOnly)
-                ? null
-                : IcsFormatUtils.hm(occEnd),
-            room: location.isNotEmpty ? location : null,
-            sourceUrl: url.isNotEmpty ? url : fallbackUrl,
-            sourceSnippet: description.isNotEmpty ? description : null,
+            lifecycleState: lifecycle,
+            dateIso: dateIso,
+            startTime: startHm,
+            endTime: endHm,
+            room: roomOrNull,
+            sourceUrl: urlOrNull,
+            sourceSnippet: snippetOrNull,
             provenanceNote: note,
           ),
         );
@@ -220,20 +233,21 @@ class IcsParser {
   String export(List<Assessment> assessments) =>
       IcsFormatUtils.exportAssessments(assessments);
 
-  Course? _matchCourse(String text, ScheduleData schedule) {
+  ({Course? course, String? courseId}) _resolveCourseAndCode(
+    String text,
+    ScheduleData schedule,
+  ) {
+    String? rawCode;
     for (final m in _courseCodeRe.allMatches(text.toUpperCase())) {
-      final found = schedule.findCourse('${m.group(1)}${m.group(2)}');
-      if (found != null) return found;
+      final prefix = m.group(1)!;
+      final code = '$prefix${m.group(2)}';
+      final found = schedule.findCourse(code);
+      if (found != null) return (course: found, courseId: found.id);
+      if (rawCode == null && !CourseMatcher.nonCourseCodePrefixes.contains(prefix)) {
+        rawCode = code;
+      }
     }
-    return null;
-  }
-
-  String? _extractRawCode(String text) {
-    for (final m in _courseCodeRe.allMatches(text.toUpperCase())) {
-      if (CourseMatcher.nonCourseCodePrefixes.contains(m.group(1))) continue;
-      return '${m.group(1)}${m.group(2)}';
-    }
-    return null;
+    return (course: null, courseId: rawCode);
   }
 
   static String _stableFallbackUid(String summary, String dtStart, String loc) {

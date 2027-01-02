@@ -1,59 +1,8 @@
 import '../models/models.dart';
+import '../util/iso_date_fast.dart';
+import 'conflict_models.dart';
 
-/// Connected cluster of >= 2 upcoming active assessments within 48 hours (`UC-08.6`).
-class CrunchCluster {
-  const CrunchCluster({
-    required this.id,
-    required this.assessments,
-    required this.spanHours,
-    required this.windowStartIso,
-    required this.windowEndIso,
-    required this.summary,
-  });
-
-  final String id;
-  final List<Assessment> assessments;
-  final int spanHours;
-  final String windowStartIso;
-  final String windowEndIso;
-  final String summary;
-}
-
-/// Cross-course overlap between a timed assessment and another course's active
-/// scheduled class slot (`UC-08.6`), respecting `WeekParity` & `ScheduleException`s.
-class ClassCollision {
-  const ClassCollision({
-    required this.assessmentId,
-    required this.assessmentTitle,
-    required this.assessmentCourseName,
-    required this.slotId,
-    required this.slotCourseName,
-    required this.slotKind,
-    required this.dateIso,
-    required this.assessmentStartTime,
-    this.assessmentEndTime,
-    required this.slotStartTime,
-    required this.slotEndTime,
-    this.overlapMinutes,
-    required this.summary,
-  });
-
-  final String assessmentId;
-  final String assessmentTitle;
-  final String assessmentCourseName;
-  final String slotId;
-  final String slotCourseName;
-  final String slotKind;
-  final String dateIso;
-  final String assessmentStartTime;
-  final String? assessmentEndTime;
-  final String slotStartTime;
-  final String slotEndTime;
-
-  /// Nullable per `INV-01`: remains `null` when `assessmentEndTime == null`.
-  final int? overlapMinutes;
-  final String summary;
-}
+export 'conflict_models.dart';
 
 /// Pure-Dart N-way 48h crunch & cross-course class collision engine (`UC-08.6`).
 class ConflictDetector {
@@ -168,19 +117,53 @@ class ConflictDetector {
     List<ScheduleException> exceptions = const [],
     String? weekAAnchorIso,
   }) {
-    final courseNames = {
-      for (final c in schedule.courses) Course.normalizeCourseCode(c.id): c.displayName,
+    if (assessments.isEmpty || schedule.slots.isEmpty) return const [];
+    final refDay = daysFromCivil(refDate.year, refDate.month, refDate.day);
+    final anchorMonday = parseWeekAAnchorMonday(weekAAnchorIso);
+    final courseNames = <String, String>{
+      for (final c in schedule.courses)
+        Course.normalizeCourseCode(c.id): c.displayName,
     };
-    final exBySlotDate = <String, ScheduleException>{
-      for (final ex in exceptions) '${ex.slotId}|${ex.dateIso}': ex,
-    };
+
+    final slotsByDay = List<List<_IndexedSlot>>.generate(7, (_) => []);
+    final slotById = <String, _IndexedSlot>{};
+    for (final slot in schedule.slots) {
+      final normCid = Course.normalizeCourseCode(slot.courseId);
+      final course = schedule.findCourse(slot.courseId);
+      final canonNorm = course != null ? Course.normalizeCourseCode(course.id) : null;
+      final indexed = (
+        slot: slot,
+        normCid: normCid,
+        canonNorm: canonNorm,
+        course: course,
+        startMin: _parseMinutes(slot.startTime),
+        endMin: _parseMinutes(slot.endTime),
+      );
+      slotById[slot.id] = indexed;
+      if (slot.dayIndex >= 0 && slot.dayIndex < 7) {
+        slotsByDay[slot.dayIndex].add(indexed);
+      }
+    }
+
+    final exByDate = <String, Map<String, ScheduleException>>{};
+    final extraByDate = <String, List<(_IndexedSlot, ScheduleException)>>{};
+    for (final ex in exceptions) {
+      (exByDate[ex.dateIso] ??= {})[ex.slotId] = ex;
+      if (ex.kind == ScheduleExceptionKind.extraSession) {
+        final s = slotById[ex.slotId];
+        if (s != null) (extraByDate[ex.dateIso] ??= []).add((s, ex));
+      }
+    }
+
+    const dayShorts = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     final collisions = <ClassCollision>[];
 
     for (final a in assessments) {
-      if (!_isActiveUpcoming(a, refDate)) continue;
-      if (a.type == AssessmentType.assignment) continue;
-      if (a.dateIso == null || a.startTime == null) continue; // INV-01
-      final aStartMin = _parseMinutes(a.startTime);
+      if (_isClosed(a) || a.type == AssessmentType.assignment) continue;
+      final dateIso = a.dateIso;
+      final startStr = a.startTime;
+      if (dateIso == null || startStr == null) continue; // INV-01
+      final aStartMin = _parseMinutes(startStr);
       if (aStartMin == null) continue;
       final aEndMin = _parseMinutes(a.endTime);
       if (a.type == AssessmentType.onlineQuiz &&
@@ -188,39 +171,50 @@ class ConflictDetector {
           (aEndMin - aStartMin >= 240 || aEndMin == 23 * 60 + 59)) {
         continue;
       }
-      final date = DateTime.tryParse(a.dateIso!);
-      if (date == null) continue;
+      var targetDay = parseIsoDateDays(dateIso);
+      if (targetDay == null) {
+        final dt = DateTime.tryParse(dateIso);
+        if (dt == null) continue;
+        targetDay = daysFromCivil(dt.year, dt.month, dt.day);
+      }
+      if (targetDay < refDay) continue;
 
-      final dow = date.weekday == DateTime.sunday ? 0 : date.weekday;
-      final parity = weekParityForSemesterDate(date, weekAAnchorIso: weekAAnchorIso);
+      final dow = (targetDay + 4) % 7;
+      final daySlots = slotsByDay[dow];
+      final extras = extraByDate[dateIso];
+      if (daySlots.isEmpty && extras == null) continue;
+
+      final parity = weekParityForEpochDay(targetDay, anchorMondayDay: anchorMonday);
+      final dayEx = exByDate[dateIso];
+      final aNormId = a.courseId != null ? Course.normalizeCourseCode(a.courseId!) : null;
       final aCourse = schedule.findCourse(a.courseId);
-      final aCourseName = aCourse?.displayName ??
-          (a.courseId != null ? courseNames[Course.normalizeCourseCode(a.courseId!)] : null) ??
-          a.courseName ??
-          a.title;
-      final aLabel = (aCourseName == a.title ||
-              a.title.toLowerCase().startsWith(aCourseName.toLowerCase()))
-          ? a.title
-          : '$aCourseName ${a.title}';
+      final aCanonNorm = aCourse != null ? Course.normalizeCourseCode(aCourse.id) : null;
+      String? aCourseName;
+      String? aLabel;
 
-      for (final slot in schedule.slots) {
-        if (_isSameCourse(a.courseId, aCourse, slot.courseId, schedule)) continue;
-        final ex = exBySlotDate['${slot.id}|${a.dateIso}'];
-        final isExtraOnDate = ex?.kind == ScheduleExceptionKind.extraSession;
-        if (!isExtraOnDate) {
-          if (slot.dayIndex != dow) continue;
-          if (slot.weekParity != WeekParity.every && slot.weekParity != parity) continue;
+      void checkSlot(_IndexedSlot s, ScheduleException? ex, bool isExtra) {
+        if (!isExtra &&
+            s.slot.weekParity != WeekParity.every &&
+            s.slot.weekParity != parity) {
+          return;
         }
-        if (ex?.kind == ScheduleExceptionKind.cancelled) continue;
+        if (ex?.kind == ScheduleExceptionKind.cancelled) return;
+        if (aNormId != null && s.normCid == aNormId) return;
+        if (aCourse != null &&
+            s.course != null &&
+            (aCanonNorm == s.canonNorm ||
+                (aCourse.moodleId != null && aCourse.moodleId == s.course!.moodleId))) {
+          return;
+        }
 
-        final effStartStr = ex?.newStartTime ?? slot.startTime;
-        final effEndStr = ex?.newEndTime ?? slot.endTime;
-        final sStart = _parseMinutes(effStartStr);
-        final sEnd = _parseMinutes(effEndStr);
-        if (sStart == null || sEnd == null || sEnd <= sStart) continue;
+        final effStartStr = ex?.newStartTime ?? s.slot.startTime;
+        final effEndStr = ex?.newEndTime ?? s.slot.endTime;
+        final sStart = ex?.newStartTime != null ? _parseMinutes(effStartStr) : s.startMin;
+        final sEnd = ex?.newEndTime != null ? _parseMinutes(effEndStr) : s.endMin;
+        if (sStart == null || sEnd == null || sEnd <= sStart) return;
 
         int? overlap;
-        bool collides;
+        final bool collides;
         if (aEndMin != null && aEndMin > aStartMin) {
           final startMax = aStartMin > sStart ? aStartMin : sStart;
           final endMin = aEndMin < sEnd ? aEndMin : sEnd;
@@ -230,42 +224,51 @@ class ConflictDetector {
           collides = aStartMin >= sStart && aStartMin < sEnd;
           overlap = null;
         }
+        if (!collides) return;
 
-        if (collides) {
-          final sCourseName = courseNames[Course.normalizeCourseCode(slot.courseId)] ?? slot.courseId;
-          final sKind = (slot.slotType ?? 'class').trim().toLowerCase();
-          final dayShort = const ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dow];
-          final summary =
-              '$aLabel ($dayShort ${a.startTime}) overlaps $sCourseName $sKind ($dayShort $effStartStr–$effEndStr)';
-          collisions.add(
-            ClassCollision(
-              assessmentId: a.id,
-              assessmentTitle: a.title,
-              assessmentCourseName: aCourseName,
-              slotId: slot.id,
-              slotCourseName: sCourseName,
-              slotKind: sKind,
-              dateIso: a.dateIso!,
-              assessmentStartTime: a.startTime!,
-              assessmentEndTime: a.endTime,
-              slotStartTime: effStartStr,
-              slotEndTime: effEndStr,
-              overlapMinutes: overlap,
-              summary: summary,
-            ),
-          );
+        aCourseName ??= aCourse?.displayName ??
+            (aNormId != null ? courseNames[aNormId] : null) ??
+            a.courseName ??
+            a.title;
+        aLabel ??= (aCourseName == a.title ||
+                a.title.toLowerCase().startsWith(aCourseName!.toLowerCase()))
+            ? a.title
+            : '$aCourseName ${a.title}';
+        final sCourseName = courseNames[s.normCid] ?? s.slot.courseId;
+        final sKind = (s.slot.slotType ?? 'class').trim().toLowerCase();
+        final dayShort = dayShorts[dow];
+        collisions.add(
+          ClassCollision(
+            assessmentId: a.id,
+            assessmentTitle: a.title,
+            assessmentCourseName: aCourseName!,
+            slotId: s.slot.id,
+            slotCourseName: sCourseName,
+            slotKind: sKind,
+            dateIso: dateIso,
+            assessmentStartTime: startStr,
+            assessmentEndTime: a.endTime,
+            slotStartTime: effStartStr,
+            slotEndTime: effEndStr,
+            overlapMinutes: overlap,
+            summary:
+                '$aLabel ($dayShort $startStr) overlaps $sCourseName $sKind ($dayShort $effStartStr–$effEndStr)',
+          ),
+        );
+      }
+
+      for (final s in daySlots) {
+        final ex = dayEx?[s.slot.id];
+        checkSlot(s, ex, ex?.kind == ScheduleExceptionKind.extraSession);
+      }
+      if (extras != null) {
+        for (final pair in extras) {
+          if (pair.$1.slot.dayIndex == dow) continue;
+          checkSlot(pair.$1, pair.$2, true);
         }
       }
     }
     return collisions;
-  }
-
-  static bool _isSameCourse(String? aId, Course? aCourse, String sId, ScheduleData schedule) {
-    if (aId != null && Course.normalizeCourseCode(sId) == Course.normalizeCourseCode(aId)) return true;
-    final sCourse = schedule.findCourse(sId);
-    if (aCourse == null || sCourse == null) return false;
-    return Course.normalizeCourseCode(aCourse.id) == Course.normalizeCourseCode(sCourse.id) ||
-        (aCourse.moodleId != null && aCourse.moodleId == sCourse.moodleId);
   }
 
   static String _formatCrunchSummary(int count, int spanHours, List<String> names) {
@@ -278,20 +281,18 @@ class ConflictDetector {
   }
 
   static DateTime? _assessmentStartDateTime(Assessment a) {
-    if (a.dateIso == null) return null;
-    final d = DateTime.tryParse(a.dateIso!);
+    final iso = a.dateIso;
+    if (iso == null) return null;
+    final d = parseStrictIsoDateUtc(iso) ?? DateTime.tryParse(iso);
     if (d == null) return null;
-    final mins = _parseMinutes(a.startTime);
-    return DateTime.utc(d.year, d.month, d.day, (mins ?? 540) ~/ 60, (mins ?? 540) % 60);
+    final mins = _parseMinutes(a.startTime) ?? 540;
+    return DateTime.utc(d.year, d.month, d.day, mins ~/ 60, mins % 60);
   }
 
-  static int? _parseMinutes(String? hhmm) {
-    if (hhmm == null || !hhmm.contains(':')) return null;
-    final parts = hhmm.trim().split(':');
-    if (parts.length != 2) return null;
-    final h = int.tryParse(parts[0]);
-    final m = int.tryParse(parts[1]);
-    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) return null;
-    return h * 60 + m;
-  }
+  static int? _parseMinutes(String? hhmm) => parseClockMinutesStrict(hhmm);
 }
+
+typedef _IndexedSlot = ({
+  ScheduleSlot slot, String normCid, String? canonNorm,
+  Course? course, int? startMin, int? endMin,
+});

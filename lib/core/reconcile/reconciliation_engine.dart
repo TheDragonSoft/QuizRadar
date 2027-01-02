@@ -1,8 +1,10 @@
 import '../models/models.dart';
+import 'reconciliation_index.dart';
 import 'reconciliation_matcher.dart';
 import 'reconciliation_models.dart';
 import 'reconciliation_resolution.dart';
 
+export 'reconciliation_index.dart';
 export 'reconciliation_matcher.dart';
 export 'reconciliation_models.dart';
 
@@ -21,6 +23,7 @@ class ReconciliationEngine {
     required Map<String, AssessmentOverride> overrides,
     required Set<String> splitExclusions,
     required DateTime nowUtc,
+    ReconciliationIndex? index,
   }) {
     final matched = _matcher.findMatch(
       incoming: candidate,
@@ -28,6 +31,7 @@ class ReconciliationEngine {
       existingAssessments: existingAssessments,
       existingEvidence: existingEvidence,
       splitExclusions: splitExclusions,
+      index: index,
     );
 
     if (matched == null) {
@@ -35,7 +39,9 @@ class ReconciliationEngine {
       return ReconciliationResult(assessment: candidate, evidenceToUpsert: [ev], isNew: true);
     }
 
-    final currentEvs = existingEvidence.where((e) => e.assessmentId == matched.id).toList();
+    final currentEvs = index != null
+        ? index.evidenceFor(matched.id)
+        : existingEvidence.where((e) => e.assessmentId == matched.id).toList();
     final attachedEv = incomingEvidence.copyWith(assessmentId: matched.id);
     final override = overrides[matched.id];
 
@@ -49,17 +55,11 @@ class ReconciliationEngine {
 
     final diffFields = _disagreeingFields(matched, attachedEv);
     final hasOtherDisagreeingSource = currentEvs.any(
-      (e) =>
-          e.id != attachedEv.id &&
-          e.source != attachedEv.source &&
+      (e) => e.id != attachedEv.id && e.source != attachedEv.source &&
           ReconciliationResolution.evidenceDisagrees([e, attachedEv]),
     );
-    final anyDiffOverridden =
-        override != null && diffFields.any((f) => override.hasOverride(f));
-    final isSameSourceUpdate =
-        attachedEv.source == matched.source &&
-        !anyDiffOverridden &&
-        !hasOtherDisagreeingSource;
+    final anyDiffOverridden = override != null && diffFields.any((f) => override.hasOverride(f));
+    final isSameSourceUpdate = attachedEv.source == matched.source && !anyDiffOverridden && !hasOtherDisagreeingSource;
 
     if (diffFields.isNotEmpty && !isSameSourceUpdate) {
       final allDiffsOverridden =

@@ -54,14 +54,43 @@ class AssessmentClassifier {
     caseSensitive: false,
   );
 
+  static final _examWordRe = RegExp(
+    r'\b(quiz|exam|midterm|final)\b',
+    caseSensitive: false,
+  );
+
+  static final _gradeOnlyRe = RegExp(
+    r'\b(grades?\s+(are\s+)?posted|marks?\s+posted|scores?\s+released)\b|(?:نزلت\s*الدرجات|تم\s*رفع\s*الدرجات)',
+    caseSensitive: false,
+  );
+
+  static final _pastMaterialRe = RegExp(
+    r'\b(solutions?\s+(uploaded|posted|available)|slides?\s+uploaded|recording\s+uploaded)\b',
+    caseSensitive: false,
+  );
+
+  static final _strongAssessmentRe = RegExp(
+    r'\b(quiz\s*\d+|midterm\s+exam|final\s+exam)\b|(?:كويز|امتحان|ميدتيرم)',
+    caseSensitive: false,
+  );
+
+  static final _roomPrefixStripRe = RegExp(r'^room\s+', caseSensitive: false);
+
+  static final _quizNumRe = RegExp(
+    r'(?:\bquiz|كويز)\s*(\d{1,2})\b',
+    caseSensitive: false,
+  );
+
   AnnouncementIntent classifyIntent({
     required String subject,
     required String body,
     required String from,
+    String? normSubject,
+    String? normBody,
   }) {
-    final normSubj = normalizeBilingualText(subject);
-    final normBody = normalizeBilingualText(body);
-    final combined = '$normSubj\n$normBody';
+    final normSubj = normSubject ?? normalizeBilingualText(subject);
+    final normB = normBody ?? normalizeBilingualText(body);
+    final combined = '$normSubj\n$normB';
 
     if (_promoDropRe.hasMatch(combined)) return AnnouncementIntent.ignore;
     if (_clubWorkshopRe.hasMatch(normSubj) || _clubWorkshopRe.hasMatch(from)) {
@@ -69,7 +98,7 @@ class AssessmentClassifier {
     }
 
     final hasAnchor = _academicAnchorRe.hasMatch(normSubj) ||
-        _academicAnchorRe.hasMatch(normBody);
+        _academicAnchorRe.hasMatch(normB);
     final hasCancel = _bareCancelRe.hasMatch(combined);
     final hasRescue = _rescheduleRescueRe.hasMatch(combined);
     final hasClassWord = _classSlotWordRe.hasMatch(combined);
@@ -87,47 +116,48 @@ class AssessmentClassifier {
 
     // Bare cancellation without a new/rescheduled date (e.g. fixture 16)
     if (hasCancel && !hasRescue) {
-      if (hasClassWord && !RegExp(r'\b(quiz|exam|midterm|final)\b', caseSensitive: false).hasMatch(normSubj)) {
+      if (hasClassWord && !_examWordRe.hasMatch(normSubj)) {
         return AnnouncementIntent.scheduleCancellation;
       }
       return AnnouncementIntent.ignore;
     }
 
     // Grade-posted only emails are dropped UNLESS they also schedule a next/remake quiz.
-    final isGradeOnly = RegExp(
-      r'\b(grades?\s+(are\s+)?posted|marks?\s+posted|scores?\s+released)\b|(?:نزلت\s*الدرجات|تم\s*رفع\s*الدرجات)',
-      caseSensitive: false,
-    ).hasMatch(combined);
-    if (isGradeOnly && !hasRescue) return AnnouncementIntent.ignore;
+    if (_gradeOnlyRe.hasMatch(combined) && !hasRescue) {
+      return AnnouncementIntent.ignore;
+    }
 
     // Past materials / surveys / attendance notices dropped unless rescued
-    final isPastMaterial = RegExp(
-      r'\b(solutions?\s+(uploaded|posted|available)|slides?\s+uploaded|recording\s+uploaded)\b',
-      caseSensitive: false,
-    ).hasMatch(normSubj);
-    if (isPastMaterial && !hasRescue) return AnnouncementIntent.ignore;
+    if (_pastMaterialRe.hasMatch(normSubj) && !hasRescue) {
+      return AnnouncementIntent.ignore;
+    }
 
     if (_nonAssessmentRe.hasMatch(normSubj) &&
         !hasRescue &&
-        !RegExp(r'\b(quiz\s*\d+|midterm\s+exam|final\s+exam)\b|(?:كويز|امتحان|ميدتيرم)', caseSensitive: false)
-            .hasMatch(normSubj)) {
+        !_strongAssessmentRe.hasMatch(normSubj)) {
       return AnnouncementIntent.ignore;
     }
 
     return AnnouncementIntent.assessment;
   }
 
-  String? extractMovedRoom(String text) {
-    final norm = normalizeBilingualText(text);
+  String? extractMovedRoom(String text, {bool alreadyNormalized = false}) {
+    final norm = alreadyNormalized ? text : normalizeBilingualText(text);
     final m = _roomChangeRe.firstMatch(norm);
     if (m == null) return null;
     final raw = (m.group(1) ?? m.group(2) ?? '').trim();
-    return raw.replaceFirst(RegExp(r'^room\s+', caseSensitive: false), '').trim();
+    return raw.replaceFirst(_roomPrefixStripRe, '').trim();
   }
 
-  AssessmentType classifyType(String subject, String body, String? url) {
-    final s = normalizeBilingualText(subject).toLowerCase();
-    final b = normalizeBilingualText(body).toLowerCase();
+  AssessmentType classifyType(
+    String subject,
+    String body,
+    String? url, {
+    String? normSubject,
+    String? normBody,
+  }) {
+    final s = (normSubject ?? normalizeBilingualText(subject)).toLowerCase();
+    final b = (normBody ?? normalizeBilingualText(body)).toLowerCase();
     if (_isFinalExamSubject(s)) {
       return AssessmentType.finalExam;
     }
@@ -168,27 +198,34 @@ class AssessmentClassifier {
   static bool _isFinalExamSubject(String lowerSubj) =>
       _finalExamRe.hasMatch(lowerSubj) || lowerSubj.trim() == 'final';
 
-  String buildTitle(String subject, String body, String? courseCode, AssessmentType type) {
-    final normSubj = normalizeBilingualText(subject);
-    final normBody = normalizeBilingualText(body);
+  String buildTitle(
+    String subject,
+    String body,
+    String? courseCode,
+    AssessmentType type, {
+    String? normSubject,
+    String? normBody,
+  }) {
+    final normSubj = normSubject ?? normalizeBilingualText(subject);
+    final normB = normBody ?? normalizeBilingualText(body);
     if (type == AssessmentType.midtermExam && courseCode != null) {
       return '$courseCode Midterm Exam';
     }
     if (type == AssessmentType.finalExam && courseCode != null) {
       return '$courseCode Final Exam';
     }
-    final quizMatches = RegExp(r'(?:\bquiz|كويز)\s*(\d{1,2})\b', caseSensitive: false)
-        .allMatches(normSubj)
-        .toList();
-    if (quizMatches.isNotEmpty && courseCode != null) {
-      final num = int.tryParse(quizMatches.last.group(1)!);
+    RegExpMatch? lastQuizMatch;
+    for (final m in _quizNumRe.allMatches(normSubj)) {
+      lastQuizMatch = m;
+    }
+    if (lastQuizMatch != null && courseCode != null) {
+      final num = int.tryParse(lastQuizMatch.group(1)!);
       if (num != null) {
         return num >= 10 ? '$courseCode Quiz $num' : 'Quiz $num: $courseCode';
       }
     }
     if (subject.isNotEmpty && subject != '(No Subject)') return subject;
-    final bodyQuiz = RegExp(r'(?:\bquiz|كويز)\s*(\d{1,2})\b', caseSensitive: false)
-        .firstMatch(normBody);
+    final bodyQuiz = _quizNumRe.firstMatch(normB);
     if (bodyQuiz != null && courseCode != null) {
       return 'Quiz ${bodyQuiz.group(1)}: $courseCode';
     }

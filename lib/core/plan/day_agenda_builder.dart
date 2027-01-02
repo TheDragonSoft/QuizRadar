@@ -38,6 +38,16 @@ final class DayAgendaAssessment extends DayAgendaItem {
           sortTitle: assessment.title.toLowerCase(),
         );
 
+  DayAgendaAssessment._parsed(
+    this.assessment,
+    ParsedEventTime parsed,
+  ) : super(
+          timeKind: parsed.kind,
+          startMinutes: parsed.startMinutes,
+          endMinutes: parsed.endMinutes,
+          sortTitle: assessment.title.toLowerCase(),
+        );
+
   final Assessment assessment;
 }
 
@@ -46,6 +56,16 @@ final class DayAgendaCustomEvent extends DayAgendaItem {
       : super(
           startMinutes: parseStrictClockMinutes(event.startTime),
           endMinutes: _validEndMinutes(event.startTime, event.endTime),
+          sortTitle: event.title.toLowerCase(),
+        );
+
+  DayAgendaCustomEvent._parsed(
+    this.event,
+    ParsedEventTime parsed,
+  ) : super(
+          timeKind: parsed.kind,
+          startMinutes: parsed.startMinutes,
+          endMinutes: parsed.endMinutes,
           sortTitle: event.title.toLowerCase(),
         );
 
@@ -90,30 +110,30 @@ DayAgenda buildDayAgenda({
   }
 
   for (final a in assessments) {
-    final kind = classifyAssessmentTime(a);
-    switch (kind) {
+    final parsed = parseAssessmentTime(a);
+    switch (parsed.kind) {
       case EventTimeKind.undated:
         continue;
       case EventTimeKind.dayDeadline:
       case EventTimeKind.timeTba:
       case EventTimeKind.allDay:
-        allDay.add(DayAgendaAssessment(a, timeKind: kind));
+        allDay.add(DayAgendaAssessment._parsed(a, parsed));
       case EventTimeKind.timedBlock:
-        timed.add(DayAgendaAssessment(a, timeKind: kind));
+        timed.add(DayAgendaAssessment._parsed(a, parsed));
     }
   }
 
   for (final ev in customEvents) {
-    final kind = classifyCustomEventTime(ev);
-    switch (kind) {
+    final parsed = parseCustomEventTime(ev);
+    switch (parsed.kind) {
       case EventTimeKind.undated:
         continue;
       case EventTimeKind.allDay:
       case EventTimeKind.timeTba:
       case EventTimeKind.dayDeadline:
-        allDay.add(DayAgendaCustomEvent(ev, timeKind: kind));
+        allDay.add(DayAgendaCustomEvent._parsed(ev, parsed));
       case EventTimeKind.timedBlock:
-        timed.add(DayAgendaCustomEvent(ev, timeKind: kind));
+        timed.add(DayAgendaCustomEvent._parsed(ev, parsed));
     }
   }
 

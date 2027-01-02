@@ -8,24 +8,36 @@ class ReconciliationResolution {
   /// Returns true if any two evidence rows in [list] disagree on date, time, or room.
   static bool evidenceDisagrees(List<AssessmentEvidence> list) {
     if (list.length < 2) return false;
-    final dates = {
-      for (final e in list)
-        if (normalizeReconcileDate(e.extractedDateIso) != null)
-          normalizeReconcileDate(e.extractedDateIso)!,
-    };
-    if (dates.length > 1) return true;
-    final times = {
-      for (final e in list)
-        if (normalizeReconcileTime(e.extractedTime) != null)
-          normalizeReconcileTime(e.extractedTime)!,
-    };
-    if (times.length > 1) return true;
-    final rooms = {
-      for (final e in list)
-        if (normalizeReconcileRoom(e.extractedRoom) != null)
-          normalizeReconcileRoom(e.extractedRoom)!,
-    };
-    return rooms.length > 1;
+    String? firstDate;
+    String? firstTime;
+    String? firstRoom;
+    for (final e in list) {
+      final d = normalizeReconcileDate(e.extractedDateIso);
+      if (d != null) {
+        if (firstDate == null) {
+          firstDate = d;
+        } else if (firstDate != d) {
+          return true;
+        }
+      }
+      final t = normalizeReconcileTime(e.extractedTime);
+      if (t != null) {
+        if (firstTime == null) {
+          firstTime = t;
+        } else if (firstTime != t) {
+          return true;
+        }
+      }
+      final r = normalizeReconcileRoom(e.extractedRoom);
+      if (r != null) {
+        if (firstRoom == null) {
+          firstRoom = r;
+        } else if (firstRoom != r) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   static ResolutionResult resolveConflict({

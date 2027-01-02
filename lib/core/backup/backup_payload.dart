@@ -20,17 +20,13 @@ class BackupException implements Exception {
 /// Mandatory privacy gate verifying ZERO secrets/tokens leak into Drive or
 /// local backup payloads (`UC-11.1`, `UC-11.3`).
 class PrivacyScrub {
-  static final _secretPatterns = <RegExp>[
-    RegExp(r'AIza[0-9A-Za-z\-_]{35}'),
-    RegExp(r'ya29\.[0-9A-Za-z\-_]{20,}'),
-    RegExp(r'1//[0-9A-Za-z\-_]{20,}'),
-    RegExp(r'Bearer\s+[A-Za-z0-9\-._~+/]{16,}', caseSensitive: false),
-    RegExp(
-      r'"(?:wstoken|access_token|refresh_token|moodleToken|geminiApiKey|clientSecret)"\s*:\s*"[^"]+"',
-      caseSensitive: false,
-    ),
-    RegExp(r'[?&](?:token|wstoken|private_token|secret|key)=[^&\s"]+', caseSensitive: false),
-  ];
+  static final _googleApiKeyRe = RegExp(r'AIza[0-9A-Za-z\-_]{35}');
+  static final _googleAccessRe = RegExp(r'ya29\.[0-9A-Za-z\-_]{20,}');
+  static final _googleRefreshRe = RegExp(r'1//[0-9A-Za-z\-_]{20,}');
+  static final _ciSecretRe = RegExp(
+    r'Bearer\s+[A-Za-z0-9\-._~+/]{16,}|"(?:wstoken|access_token|refresh_token|moodleToken|geminiApiKey|clientSecret)"\s*:\s*"[^"]+"|[?&](?:token|wstoken|private_token|secret|key)=[^&\s"]+',
+    caseSensitive: false,
+  );
 
   static void assertNoSecrets(
     String rawJson, {
@@ -45,13 +41,14 @@ class PrivacyScrub {
         );
       }
     }
-    for (final pat in _secretPatterns) {
-      if (pat.hasMatch(rawJson)) {
-        throw const BackupException(
-          BackupErrorCode.privacyViolation,
-          'Backup aborted: a secret pattern was detected in the payload.',
-        );
-      }
+    if ((rawJson.contains('AIza') && _googleApiKeyRe.hasMatch(rawJson)) ||
+        (rawJson.contains('ya29.') && _googleAccessRe.hasMatch(rawJson)) ||
+        (rawJson.contains('1//') && _googleRefreshRe.hasMatch(rawJson)) ||
+        _ciSecretRe.hasMatch(rawJson)) {
+      throw const BackupException(
+        BackupErrorCode.privacyViolation,
+        'Backup aborted: a secret pattern was detected in the payload.',
+      );
     }
   }
 }

@@ -11,6 +11,9 @@ export 'ocr_confidence_scorer.dart';
 /// Deterministic, Honesty-Doctrine-compliant coordinator for row-grouped OCR
 /// text extracted from university timetable screenshots (`UC-07.1`–`07.3`).
 class TimetableOcrParser {
+  static final _wsRe = RegExp(r'\s+');
+  static final _fromToRe = RegExp(r'\b(from|to)\b', caseSensitive: false);
+
   /// Parses multiple complementary OCR passes and unions validated slots
   /// without fabricating any missing rooms, times, or courses.
   static ExtractedTimetableResult parseMultiPass(
@@ -156,21 +159,21 @@ class TimetableOcrParser {
   }) => parseMultiPass([rows], modelLabel: modelLabel);
 
   static _PassResult _parsePassDetailed(List<String> rows) {
-    final cleanedRows = rows
-        .map((r) => r.replaceAll(RegExp(r'\s+'), ' ').trim())
-        .where((r) => r.isNotEmpty)
-        .toList();
-
     final coursesById = <String, Course>{};
     final legendIds = <String>{};
-    final candidateRows = <String>[];
+    final preParsed = <({String row, int? day, ({String start, String end, bool normalized})? time})>[];
 
-    for (final row in cleanedRows) {
+    for (final rawRow in rows) {
+      final trimmed = rawRow.trim();
+      if (trimmed.isEmpty) continue;
+      final row =
+          (trimmed.contains('  ') || trimmed.contains('\t') || trimmed.contains('\n'))
+              ? trimmed.replaceAll(_wsRe, ' ')
+              : trimmed;
       if (OcrGridDetector.isHeaderRow(row)) continue;
-      final hasTime =
-          OcrCellParser.extractTimeRange(row) != null ||
-          RegExp(r'\b(from|to)\b', caseSensitive: false).hasMatch(row) ||
-          OcrGridDetector.detectDay(row) != null;
+      final day = OcrGridDetector.detectDay(row);
+      final time = OcrCellParser.extractTimeRange(row);
+      final hasTime = time != null || day != null || _fromToRe.hasMatch(row);
       if (!hasTime) {
         final legend = OcrGridDetector.parseCourseLegendRow(row);
         if (legend != null) {
@@ -179,14 +182,15 @@ class TimetableOcrParser {
           continue;
         }
       }
-      candidateRows.add(row);
+      preParsed.add((row: row, day: day, time: time));
     }
 
     final candidates = <OcrRowCandidate>[];
-    for (final row in candidateRows) {
-      final day = OcrGridDetector.detectDay(row);
-      final time = OcrCellParser.extractTimeRange(row);
-      final course = OcrCellParser.extractCourseId(row, coursesById.keys);
+    for (final entry in preParsed) {
+      final row = entry.row;
+      final day = entry.day;
+      final time = entry.time;
+      final course = OcrCellParser.extractCourseId(row, legendIds);
       final type = OcrCellParser.detectType(row);
       if (day == null && time == null && course == null && type == null) {
         continue;

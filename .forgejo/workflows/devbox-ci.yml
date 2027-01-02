@@ -11,13 +11,16 @@ concurrency:
 
 jobs:
   analyze-and-test:
+    name: analyze-and-test
     runs-on: devbox-host
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Quality Gates, Analyze & Test
         run: |
           set -euo pipefail
-          export PATH="$HOME/flutter/bin:$PATH"
+          export PATH="$HOME/flutter/bin:$HOME/.local/bin:$PATH"
 
           # Reuse warm sqlite3 native-asset cache on devbox-host to avoid GitHub IPv6 timeouts.
           SQLITE_CACHE="$HOME/.cache/quizradar-ci/sqlite3-hooks"
@@ -44,3 +47,80 @@ jobs:
               rm -rf "$1/sqlite3.old"
             ' _ "$SQLITE_CACHE"
           fi
+
+  perf-gate:
+    name: perf-gate
+    runs-on: devbox-host
+    needs: [analyze-and-test]
+    concurrency:
+      group: devbox-perf-bench
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run base-vs-head core benchmark & post sticky PR report
+        env:
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN || github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/flutter/bin:$HOME/.local/bin:$PATH"
+          mkdir -p performance/results
+
+          BASE_REF=""
+          if [ -n "${GITHUB_BASE_REF:-}" ]; then
+            BASE_REF="origin/$GITHUB_BASE_REF"
+          elif [ "${GITHUB_REF_NAME:-}" != "main" ] && git rev-parse --verify origin/main >/dev/null 2>&1; then
+            BASE_REF="origin/main"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            BASE_REF="HEAD~1"
+          else
+            exit 0
+          fi
+
+          RUN_RC=0
+          agent-kit perf run --base "$BASE_REF" --head HEAD --surface core --out performance/results --allow-regression || RUN_RC=$?
+
+          REPORT_MD="performance/results/core-comparison.md"
+          REPORT_JSON="performance/results/core-comparison.json"
+
+          if [ "$RUN_RC" -ne 0 ] || [ ! -f "$REPORT_MD" ]; then
+            cat > "$REPORT_MD" <<EOF
+          <!-- agent-kit-perf-bot:core -->
+          ## Performance comparison — core
+
+          - Base: \`${BASE_REF}\`
+          - Head: \`$(git rev-parse --short HEAD)\`
+          - Verdict: **ERROR (BENCHMARK FAILED — GATE BLOCKED)**
+
+          Benchmark crashed (exit code ${RUN_RC}). Check CI logs for details.
+          EOF
+          fi
+
+          if [ -n "${PR_NUMBER:-}" ] && [ -n "${FORGEJO_TOKEN:-}" ]; then
+            agent-kit perf comment --provider forgejo --pr "$PR_NUMBER" --surface core --report "$REPORT_MD"
+          fi
+
+          if [ "$RUN_RC" -ne 0 ] || [ ! -f "$REPORT_JSON" ]; then
+            echo "::error::Performance benchmark suite crashed (exit ${RUN_RC})."
+            exit 1
+          fi
+
+          PASSED=$(node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log(r.passed ? "true" : "false")' "$REPORT_JSON")
+          if [ "$PASSED" != "true" ]; then
+            echo "::error::Performance regression gate BLOCKED merge. Inspect ${REPORT_MD}."
+            exit 1
+          fi
+
+          if [ "${GITHUB_REF_NAME:-}" = "main" ] && [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+            agent-kit perf record --input "$REPORT_JSON" --history performance/results/history.jsonl
+          fi
+      - name: Upload performance reports & history snapshot
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: perf-results
+          path: performance/results/
+          retention-days: 14
+          if-no-files-found: ignore

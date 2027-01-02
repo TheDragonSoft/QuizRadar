@@ -1,0 +1,19 @@
+{
+  "defaults": {
+    "core": {
+      "samples": 15,
+      "maxRegressionPercent": 20,
+      "minAbsoluteDelta": 1.0,
+      "unit": "ms",
+      "direction": "lower-is-better"
+    },
+    "size": {
+      "samples": 1,
+      "maxRegressionPercent": 5,
+      "minAbsoluteDelta": 0.5,
+      "unit": "MB",
+      "direction": "lower-is-better"
+    }
+  },
+  "scenarios": {}
+}

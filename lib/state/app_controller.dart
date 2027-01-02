@@ -36,12 +36,19 @@ class AppController extends AsyncNotifier<AppState> {
     ref.onDispose(() => _disposed = true);
     _wireListeners();
 
-    final sem = await ref.read(semesterNotifierProvider.future);
-    final settings = await ref.read(settingsNotifierProvider.future);
-    final auth = await ref.read(authNotifierProvider.future);
-    final courses = await ref.read(coursesNotifierProvider.future);
-    final radar = await ref.read(radarNotifierProvider.future);
-    final sync = await ref.read(syncNotifierProvider.future);
+    final semFuture = ref.read(semesterNotifierProvider.future);
+    final settingsFuture = ref.read(settingsNotifierProvider.future);
+    final authFuture = ref.read(authNotifierProvider.future);
+    final syncFuture = ref.read(syncNotifierProvider.future);
+
+    final sem = await semFuture;
+    final (courses, radar, settings, auth, sync) = await (
+      ref.read(coursesNotifierProvider.future),
+      ref.read(radarNotifierProvider.future),
+      settingsFuture,
+      authFuture,
+      syncFuture,
+    ).wait;
 
     return composeAppState(
       sem: sem,
@@ -139,6 +146,7 @@ class AppController extends AsyncNotifier<AppState> {
           clearActiveSource: v.activeSyncSource == null,
           currentSyncSource: v.currentSyncSource,
           clearCurrentSource: v.currentSyncSource == null,
+          activeSyncSources: v.activeSyncSources,
           queuedSources: v.queuedSources,
           lastSyncSummary: v.lastSyncSummary,
           syncErrors: v.syncErrors,

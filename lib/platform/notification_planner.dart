@@ -8,10 +8,11 @@ export 'quiet_hours_config.dart';
 /// Strictly honors Honesty Doctrine (`INV-01`) and Subject Names First (`INV-05`).
 class NotificationPlanner {
   static const int maxScheduledReminders = 24;
+  static final RegExp _hmRegex = RegExp(r'^(\d{1,2}):(\d{2})$');
 
   static (int, int)? parseHm(String? raw) {
     if (raw == null) return null;
-    final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(raw.trim());
+    final m = _hmRegex.firstMatch(raw.trim());
     if (m == null) return null;
     final h = int.parse(m.group(1)!);
     final min = int.parse(m.group(2)!);
@@ -52,6 +53,28 @@ class NotificationPlanner {
       hash = (hash * 16777619) & 0x7fffffff;
     }
     return 10000 + (hash % 10000);
+  }
+
+  /// Deterministic schedule fingerprint over `(enabled, id, scheduledAtUtc, title, body)`
+  /// so OS cancel/re-schedule churn is skipped whenever reminders are unchanged.
+  static String scheduleFingerprint({
+    required bool enabled,
+    required List<ScheduledReminder> items,
+  }) {
+    if (!enabled) return 'disabled';
+    final buf = StringBuffer('enabled:${items.length}');
+    for (final item in items) {
+      buf
+        ..write('|')
+        ..write(item.id)
+        ..write('@')
+        ..write(item.scheduledAtUtc.microsecondsSinceEpoch)
+        ..write(':')
+        ..write(item.title)
+        ..write('\u001f')
+        ..write(item.body);
+    }
+    return buf.toString();
   }
 
   /// Deterministic reminder planner supporting 48h (Midterms/Finals), 24h, and

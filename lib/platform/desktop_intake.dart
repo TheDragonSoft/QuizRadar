@@ -29,7 +29,7 @@ class DesktopIntake {
       throw ArgumentError('Paste or choose an image file path (PNG, JPG, or WebP).');
     }
     final file = File(cleaned);
-    if (!file.existsSync()) {
+    if (!await file.exists()) {
       throw ArgumentError('Could not find that file on this device.');
     }
     final len = await file.length();

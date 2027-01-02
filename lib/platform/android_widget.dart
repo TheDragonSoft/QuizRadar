@@ -12,11 +12,25 @@ import '../state/app_controller.dart';
 /// `WidgetBridge.kt` (`UC-10.5`). Uses `ScheduleResolver.resolveForDate` so
 /// Week A/B parity anchors and per-date schedule exceptions are always honored.
 class AndroidWidgetService {
-  AndroidWidgetService({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('com.quizradar.app/widget');
+  AndroidWidgetService({MethodChannel? channel, bool? supportedOverride})
+      : _channel = channel ?? const MethodChannel('com.quizradar.app/widget'),
+        _supportedOverride = supportedOverride;
 
   final MethodChannel _channel;
+  final bool? _supportedOverride;
   String? _lastCanonicalJson;
+  (
+    String,
+    String?,
+    String?,
+    List<Course>,
+    List<ScheduleSlot>,
+    List<ScheduleException>,
+    List<Assessment>,
+    bool,
+    bool,
+    int,
+  )? _lastInputSlice;
 
   static const _dayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -25,16 +39,36 @@ class AndroidWidgetService {
 
   /// Pushes the latest widget summary when visible fields change (3 upcoming items).
   Future<void> sync(AppState state, {DateTime? now}) async {
-    if (!isSupported) return;
-    final payload = buildWidgetPayload(state, now ?? DateTime.now(), maxAssessments: 3);
+    if (!(_supportedOverride ?? isSupported)) return;
+    final effectiveNow = now ?? DateTime.now();
+    final activeSem = state.activeSemester;
+    final slice = (
+      state.activeSemesterId,
+      activeSem?.name,
+      activeSem?.weekAAnchorIso,
+      state.courses,
+      state.slots,
+      state.scheduleExceptions,
+      state.assessments,
+      state.moodleConnected,
+      state.gmailConnected,
+      effectiveNow.millisecondsSinceEpoch ~/ 60000,
+    );
+    if (slice == _lastInputSlice) return;
+
+    final payload = buildWidgetPayload(state, effectiveNow, maxAssessments: 3);
     final comparable = Map<String, dynamic>.from(payload)..remove('updatedAt');
     final canonical = jsonEncode(comparable);
-    if (canonical == _lastCanonicalJson) return;
+    if (canonical == _lastCanonicalJson) {
+      _lastInputSlice = slice;
+      return;
+    }
     try {
       await _channel.invokeMethod<void>('updateWidget', {
         'payload': jsonEncode(payload),
       });
       _lastCanonicalJson = canonical;
+      _lastInputSlice = slice;
     } catch (_) {}
   }
 

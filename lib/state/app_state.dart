@@ -51,13 +51,15 @@ class AppState {
     this.isSyncing = false,
     this.activeSyncSource,
     this.currentSyncSource,
+    this.activeSyncSources = const {},
     this.queuedSources = const {},
     this.lastSyncSummary,
     this.syncErrors = const [],
     this.recentSyncRuns = const [],
     this.onboardingDone = false,
     this.upgradedFromV6 = false,
-  });
+    ScheduleData? schedule,
+  }) : _schedule = schedule;
 
   final List<Semester> semesters;
   final String activeSemesterId;
@@ -101,37 +103,39 @@ class AppState {
   final bool isSyncing;
   final String? activeSyncSource;
   final String? currentSyncSource;
+  final Set<String> activeSyncSources;
   final Set<String> queuedSources;
   final String? lastSyncSummary;
   final List<String> syncErrors;
   final List<SyncRun> recentSyncRuns;
   final bool onboardingDone;
   final bool upgradedFromV6;
+  final ScheduleData? _schedule;
 
-  Semester? get activeSemester {
+  static Semester? _resolveActiveSemester(List<Semester> semesters, String activeSemesterId) {
     for (final s in semesters) {
       if (s.id == activeSemesterId) return s;
     }
     return semesters.isEmpty ? null : semesters.first;
   }
 
-  Semester? get viewingSemester {
+  static Semester? _resolveViewingSemester(List<Semester> semesters, String activeSemesterId, String viewingSemesterId) {
     for (final s in semesters) {
       if (s.id == viewingSemesterId) return s;
     }
-    return activeSemester;
+    return _resolveActiveSemester(semesters, activeSemesterId);
   }
 
-  ScheduleData get schedule => ScheduleData(
-    semester: viewingSemester?.name,
-    courses: courses,
-    slots: slots,
-  );
+  Semester? get activeSemester => _resolveActiveSemester(semesters, activeSemesterId);
+  Semester? get viewingSemester => _resolveViewingSemester(semesters, activeSemesterId, viewingSemesterId);
+
+  ScheduleData get schedule =>
+      _schedule ?? ScheduleData(semester: viewingSemester?.name, courses: courses, slots: slots);
 
   int get unseenChangeCount => changes.where((c) => !c.seen).length;
 
   bool isSourceSyncing(String source) =>
-      isSyncing && currentSyncSource == source;
+      isSyncing && (activeSyncSources.contains(source) || currentSyncSource == source);
 
   bool isSourceQueued(String source) => queuedSources.contains(source);
 
@@ -142,11 +146,8 @@ class AppState {
     return null;
   }
 
-  List<Assessment> radarAssessments([DateTime? ref]) =>
-      sortForRadar(assessments, ref ?? DateTime.now());
-
-  List<ConflictAlert> conflicts([DateTime? ref]) =>
-      detectConflicts(assessments, ref ?? DateTime.now());
+  List<Assessment> radarAssessments([DateTime? ref]) => sortForRadar(assessments, ref ?? DateTime.now());
+  List<ConflictAlert> conflicts([DateTime? ref]) => detectConflicts(assessments, ref ?? DateTime.now());
 
   AppState copyWith({
     List<Semester>? semesters,
@@ -195,62 +196,80 @@ class AppState {
     bool clearActiveSource = false,
     String? currentSyncSource,
     bool clearCurrentSource = false,
+    Set<String>? activeSyncSources,
     Set<String>? queuedSources,
     String? lastSyncSummary,
     List<String>? syncErrors,
     List<SyncRun>? recentSyncRuns,
     bool? onboardingDone,
     bool? upgradedFromV6,
-  }) => AppState(
-    semesters: semesters ?? this.semesters,
-    activeSemesterId: activeSemesterId ?? this.activeSemesterId,
-    viewingSemesterId: viewingSemesterId ?? this.viewingSemesterId,
-    isViewingArchived: isViewingArchived ?? this.isViewingArchived,
-    courses: courses ?? this.courses,
-    slots: slots ?? this.slots,
-    scheduleExceptions: scheduleExceptions ?? this.scheduleExceptions,
-    assessments: assessments ?? this.assessments,
-    evidence: evidence ?? this.evidence,
-    overrides: overrides ?? this.overrides,
-    checklistItems: checklistItems ?? this.checklistItems,
-    grades: grades ?? this.grades,
-    forumPosts: forumPosts ?? this.forumPosts,
-    changes: changes ?? this.changes,
-    completedTopics: completedTopics ?? this.completedTopics,
-    customEvents: customEvents ?? this.customEvents,
-    icsFeedUrls: icsFeedUrls ?? this.icsFeedUrls,
-    icsSubscriptions: icsSubscriptions ?? this.icsSubscriptions,
-    themeMode: themeMode ?? this.themeMode,
-    calendarViewMode: calendarViewMode ?? this.calendarViewMode,
-    aiBackendMode: aiBackendMode ?? this.aiBackendMode,
-    edgeAiModelId: edgeAiModelId ?? this.edgeAiModelId,
-    localAiUrl: localAiUrl ?? this.localAiUrl,
-    localAiModel: localAiModel ?? this.localAiModel,
-    hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
-    examRemindersEnabled: examRemindersEnabled ?? this.examRemindersEnabled,
-    changeAlertsEnabled: changeAlertsEnabled ?? this.changeAlertsEnabled,
-    quietHours: quietHours ?? this.quietHours,
-    includePreReleases: includePreReleases ?? this.includePreReleases,
-    autoSyncMinutes: autoSyncMinutes ?? this.autoSyncMinutes,
-    minimizeToTray: minimizeToTray ?? this.minimizeToTray,
-    moodleUrl: clearMoodleMeta ? null : (moodleUrl ?? this.moodleUrl),
-    moodleSiteName: clearMoodleMeta
-        ? null
-        : (moodleSiteName ?? this.moodleSiteName),
-    moodleConnected: moodleConnected ?? this.moodleConnected,
-    moodleAuthExpired: moodleAuthExpired ?? this.moodleAuthExpired,
-    googleClientId: googleClientId ?? this.googleClientId,
-    gmailEmail: clearGoogleMeta ? null : (gmailEmail ?? this.gmailEmail),
-    gmailConnected: gmailConnected ?? this.gmailConnected,
-    gmailAuthExpired: gmailAuthExpired ?? this.gmailAuthExpired,
-    isSyncing: isSyncing ?? this.isSyncing,
-    activeSyncSource: clearActiveSource ? null : (activeSyncSource ?? this.activeSyncSource),
-    currentSyncSource: clearCurrentSource ? null : (currentSyncSource ?? this.currentSyncSource),
-    queuedSources: queuedSources ?? this.queuedSources,
-    lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
-    syncErrors: syncErrors ?? this.syncErrors,
-    recentSyncRuns: recentSyncRuns ?? this.recentSyncRuns,
-    onboardingDone: onboardingDone ?? this.onboardingDone,
-    upgradedFromV6: upgradedFromV6 ?? this.upgradedFromV6,
-  );
+  }) {
+    final nextSemesters = semesters ?? this.semesters;
+    final nextActiveId = activeSemesterId ?? this.activeSemesterId;
+    final nextViewingId = viewingSemesterId ?? this.viewingSemesterId;
+    final nextCourses = courses ?? this.courses;
+    final nextSlots = slots ?? this.slots;
+    final scheduleChanged =
+        semesters != null || activeSemesterId != null || viewingSemesterId != null ||
+        courses != null || slots != null;
+    final cachedSchedule = (!scheduleChanged && _schedule != null)
+        ? _schedule
+        : ScheduleData(
+            semester: _resolveViewingSemester(nextSemesters, nextActiveId, nextViewingId)?.name,
+            courses: nextCourses,
+            slots: nextSlots,
+          );
+    return AppState(
+      semesters: nextSemesters,
+      activeSemesterId: nextActiveId,
+      viewingSemesterId: nextViewingId,
+      isViewingArchived: isViewingArchived ?? this.isViewingArchived,
+      courses: nextCourses,
+      slots: nextSlots,
+      scheduleExceptions: scheduleExceptions ?? this.scheduleExceptions,
+      assessments: assessments ?? this.assessments,
+      evidence: evidence ?? this.evidence,
+      overrides: overrides ?? this.overrides,
+      checklistItems: checklistItems ?? this.checklistItems,
+      grades: grades ?? this.grades,
+      forumPosts: forumPosts ?? this.forumPosts,
+      changes: changes ?? this.changes,
+      completedTopics: completedTopics ?? this.completedTopics,
+      customEvents: customEvents ?? this.customEvents,
+      icsFeedUrls: icsFeedUrls ?? this.icsFeedUrls,
+      icsSubscriptions: icsSubscriptions ?? this.icsSubscriptions,
+      themeMode: themeMode ?? this.themeMode,
+      calendarViewMode: calendarViewMode ?? this.calendarViewMode,
+      aiBackendMode: aiBackendMode ?? this.aiBackendMode,
+      edgeAiModelId: edgeAiModelId ?? this.edgeAiModelId,
+      localAiUrl: localAiUrl ?? this.localAiUrl,
+      localAiModel: localAiModel ?? this.localAiModel,
+      hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
+      examRemindersEnabled: examRemindersEnabled ?? this.examRemindersEnabled,
+      changeAlertsEnabled: changeAlertsEnabled ?? this.changeAlertsEnabled,
+      quietHours: quietHours ?? this.quietHours,
+      includePreReleases: includePreReleases ?? this.includePreReleases,
+      autoSyncMinutes: autoSyncMinutes ?? this.autoSyncMinutes,
+      minimizeToTray: minimizeToTray ?? this.minimizeToTray,
+      moodleUrl: clearMoodleMeta ? null : (moodleUrl ?? this.moodleUrl),
+      moodleSiteName: clearMoodleMeta ? null : (moodleSiteName ?? this.moodleSiteName),
+      moodleConnected: moodleConnected ?? this.moodleConnected,
+      moodleAuthExpired: moodleAuthExpired ?? this.moodleAuthExpired,
+      googleClientId: googleClientId ?? this.googleClientId,
+      gmailEmail: clearGoogleMeta ? null : (gmailEmail ?? this.gmailEmail),
+      gmailConnected: gmailConnected ?? this.gmailConnected,
+      gmailAuthExpired: gmailAuthExpired ?? this.gmailAuthExpired,
+      isSyncing: isSyncing ?? this.isSyncing,
+      activeSyncSource: clearActiveSource ? null : (activeSyncSource ?? this.activeSyncSource),
+      currentSyncSource: clearCurrentSource ? null : (currentSyncSource ?? this.currentSyncSource),
+      activeSyncSources: activeSyncSources ?? this.activeSyncSources,
+      queuedSources: queuedSources ?? this.queuedSources,
+      lastSyncSummary: lastSyncSummary ?? this.lastSyncSummary,
+      syncErrors: syncErrors ?? this.syncErrors,
+      recentSyncRuns: recentSyncRuns ?? this.recentSyncRuns,
+      onboardingDone: onboardingDone ?? this.onboardingDone,
+      upgradedFromV6: upgradedFromV6 ?? this.upgradedFromV6,
+      schedule: cachedSchedule,
+    );
+  }
 }

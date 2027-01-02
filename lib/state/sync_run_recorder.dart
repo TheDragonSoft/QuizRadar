@@ -94,9 +94,10 @@ class SyncRunRecorder {
     ));
   }
 
-  Future<List<IcsFeedSubscription>> runIcsSync({
+  Future<({bool changed, List<IcsFeedSubscription> updatedSubscriptions})> runIcsSync({
     required IcsFeedClient ics,
     required AsyncMutex mutex,
+    required AsyncMutex commitLock,
     required SyncReconcileHelper reconciler,
     required String activeSemId,
     required List<IcsFeedSubscription> subscriptions,
@@ -108,46 +109,66 @@ class SyncRunRecorder {
   }) async {
     bool canCommit() =>
         !(cancelToken?.isCancelled ?? false) && mutex.mutationEpoch == epochAtStart;
-    if (!subscriptions.any((s) => s.enabled) || !canCommit()) return subscriptions;
+    if (!subscriptions.any((s) => s.enabled) || !canCommit()) {
+      return (changed: false, updatedSubscriptions: subscriptions);
+    }
     final startedIso = nowUtc.toIso8601String();
     final runId = 'run_ics_${nowUtc.microsecondsSinceEpoch}';
     try {
-      final courses = await db.loadCourses(semesterId: activeSemId);
-      final slots = await db.loadSlots(semesterId: activeSemId);
+      final (courses, slots) = await (
+        db.loadCourses(semesterId: activeSemId),
+        db.loadSlots(semesterId: activeSemId),
+      ).wait;
       final res = await ics.syncSubscriptions(
         subscriptions: subscriptions,
         schedule: ScheduleData(courses: courses, slots: slots),
         cancelToken: cancelToken,
       );
-      if (!canCommit()) return subscriptions;
+      if (!canCommit()) return (changed: false, updatedSubscriptions: subscriptions);
 
-      final safeErrors = [for (final e in res.payload.errors) SyncRun.sanitizeErrorMessage(e) ?? e];
-      errors.addAll(safeErrors);
-      final rec = await reconciler.reconcileAndPersist(
-        db: db, semesterId: activeSemId, incoming: res.payload.assessments,
-        nowUtc: nowUtc, cancelledExternalIds: res.payload.cancelledExternalIds,
-      );
-      if (!canCommit()) return subscriptions;
-      newChanges.addAll(rec.conflictChanges);
-      if (res.recurringSlots.isNotEmpty) {
-        final sigs = slots.map((s) => '${s.courseId}|${s.dedupeSignature}').toSet();
-        for (final slot in res.recurringSlots) {
-          if (sigs.add('${slot.courseId}|${slot.dedupeSignature}')) await db.saveSlot(slot);
+      return await commitLock.runExclusive(() async {
+        if (!canCommit()) return (changed: false, updatedSubscriptions: subscriptions);
+        final safeErrors = [for (final e in res.payload.errors) SyncRun.sanitizeErrorMessage(e) ?? e];
+        errors.addAll(safeErrors);
+        final rec = await reconciler.reconcileAndPersist(
+          db: db, semesterId: activeSemId, incoming: res.payload.assessments,
+          nowUtc: nowUtc, cancelledExternalIds: res.payload.cancelledExternalIds,
+        );
+        if (!canCommit()) return (changed: false, updatedSubscriptions: subscriptions);
+        newChanges.addAll(rec.conflictChanges);
+        var addedSlots = false;
+        if (res.recurringSlots.isNotEmpty) {
+          final sigs = slots.map((s) => '${s.courseId}|${s.dedupeSignature}').toSet();
+          for (final slot in res.recurringSlots) {
+            if (sigs.add('${slot.courseId}|${slot.dedupeSignature}')) {
+              await db.saveSlot(slot);
+              addedSlots = true;
+            }
+          }
         }
-      }
-      await recordRun(
-        runId: runId, source: 'ics', startedIso: startedIso,
-        safeErrors: safeErrors, fetched: res.payload.assessments.length,
-        changes: rec.conflictChanges.length,
-      );
-      return res.updatedSubscriptions;
+        await recordRun(
+          runId: runId, source: 'ics', startedIso: startedIso,
+          safeErrors: safeErrors, fetched: res.payload.assessments.length,
+          changes: rec.conflictChanges.length,
+        );
+        final changed = res.payload.assessments.isNotEmpty ||
+            res.payload.cancelledExternalIds.isNotEmpty ||
+            addedSlots ||
+            rec.conflictChanges.isNotEmpty;
+        return (changed: changed, updatedSubscriptions: res.updatedSubscriptions);
+      });
     } catch (e) {
-      if (isCancelled(e, cancelToken) || !canCommit()) return subscriptions;
-      await recordFailure(
-        source: 'ics', label: 'Calendar feed', runId: runId, startedIso: startedIso,
-        nowUtc: nowUtc, error: e, errors: errors,
-      );
-      return subscriptions;
+      if (isCancelled(e, cancelToken) || !canCommit()) {
+        return (changed: false, updatedSubscriptions: subscriptions);
+      }
+      await commitLock.runExclusive(() async {
+        if (!canCommit()) return;
+        await recordFailure(
+          source: 'ics', label: 'Calendar feed', runId: runId, startedIso: startedIso,
+          nowUtc: nowUtc, error: e, errors: errors,
+        );
+      });
+      return (changed: false, updatedSubscriptions: subscriptions);
     }
   }
 }

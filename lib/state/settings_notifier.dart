@@ -34,52 +34,49 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     _disposed = false;
     ref.onDispose(() => _disposed = true);
 
-    final theme = AppThemeMode.fromString(await _db.getConfig('theme_mode'));
-    final calMode = CalendarViewMode.fromString(
-      await _db.getConfig('calendar_mode'),
-    );
-    final aiMode = AiBackendMode.fromString(await _db.getConfig('ai_mode'));
-    final edgeModelId =
-        await _db.getConfig('edge_ai_model_id') ?? EdgeAiService.defaultModelId;
-    final localAiUrl =
-        await _db.getConfig('local_ai_url') ?? 'http://localhost:11434/v1';
-    final localAiModel =
-        await _db.getConfig('local_ai_model') ?? 'qwen2.5vl:3b';
-    final examReminders = (await _db.getConfig('notify_exam_reminders')) != '0';
-    final changeAlerts = (await _db.getConfig('notify_change_alerts')) != '0';
-    final quietHours = QuietHoursConfig.decodeOrDefault(await _db.getConfig('quiet_hours_json'));
-    final includePre = (await _db.getConfig('include_pre_releases')) == '1';
-    final autoSync = BackgroundSyncController.normalizeInterval(
-      int.tryParse((await _db.getConfig('auto_sync_minutes')) ?? ''),
-    );
-    final minimize = (await _db.getConfig('minimize_to_tray')) != '0';
-    final icsSubs = IcsFeedSubscription.decodeList(
-      await _db.getConfig('ics_subscriptions'),
-      legacyUrlsRaw: await _db.getConfig('ics_feeds'),
-    );
-    final upgraded = (await _db.getConfig('upgradedFromV6')) == 'true';
-    final hasGeminiKey =
-        (await _secrets.readGeminiApiKey())?.isNotEmpty ?? false;
-    final onboardingFlag = (await _db.getConfig('onboarding_done')) == '1' ||
-        (await _db.getConfig('onboardingDone')) == 'true';
+    final cfg = await Future.wait<String?>([
+      _db.getConfig('theme_mode'),
+      _db.getConfig('calendar_mode'),
+      _db.getConfig('ai_mode'),
+      _db.getConfig('edge_ai_model_id'),
+      _db.getConfig('local_ai_url'),
+      _db.getConfig('local_ai_model'),
+      _db.getConfig('notify_exam_reminders'),
+      _db.getConfig('notify_change_alerts'),
+      _db.getConfig('quiet_hours_json'),
+      _db.getConfig('include_pre_releases'),
+      _db.getConfig('auto_sync_minutes'),
+      _db.getConfig('minimize_to_tray'),
+      _db.getConfig('ics_subscriptions'),
+      _db.getConfig('ics_feeds'),
+      _db.getConfig('upgradedFromV6'),
+      _db.getConfig('onboarding_done'),
+      _db.getConfig('onboardingDone'),
+      _secrets.readGeminiApiKey(),
+    ]);
 
     return SettingsState(
-      themeMode: theme,
-      calendarViewMode: calMode,
-      aiBackendMode: aiMode,
-      edgeAiModelId: edgeModelId,
-      localAiUrl: localAiUrl,
-      localAiModel: localAiModel,
-      hasGeminiKey: hasGeminiKey,
-      examRemindersEnabled: examReminders,
-      changeAlertsEnabled: changeAlerts,
-      quietHours: quietHours,
-      includePreReleases: includePre,
-      autoSyncMinutes: autoSync,
-      minimizeToTray: minimize,
-      icsSubscriptions: icsSubs,
-      onboardingDone: onboardingFlag,
-      upgradedFromV6: upgraded,
+      themeMode: AppThemeMode.fromString(cfg[0]),
+      calendarViewMode: CalendarViewMode.fromString(cfg[1]),
+      aiBackendMode: AiBackendMode.fromString(cfg[2]),
+      edgeAiModelId: cfg[3] ?? EdgeAiService.defaultModelId,
+      localAiUrl: cfg[4] ?? 'http://localhost:11434/v1',
+      localAiModel: cfg[5] ?? 'qwen2.5vl:3b',
+      examRemindersEnabled: cfg[6] != '0',
+      changeAlertsEnabled: cfg[7] != '0',
+      quietHours: QuietHoursConfig.decodeOrDefault(cfg[8]),
+      includePreReleases: cfg[9] == '1',
+      autoSyncMinutes: BackgroundSyncController.normalizeInterval(
+        int.tryParse(cfg[10] ?? ''),
+      ),
+      minimizeToTray: cfg[11] != '0',
+      icsSubscriptions: IcsFeedSubscription.decodeList(
+        cfg[12],
+        legacyUrlsRaw: cfg[13],
+      ),
+      upgradedFromV6: cfg[14] == 'true',
+      onboardingDone: cfg[15] == '1' || cfg[16] == 'true',
+      hasGeminiKey: cfg[17]?.isNotEmpty ?? false,
     );
   }
 
@@ -115,8 +112,12 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     final cur = state.valueOrNull ?? const SettingsState();
     final activeSem = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
     final activeEnabled = enabled && activeSem != null && !activeSem.isArchived;
-    final list = activeEnabled ? await _db.loadAssessments(semesterId: activeSem.id) : const <Assessment>[];
-    final courses = activeEnabled ? await _db.loadCourses(semesterId: activeSem.id) : const <Course>[];
+    final (list, courses) = activeEnabled
+        ? await (
+            _db.loadAssessments(semesterId: activeSem.id),
+            _db.loadCourses(semesterId: activeSem.id),
+          ).wait
+        : (const <Assessment>[], const <Course>[]);
     await _notifications.syncExamReminders(
       list,
       enabled: activeEnabled,
@@ -137,8 +138,12 @@ class SettingsNotifier extends AsyncNotifier<SettingsState> {
     final cur = state.valueOrNull ?? const SettingsState();
     final activeSem = ref.read(semesterNotifierProvider).valueOrNull?.activeSemester;
     final activeEnabled = cur.examRemindersEnabled && activeSem != null && !activeSem.isArchived;
-    final list = activeEnabled ? await _db.loadAssessments(semesterId: activeSem.id) : const <Assessment>[];
-    final courses = activeEnabled ? await _db.loadCourses(semesterId: activeSem.id) : const <Course>[];
+    final (list, courses) = activeEnabled
+        ? await (
+            _db.loadAssessments(semesterId: activeSem.id),
+            _db.loadCourses(semesterId: activeSem.id),
+          ).wait
+        : (const <Assessment>[], const <Course>[]);
     await _notifications.syncExamReminders(list, enabled: activeEnabled, config: cfg, courses: courses);
   }
 

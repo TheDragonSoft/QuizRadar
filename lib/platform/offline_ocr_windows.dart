@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'offline_ocr.dart';
 
+final RegExp _nonAlnumExtRe = RegExp(r'[^a-zA-Z0-9]');
+
 /// Invokes Windows 10/11 built-in `Windows.Media.Ocr.OcrEngine` in a single
 /// PowerShell 5.1 WinRT session across two complementary preprocessing passes:
 /// - Pass 1: 3× HighQualityBicubic (auto-inverted for dark-theme screenshots)
@@ -15,7 +17,7 @@ Future<List<List<String>>> runWindowsOfflineOcr(
 }) async {
   final tempDir = Directory.systemTemp;
   final stamp = DateTime.now().microsecondsSinceEpoch;
-  final safeExt = extension.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+  final safeExt = extension.replaceAll(_nonAlnumExtRe, '');
   final inputFile = File(
     '${tempDir.path}${Platform.pathSeparator}qr_ocr_in_$stamp.${safeExt.isEmpty ? 'png' : safeExt}',
   );
@@ -48,10 +50,10 @@ Future<List<List<String>>> runWindowsOfflineOcr(
     return const [];
   } finally {
     try {
-      if (inputFile.existsSync()) inputFile.deleteSync();
+      if (await inputFile.exists()) await inputFile.delete();
     } catch (_) {}
     try {
-      if (scriptFile.existsSync()) scriptFile.deleteSync();
+      if (await scriptFile.exists()) await scriptFile.delete();
     } catch (_) {}
   }
 }

@@ -1,3 +1,4 @@
+import '../core/models/models.dart';
 import 'app_state.dart';
 import 'auth_notifier.dart';
 import 'courses_notifier.dart';
@@ -58,10 +59,16 @@ AppState composeAppState({
   isSyncing: sync.isSyncing,
   activeSyncSource: sync.activeSyncSource,
   currentSyncSource: sync.currentSyncSource,
+  activeSyncSources: sync.activeSyncSources,
   queuedSources: sync.queuedSources,
   lastSyncSummary: sync.lastSyncSummary,
   syncErrors: sync.syncErrors,
   recentSyncRuns: sync.recentRuns,
   onboardingDone: settings.onboardingDone,
   upgradedFromV6: settings.upgradedFromV6,
+  schedule: ScheduleData(
+    semester: sem.viewingSemester.name,
+    courses: courses.courses,
+    slots: courses.slots,
+  ),
 );
